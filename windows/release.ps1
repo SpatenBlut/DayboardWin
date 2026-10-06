@@ -39,10 +39,18 @@ if (-not $readToken) { Write-Warning 'DAYBOARD_UPDATE_TOKEN fehlt – die App fi
 # Anmeldung zum Hochladen: aus der Git-Anmeldung (Git Credential Manager) –
 # öffnet bei Bedarf das GitHub-Anmeldefenster. Wird nirgends gespeichert oder ausgegeben.
 function Get-GitHubLogin {
-  $answer = "protocol=https`nhost=github.com`n`n" | git credential fill 2>$null
-  $password = ($answer | Where-Object { $_ -like 'password=*' } | Select-Object -First 1)
+  # Anfrage als Datei mit reinen LF-Zeilenenden und ohne BOM übergeben – die
+  # PowerShell-5.1-Pipe verändert beides, und git credential lehnt das ab.
+  $request = [System.IO.Path]::GetTempFileName()
+  try {
+    [System.IO.File]::WriteAllBytes($request, [System.Text.Encoding]::ASCII.GetBytes("protocol=https`nhost=github.com`n`n"))
+    $answer = cmd /c "git credential fill < `"$request`"" 2>$null
+  } finally {
+    Remove-Item $request -ErrorAction SilentlyContinue
+  }
+  $password = $answer | Where-Object { $_ -like 'password=*' } | Select-Object -First 1
   if (-not $password) { throw 'Keine GitHub-Anmeldung gefunden – einmal "git push" ausführen und anmelden.' }
-  return $password.Substring('password='.Length)
+  return $password.Substring('password='.Length).Trim()
 }
 $uploadToken = if ($Upload) { Get-GitHubLogin } else { $null }
 
