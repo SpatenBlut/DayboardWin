@@ -106,7 +106,7 @@ if ($Upload) {
   & $vpk upload github --repoUrl $repo --token $uploadToken -o $releases `
     --publish --releaseName "Dayboard $Version" --tag "v$Version" | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'Upload fehlgeschlagen' }
-  Write-Host "✓ Dayboard $Version ist veröffentlicht. Installierte Apps zeigen den Hinweis beim nächsten Prüfen (Start bzw. alle 3 Stunden)."
+  Write-Host "✓ Dayboard $Version ist veröffentlicht. Installierte Apps zeigen den Hinweis beim nächsten Prüfen (Start bzw. spätestens nach 5 Minuten)."
 } else {
   Write-Host "✓ Fertig: $releases\Dayboard-win-Setup.exe"
 }

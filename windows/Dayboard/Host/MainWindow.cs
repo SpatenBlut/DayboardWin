@@ -24,7 +24,8 @@ public sealed class MainWindow : Window
     private readonly Updater _updater;
     private Bridge? _bridge;
     private readonly DispatcherTimer _boundsTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(3) };
+    // Alle 5 Minuten nach Updates sehen – ein neues Release erscheint so fast sofort.
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(5) };
 
     public MainWindow(Updater updater)
     {
