@@ -3,7 +3,7 @@
 
 import { api } from './api.js'
 import { state, entryOf, setEntry, ownStatuses, statusDef, noteTemplates } from './state.js'
-import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, startOfDay, stagger, validColor, HEX_COLOR } from './util.js'
+import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, startOfDay, stagger, validColor, HEX_COLOR, startRowDrag } from './util.js'
 import { openPopover, closePopover, isPopoverOpen, menuItem, menuSep } from './popover.js'
 import { renderState } from './panels.js'
 
@@ -44,6 +44,17 @@ const time = (value) => {
   return Number.isFinite(t) ? t : null
 }
 
+/**
+ * Notiz als Sortierwert: Notizen aus einer Antwortvorlage in der Reihenfolge
+ * der Vorlagen, danach freie Notizen alphabetisch, Tickets ohne Notiz zuletzt.
+ */
+function noteRank (key) {
+  const note = (entryOf(key).note || '').trim().toLocaleLowerCase('de-CH')
+  if (!note) return null
+  const index = noteTemplates().findIndex((t) => (t.text || '').trim().toLocaleLowerCase('de-CH') === note)
+  return index >= 0 ? `0${String(index).padStart(4, '0')}` : `1${note}`
+}
+
 const keyNumber = (key) => {
   const n = Number(/-(\d+)$/.exec(key || '')?.[1])
   return Number.isFinite(n) ? n : null
@@ -57,6 +68,7 @@ const keyNumber = (key) => {
 const SORT_CRITERIA = {
   priority: { label: 'Jira-Dringlichkeit', normal: 'höchste zuerst', reverse: 'niedrigste zuerst', value: (i) => prioRank(i.priority) },
   status: { label: 'Eigener Status', normal: 'wie in den Einstellungen', reverse: 'umgekehrt', value: (i) => statusRank(i.key) },
+  note: { label: 'Notiz', normal: 'Vorlagen zuerst, dann A–Z', reverse: 'umgekehrt', value: (i) => noteRank(i.key) },
   updated: { label: 'Letzte Aktivität', normal: 'neueste zuerst', reverse: 'älteste zuerst', value: (i) => { const t = time(i.updated); return t === null ? null : -t } },
   due: { label: 'Fälligkeit', normal: 'früheste zuerst', reverse: 'späteste zuerst', value: (i) => time(i.due) },
   key: { label: 'Ticket-Nummer', normal: 'neueste zuerst', reverse: 'älteste zuerst', value: (i) => { const n = keyNumber(i.key); return n === null ? null : -n } },
@@ -67,6 +79,7 @@ const SORT_CRITERIA = {
 const DEFAULT_SORT = [
   { key: 'priority', on: true, reverse: false },
   { key: 'status', on: true, reverse: false },
+  { key: 'note', on: false, reverse: false },
   { key: 'updated', on: true, reverse: false },
   { key: 'due', on: false, reverse: false },
   { key: 'key', on: false, reverse: false },
@@ -163,68 +176,6 @@ function sortRow (list, index, rerender) {
   return row
 }
 
-/**
- * Kriterium an die richtige Stelle ziehen: die Box hängt am Mauszeiger, die
- * anderen gleiten zur Seite. Beim Loslassen gilt die neue Reihenfolge.
- */
-function startRowDrag (e, row, container, onDrop) {
-  if (e.button !== 0 || e.target.closest('button')) return
-  e.preventDefault()
-  const startY = e.clientY
-  const homeTop = row.offsetTop
-  let active = false
-
-  const follow = (y) => {
-    row.style.transform = `translateY(${homeTop + (y - startY) - row.offsetTop}px) scale(1.02)`
-  }
-
-  const onMove = (ev) => {
-    const dy = ev.clientY - startY
-    if (!active) {
-      if (Math.abs(dy) < 4) return
-      active = true
-      row.classList.add('dragging')
-    }
-    follow(ev.clientY)
-
-    // Neue Stelle = Anzahl anderer Boxen, deren Mitte über der gezogenen liegt.
-    const rows = [...container.querySelectorAll('.sort-row')]
-    const others = rows.filter((r) => r !== row)
-    const center = homeTop + dy + row.offsetHeight / 2
-    const index = others.filter((r) => r.offsetTop + r.offsetHeight / 2 < center).length
-    if (index === rows.indexOf(row)) return
-
-    const before = new Map(others.map((r) => [r, r.getBoundingClientRect().top]))
-    container.insertBefore(row, others[index] || null)
-    for (const r of others) {
-      const shift = before.get(r) - r.getBoundingClientRect().top
-      if (!shift) continue
-      r.style.transition = 'none'
-      r.style.transform = `translateY(${shift}px)`
-      r.getBoundingClientRect()
-      r.style.transition = 'transform 0.3s var(--spring)'
-      r.style.transform = ''
-    }
-    follow(ev.clientY)
-  }
-
-  const onUp = () => {
-    row.removeEventListener('pointermove', onMove)
-    row.removeEventListener('pointerup', onUp)
-    row.removeEventListener('pointercancel', onUp)
-    if (!active) return
-    row.classList.remove('dragging')
-    row.classList.add('settling')
-    row.style.transform = ''
-    setTimeout(() => onDrop([...container.querySelectorAll('.sort-row')].map((r) => r.dataset.key)), 280)
-  }
-
-  try { row.setPointerCapture(e.pointerId) } catch { /* ohne Capture geht es auch */ }
-  row.addEventListener('pointermove', onMove)
-  row.addEventListener('pointerup', onUp)
-  row.addEventListener('pointercancel', onUp)
-}
-
 function openSortMenu (anchor) {
   const list = sortConfig()
   const box = el('div', 'sort-menu')
@@ -235,7 +186,8 @@ function openSortMenu (anchor) {
     list.forEach((_, i) => {
       const row = sortRow(list, i, render)
       row.addEventListener('pointerdown', (e) => startRowDrag(e, row, rows, (order) => {
-        list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+        const keys = order.map((r) => r.dataset.key)
+        list.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key))
         saveSort(list)
         render()
       }))
@@ -326,19 +278,37 @@ function openStatusMenu (anchor, key) {
 
   // Erst setzen, dann schliessen – das Schliessen zeichnet die Karten neu.
   const choose = (status) => () => { setEntry(key, { status }); closePopover() }
-  for (const s of ownStatuses()) {
-    menu.appendChild(menuItem(s.menu || s.label, choose(s.id), {
-      color: validColor(s.color),
-      hint: entry.status === s.id ? '✓' : '',
-      close: false
-    }))
-  }
+
+  const head = el('div', 'sm-head')
+  head.appendChild(el('span', 'sm-title', key))
   if (entry.status) {
-    menu.appendChild(menuItem('Status entfernen', choose(null), { color: '', close: false }))
+    const clear = el('button', 'sm-clear', 'Status entfernen')
+    clear.type = 'button'
+    clear.addEventListener('click', choose(null))
+    head.appendChild(clear)
   }
+  menu.appendChild(head)
 
-  menu.appendChild(menuSep())
+  // Stati als Kacheln: Farbe, Kürzel, Beschreibung; der aktive ist markiert.
+  const grid = el('div', 'sm-statuses')
+  for (const s of ownStatuses()) {
+    const tile = el('button', `sm-status${entry.status === s.id ? ' on' : ''}`)
+    tile.type = 'button'
+    tile.style.setProperty('--st-color', validColor(s.color))
+    const text = el('span', 'sm-status-text')
+    text.appendChild(el('span', 'sm-status-label', s.label || s.menu))
+    if (s.menu && s.menu !== s.label) text.appendChild(el('span', 'sm-status-menu', s.menu))
+    const dot = el('span', 'swatch')
+    dot.style.setProperty('--st-color', validColor(s.color))
+    tile.append(dot, text)
+    if (entry.status === s.id) tile.appendChild(icon(ICONS.check))
+    tile.title = s.menu || s.label
+    tile.addEventListener('click', choose(s.id))
+    grid.appendChild(tile)
+  }
+  if (grid.childElementCount) menu.appendChild(grid)
 
+  menu.appendChild(el('div', 'sm-label', 'Kommentar'))
   const note = el('textarea', 'status-note')
   note.rows = 2
   note.placeholder = 'Kommentar …'
@@ -364,25 +334,32 @@ function openStatusMenu (anchor, key) {
     }
   })
   menu.appendChild(note)
+  menu.appendChild(el('div', 'sm-keys', 'Enter speichert · Shift+Enter neue Zeile'))
 
   // Vordefinierte Antworten: Klick ersetzt den Kommentar, übernimmt die Farbe.
+  // Als Liste mit vollem Text; bei vielen Vorlagen scrollt nur die Liste.
   const templates = noteTemplates().filter((t) => t && t.text)
   if (templates.length) {
+    menu.appendChild(el('div', 'sm-label', 'Vorlagen'))
     const list = el('div', 'templates')
+    const current = (entry.note || '').trim()
     for (const t of templates) {
-      const chip = el('button', 'template')
-      chip.type = 'button'
-      chip.title = t.text
-      chip.style.setProperty('--st-color', validColor(t.color))
-      chip.append(el('span', 'swatch'), el('span', null, t.text))
-      chip.querySelector('.swatch').style.setProperty('--st-color', validColor(t.color))
-      chip.addEventListener('click', () => {
+      const active = current === t.text.trim()
+      const item = el('button', `template${active ? ' on' : ''}`)
+      item.type = 'button'
+      item.title = t.text
+      item.style.setProperty('--st-color', validColor(t.color))
+      const dot = el('span', 'swatch')
+      dot.style.setProperty('--st-color', validColor(t.color))
+      item.append(dot, el('span', 'template-text', t.text))
+      if (active) item.appendChild(icon(ICONS.check))
+      item.addEventListener('click', () => {
         clearTimeout(noteSaveTimer)
         pendingNoteSave = null
         setEntry(key, { note: t.text, noteColor: validColor(t.color) })
         closePopover()
       })
-      list.appendChild(chip)
+      list.appendChild(item)
     }
     menu.appendChild(list)
   }

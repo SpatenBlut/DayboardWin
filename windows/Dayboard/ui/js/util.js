@@ -85,3 +85,66 @@ export function stagger (node, index) {
   }, { once: true })
   return node
 }
+
+/**
+ * Box an die richtige Stelle ziehen: sie hängt am Mauszeiger, die anderen
+ * gleiten zur Seite. Beim Loslassen erhält onDrop die Boxen in neuer Reihenfolge.
+ * Gezogen wird nur ausserhalb von Knöpfen und Eingabefeldern.
+ */
+export function startRowDrag (e, row, container, onDrop) {
+  if (e.button !== 0 || e.target.closest('button, input, select, textarea, label')) return
+  e.preventDefault()
+  const startY = e.clientY
+  const homeTop = row.offsetTop
+  let active = false
+
+  const follow = (y) => {
+    row.style.transform = `translateY(${homeTop + (y - startY) - row.offsetTop}px) scale(1.02)`
+  }
+
+  const onMove = (ev) => {
+    const dy = ev.clientY - startY
+    if (!active) {
+      if (Math.abs(dy) < 4) return
+      active = true
+      row.classList.add('dragging')
+    }
+    follow(ev.clientY)
+
+    // Neue Stelle = Anzahl anderer Boxen, deren Mitte über der gezogenen liegt.
+    const rows = [...container.children]
+    const others = rows.filter((r) => r !== row)
+    const center = homeTop + dy + row.offsetHeight / 2
+    const index = others.filter((r) => r.offsetTop + r.offsetHeight / 2 < center).length
+    if (index === rows.indexOf(row)) return
+
+    const before = new Map(others.map((r) => [r, r.getBoundingClientRect().top]))
+    container.insertBefore(row, others[index] || null)
+    for (const r of others) {
+      const shift = before.get(r) - r.getBoundingClientRect().top
+      if (!shift) continue
+      r.style.transition = 'none'
+      r.style.transform = `translateY(${shift}px)`
+      r.getBoundingClientRect()
+      r.style.transition = 'transform 0.3s var(--spring)'
+      r.style.transform = ''
+    }
+    follow(ev.clientY)
+  }
+
+  const onUp = () => {
+    row.removeEventListener('pointermove', onMove)
+    row.removeEventListener('pointerup', onUp)
+    row.removeEventListener('pointercancel', onUp)
+    if (!active) return
+    row.classList.remove('dragging')
+    row.classList.add('settling')
+    row.style.transform = ''
+    setTimeout(() => onDrop([...container.children]), 280)
+  }
+
+  try { row.setPointerCapture(e.pointerId) } catch { /* ohne Capture geht es auch */ }
+  row.addEventListener('pointermove', onMove)
+  row.addEventListener('pointerup', onUp)
+  row.addEventListener('pointercancel', onUp)
+}

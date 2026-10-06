@@ -1,24 +1,42 @@
 // Einstellungen: Ticket-Stati, Antwortvorlagen, Jira, Kalender, System, Info.
-// Alle Änderungen wirken erst mit „Speichern“; „Abbrechen“ verwirft sie.
+// Links eine Seitenleiste, rechts die gewählte Seite. Alle Änderungen wirken
+// erst mit „Speichern“; „Abbrechen“ verwirft sie.
 
 import { api } from './api.js'
 import { state } from './state.js'
-import { $, el, icon, ICONS, clamp, validColor } from './util.js'
+import { $, el, icon, ICONS, clamp, validColor, startRowDrag } from './util.js'
 
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 
+const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
+
+const PAGES = [
+  { id: 'status', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
+  { id: 'templates', label: 'Antwortvorlagen', desc: 'Kurze Kommentare, die du mit einem Klick auf ein Ticket setzt.', icon: svg('<path d="M3 2.8h10a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H8.2L5 13.6v-2.4H3A1.2 1.2 0 0 1 1.8 10V4A1.2 1.2 0 0 1 3 2.8z"/><path d="M4.8 5.8h6.4M4.8 8.2h4"/>') },
+  { id: 'jira', label: 'Jira', desc: 'Verbindung und Quelle der Tickets.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
+  { id: 'calendar', label: 'Kalender', desc: 'Woher die Meetings kommen und welche Tage angezeigt werden.', icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') },
+  { id: 'system', label: 'System', desc: 'Start mit Windows und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
+  { id: 'info', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') }
+]
+
 let statusDraft = []
 let templateDraft = []
+let currentPage = 'status'
 let onSaved = () => {}
 
 /* ---------------------------------------------------------- bausteine */
 
-const section = (title) => el('div', 'section-title', title)
 const hint = (text) => el('p', 'hint', text)
+
+function card (...children) {
+  const node = el('div', 'set-card')
+  node.append(...children)
+  return node
+}
 
 function field (label, control) {
   const wrap = el('label', 'field')
-  wrap.append(document.createTextNode(label), control)
+  wrap.append(el('span', 'field-label', label), control)
   return wrap
 }
 
@@ -43,22 +61,25 @@ function select (id, options, value) {
   return node
 }
 
-function checkRow (id, label, checked) {
-  const wrap = el('label', 'check-row')
-  const box = el('input')
+/** Zeile mit Text links und Schalter rechts. */
+function switchRow (id, label, description, checked) {
+  const wrap = el('label', 'switch-row')
+  const text = el('span', 'switch-text')
+  text.appendChild(el('span', 'switch-label', label))
+  if (description) text.appendChild(el('span', 'switch-desc', description))
+  const box = el('input', 'switch')
   box.type = 'checkbox'
   box.id = id
   box.checked = !!checked
-  wrap.append(box, el('span', null, label))
+  wrap.append(text, box)
   return wrap
 }
 
-function smallButton (svg, title, onClick, { disabled = false, danger = false } = {}) {
+function smallButton (svgMarkup, title, onClick, { danger = false } = {}) {
   const btn = el('button', `edit-btn${danger ? ' danger' : ''}`)
   btn.type = 'button'
   btn.title = title
-  btn.disabled = disabled
-  btn.appendChild(icon(svg))
+  btn.appendChild(icon(svgMarkup))
   btn.addEventListener('click', onClick)
   return btn
 }
@@ -81,11 +102,20 @@ function textInput (value, placeholder, className, onChange) {
   return node
 }
 
-function move (list, index, delta, rerender) {
-  const target = index + delta
-  if (target < 0 || target >= list.length) return
-  ;[list[index], list[target]] = [list[target], list[index]]
-  rerender()
+/** Bearbeitbare Zeile, am Griff (oder freier Fläche) in die neue Reihenfolge ziehbar. */
+function editRow (list, index, box, rerender) {
+  const row = el('div', 'edit-row')
+  row.dataset.index = String(index)
+  const grip = el('span', 'edit-grip')
+  grip.title = 'Ziehen zum Sortieren'
+  grip.appendChild(icon(ICONS.grip))
+  row.appendChild(grip)
+  row.addEventListener('pointerdown', (e) => startRowDrag(e, row, box, (order) => {
+    const moved = order.map((r) => list[Number(r.dataset.index)])
+    list.splice(0, list.length, ...moved)
+    rerender()
+  }))
+  return row
 }
 
 /* ------------------------------------------------------- stati/vorlagen */
@@ -96,22 +126,20 @@ function renderStatusEditor () {
   if (!statusDraft.length) box.appendChild(hint('Keine eigenen Stati.'))
 
   statusDraft.forEach((s, i) => {
-    const row = el('div', 'edit-row')
+    const row = editRow(statusDraft, i, box, renderStatusEditor)
     row.appendChild(colorInput(s.color, (v) => { s.color = v }))
     row.appendChild(textInput(s.label, 'Kürzel', 'short', (v) => { s.label = v }))
     row.appendChild(textInput(s.menu, 'Beschreibung im Menü', 'grow', (v) => { s.menu = v }))
 
     const last = el('label', 'edit-check')
     last.title = 'Nach den Tickets ohne Status einsortieren'
-    const box2 = el('input')
-    box2.type = 'checkbox'
-    box2.checked = !!s.sortLast
-    box2.addEventListener('change', () => { s.sortLast = box2.checked })
-    last.append(box2, el('span', null, 'hinten'))
+    const check = el('input')
+    check.type = 'checkbox'
+    check.checked = !!s.sortLast
+    check.addEventListener('change', () => { s.sortLast = check.checked })
+    last.append(check, el('span', null, 'hinten'))
     row.appendChild(last)
 
-    row.appendChild(smallButton(ICONS.up, 'Nach oben', () => move(statusDraft, i, -1, renderStatusEditor), { disabled: i === 0 }))
-    row.appendChild(smallButton(ICONS.down, 'Nach unten', () => move(statusDraft, i, 1, renderStatusEditor), { disabled: i === statusDraft.length - 1 }))
     row.appendChild(smallButton(ICONS.x, 'Status entfernen', () => {
       // Tickets mit diesem Status behalten ihren Eintrag; die Karte zeigt „?“.
       const used = Object.values(state.ticketStatus).filter((v) => v.status === s.id).length
@@ -130,11 +158,9 @@ function renderTemplateEditor () {
   if (!templateDraft.length) box.appendChild(hint('Keine Vorlagen.'))
 
   templateDraft.forEach((t, i) => {
-    const row = el('div', 'edit-row')
+    const row = editRow(templateDraft, i, box, renderTemplateEditor)
     row.appendChild(colorInput(t.color, (v) => { t.color = v }))
     row.appendChild(textInput(t.text, 'Antworttext', 'grow', (v) => { t.text = v }))
-    row.appendChild(smallButton(ICONS.up, 'Nach oben', () => move(templateDraft, i, -1, renderTemplateEditor), { disabled: i === 0 }))
-    row.appendChild(smallButton(ICONS.down, 'Nach unten', () => move(templateDraft, i, 1, renderTemplateEditor), { disabled: i === templateDraft.length - 1 }))
     row.appendChild(smallButton(ICONS.x, 'Vorlage entfernen', () => {
       templateDraft.splice(i, 1)
       renderTemplateEditor()
@@ -144,96 +170,133 @@ function renderTemplateEditor () {
 }
 
 function addButton (label, onClick) {
-  const btn = el('button', 'add-btn', `+ ${label}`)
+  const btn = el('button', 'add-btn')
   btn.type = 'button'
+  btn.append(icon(ICONS.plus), document.createTextNode(label))
   btn.addEventListener('click', onClick)
   return btn
 }
 
 /* ------------------------------------------------------------- aufbau */
 
+function showPage (id) {
+  currentPage = id
+  for (const node of document.querySelectorAll('.settings-nav button')) node.classList.toggle('active', node.dataset.page === id)
+  for (const node of document.querySelectorAll('.settings-page')) node.hidden = node.dataset.page !== id
+  $('settings-pages').scrollTop = 0
+}
+
 function build () {
   const cfg = state.config
   const cal = cfg.calendar
-  const body = el('div', 'modal-body')
+  const layout = el('div', 'settings-layout')
+  const nav = el('nav', 'settings-nav')
+  const pages = el('div', 'settings-pages')
+  pages.id = 'settings-pages'
+  layout.append(nav, pages)
+
+  const page = {}
+  for (const p of PAGES) {
+    const btn = el('button')
+    btn.type = 'button'
+    btn.dataset.page = p.id
+    btn.append(icon(p.icon), el('span', null, p.label))
+    btn.addEventListener('click', () => showPage(p.id))
+    nav.appendChild(btn)
+
+    const node = el('section', 'settings-page')
+    node.dataset.page = p.id
+    const head = el('header', 'page-head')
+    head.append(el('h3', null, p.label), el('p', null, p.desc))
+    node.appendChild(head)
+    pages.appendChild(node)
+    page[p.id] = node
+  }
 
   // Stati
-  body.appendChild(section('Ticket-Status'))
   const statusList = el('div', 'edit-list')
   statusList.id = 'status-editor'
-  body.append(statusList, addButton('Status hinzufügen', () => {
-    statusDraft.push({ id: `s-${Date.now().toString(36)}`, label: '', menu: '', color: '#5b8cff', sortLast: false })
-    renderStatusEditor()
-    $('status-editor').querySelector('.edit-row:last-child .short')?.focus()
-  }))
-  body.appendChild(hint('Reihenfolge = Reihenfolge im Menü und beim Sortieren. „hinten“ sortiert Tickets mit diesem Status nach denen ohne Status ein.'))
+  page.status.append(
+    card(statusList, addButton('Status hinzufügen', () => {
+      statusDraft.push({ id: `s-${Date.now().toString(36)}`, label: '', menu: '', color: '#5b8cff', sortLast: false })
+      renderStatusEditor()
+      $('status-editor').querySelector('.edit-row:last-child .short')?.focus()
+    })),
+    hint('Reihenfolge (ziehen) = Reihenfolge im Menü und beim Sortieren. „hinten“ sortiert Tickets mit diesem Status nach denen ohne Status ein.'))
 
   // Vorlagen
-  body.appendChild(section('Antwortvorlagen'))
   const templateList = el('div', 'edit-list')
   templateList.id = 'template-editor'
-  body.append(templateList, addButton('Vorlage hinzufügen', () => {
-    templateDraft.push({ text: '', color: '#8b909b' })
-    renderTemplateEditor()
-    $('template-editor').querySelector('.edit-row:last-child .grow')?.focus()
-  }))
-  body.appendChild(hint('Erscheinen im Status-Menü unter dem Kommentarfeld. Ein Klick setzt den Text als Kommentar und färbt ihn.'))
+  page.templates.append(
+    card(templateList, addButton('Vorlage hinzufügen', () => {
+      templateDraft.push({ text: '', color: '#8b909b' })
+      renderTemplateEditor()
+      $('template-editor').querySelector('.edit-row:last-child .grow')?.focus()
+    })),
+    hint('Erscheinen im Status-Menü unter dem Kommentarfeld. Ein Klick setzt den Text als Kommentar und färbt ihn.'))
 
   // Jira
-  body.appendChild(section('Jira'))
-  body.appendChild(field('Basis-URL', input('cfg-jira-url', cfg.jira.baseUrl, { placeholder: 'https://jira.example.com' })))
-  body.appendChild(field('Personal Access Token', input('cfg-jira-token', cfg.jira.token, { type: 'password', placeholder: 'Jira → Profil → Personal Access Tokens' })))
-  body.appendChild(field('Quelle', select('cfg-jira-mode', [['queue', 'Service-Desk-Queue'], ['jql', 'Eigene JQL-Abfrage']], cfg.jira.mode === 'jql' ? 'jql' : 'queue')))
   const queueRow = el('div', 'row')
   queueRow.id = 'row-queue'
   queueRow.append(
     field('Projekt', input('cfg-jira-project', cfg.jira.projectKey, { placeholder: 'SUP' })),
     field('Queue-ID', input('cfg-jira-queue', cfg.jira.queueId, { placeholder: '222' })))
-  body.appendChild(queueRow)
   const jql = field('JQL', input('cfg-jira-jql', cfg.jira.jql))
   jql.id = 'row-jql'
-  body.appendChild(jql)
+  page.jira.append(
+    card(
+      field('Basis-URL', input('cfg-jira-url', cfg.jira.baseUrl, { placeholder: 'https://jira.example.com' })),
+      field('Personal Access Token', input('cfg-jira-token', cfg.jira.token, { type: 'password', placeholder: 'Jira → Profil → Personal Access Tokens' }))),
+    card(
+      field('Quelle', select('cfg-jira-mode', [['queue', 'Service-Desk-Queue'], ['jql', 'Eigene JQL-Abfrage']], cfg.jira.mode === 'jql' ? 'jql' : 'queue')),
+      queueRow,
+      jql))
 
   // Kalender
-  body.appendChild(section('Kalender'))
-  body.appendChild(field('Quelle', select('cfg-cal-source', [['outlook', 'Lokales Outlook (empfohlen, kein Token nötig)'], ['ics', 'Veröffentlichter ICS-Feed']], cal.source === 'ics' ? 'ics' : 'outlook')))
   const ics = field('ICS-URL (Outlook → Kalender freigeben → ICS-Link)', input('cfg-ics', cal.icsUrl, { placeholder: 'https://outlook.office365.com/owa/calendar/…/calendar.ics' }))
   ics.id = 'row-ics'
-  body.appendChild(ics)
-  body.appendChild(field('Zeitraum', select('cfg-range-mode', [['week', 'Feste Wochentage'], ['days', 'Ab heute']], cal.rangeMode === 'days' ? 'days' : 'week')))
   const weekRow = el('div', 'row')
   weekRow.id = 'row-range-week'
   const days = WEEKDAYS.map((name, i) => [i + 1, name])
   weekRow.append(
     field('Von', select('cfg-week-from', days, clamp(cal.weekFrom, 1, 7, 1))),
     field('Bis', select('cfg-week-to', days, clamp(cal.weekTo, 1, 7, 3))))
-  body.appendChild(weekRow)
   const daysRow = field('Anzahl Tage (heute mitgezählt)', input('cfg-days-ahead', clamp(cal.daysAhead, 1, 14, 7), { type: 'number' }))
   daysRow.id = 'row-range-days'
-  body.appendChild(daysRow)
   const rangeHint = hint('')
   rangeHint.id = 'range-hint'
-  body.appendChild(rangeHint)
-  body.appendChild(field('Auto-Refresh (Minuten)', input('cfg-refresh', cfg.refreshMinutes || 10, { type: 'number' })))
+  page.calendar.append(
+    card(
+      field('Quelle', select('cfg-cal-source', [['outlook', 'Lokales Outlook (empfohlen, kein Token nötig)'], ['ics', 'Veröffentlichter ICS-Feed']], cal.source === 'ics' ? 'ics' : 'outlook')),
+      ics),
+    card(
+      field('Zeitraum', select('cfg-range-mode', [['week', 'Feste Wochentage'], ['days', 'Ab heute']], cal.rangeMode === 'days' ? 'days' : 'week')),
+      weekRow,
+      daysRow,
+      rangeHint),
+    card(field('Auto-Refresh (Minuten)', input('cfg-refresh', cfg.refreshMinutes || 10, { type: 'number' }))))
 
   // System
-  body.appendChild(section('System'))
-  body.appendChild(checkRow('cfg-autostart', 'Mit Windows starten', cfg.autostart !== false))
-  body.appendChild(checkRow('cfg-open-browser', 'Tickets im Browser öffnen', cfg.openTicketsInBrowser !== false))
-  body.appendChild(field('Browser', select('cfg-browser', [['brave', 'Brave'], ['', 'Standardbrowser']], cfg.browser === 'brave' ? 'brave' : '')))
-  body.appendChild(hint('Ohne Haken öffnen Tickets im eigenen App-Fenster mit dauerhafter Anmeldung. Beide Wege stehen auch im Rechtsklick-Menü jeder Karte.'))
+  page.system.append(
+    card(switchRow('cfg-autostart', 'Mit Windows starten', 'Dayboard öffnet sich nach der Anmeldung.', cfg.autostart !== false)),
+    card(
+      switchRow('cfg-open-browser', 'Tickets im Browser öffnen', 'Ohne Schalter öffnen Tickets im eigenen App-Fenster mit dauerhafter Anmeldung.', cfg.openTicketsInBrowser !== false),
+      field('Browser', select('cfg-browser', [['brave', 'Brave'], ['', 'Standardbrowser']], cfg.browser === 'brave' ? 'brave' : ''))),
+    hint('Beide Wege stehen auch im Rechtsklick-Menü jeder Karte.'))
 
   // Info
-  body.appendChild(section('Info'))
-  const version = el('div', 'version-row')
-  version.id = 'version-row'
-  body.appendChild(version)
+  const about = el('div', 'about')
+  about.append(icon(BRAND_ICON), el('div', 'about-text'))
+  about.lastChild.id = 'version-row'
   const data = hint('')
   data.id = 'data-dir'
-  body.appendChild(data)
+  page.info.append(card(about), card(data))
 
-  return body
+  return layout
 }
+
+/** Das App-Symbol als SVG (gleiches Motiv wie assets/dayboard.ico). */
+export const BRAND_ICON = '<svg class="brand-icon" width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="bi-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa7ff"/><stop offset="1" stop-color="#6a4cf5"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#bi-bg)"/><rect x="48" y="66" width="160" height="142" rx="26" fill="#fff"/><path d="M48 104h160" stroke="#dfe6ff" stroke-width="2"/><rect x="84" y="44" width="18" height="40" rx="9" fill="#fff"/><rect x="154" y="44" width="18" height="40" rx="9" fill="#fff"/><rect x="68" y="122" width="34" height="66" rx="9" fill="#5b8cff"/><rect x="111" y="122" width="34" height="44" rx="9" fill="#9a86ff"/><rect x="154" y="122" width="34" height="28" rx="9" fill="#c7d3f5"/></svg>'
 
 function toggleRows () {
   const queueMode = $('cfg-jira-mode').value === 'queue'
@@ -263,7 +326,8 @@ async function fillInfo () {
   const row = $('version-row')
   try {
     const info = await api.appInfo()
-    row.replaceChildren(el('span', null, `Dayboard ${info.version}`))
+    const actions = el('div', 'about-actions')
+    row.replaceChildren(el('strong', null, 'Dayboard'), el('span', 'muted', `Version ${info.version}`), actions)
     if (info.canUpdate) {
       const status = el('span', 'muted', info.pendingUpdate ? `Version ${info.pendingUpdate} bereit` : '')
       const check = el('button', 'link-btn', 'Nach Updates suchen')
@@ -273,9 +337,9 @@ async function fillInfo () {
         const pending = await api.checkUpdate()
         status.textContent = pending ? `Version ${pending} bereit – Hinweis unten rechts` : 'Aktuell'
       })
-      row.append(check, status)
+      actions.append(check, status)
     } else {
-      row.appendChild(el('span', 'muted', 'Entwicklungs-Build – Updates nur in der installierten App'))
+      actions.appendChild(el('span', 'muted', 'Entwicklungs-Build – Updates nur in der installierten App'))
     }
   } catch {
     row.textContent = 'Dayboard'
@@ -307,6 +371,7 @@ export async function openSettings () {
   const head = el('div', 'modal-head')
   head.appendChild(el('h2', null, 'Einstellungen'))
   const close = el('button', 'icon-btn')
+  close.title = 'Schliessen (Esc)'
   close.type = 'button'
   close.setAttribute('aria-label', 'Schliessen')
   close.appendChild(icon(ICONS.x))
@@ -331,6 +396,7 @@ export async function openSettings () {
   for (const id of ['cfg-jira-mode', 'cfg-cal-source', 'cfg-range-mode']) $(id).addEventListener('change', toggleRows)
   for (const id of ['cfg-week-from', 'cfg-week-to']) $(id).addEventListener('change', updateRangeHint)
   toggleRows()
+  showPage(currentPage)
 
   // Die Registry ist beim Autostart die Wahrheit, nicht die Config.
   $('cfg-autostart').checked = await api.getAutostart()
