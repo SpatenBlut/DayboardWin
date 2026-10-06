@@ -3,12 +3,16 @@
 #   .\release.ps1 -Version 3.0.1            nur bauen  -> Releases\Dayboard-win-Setup.exe
 #   .\release.ps1 -Version 3.0.1 -Upload    bauen und als Release auf GitHub veröffentlichen
 #
-# Benötigte Umgebungsvariablen (einmal setzen, z. B. in den Windows-Benutzervariablen):
-#   DAYBOARD_REPO          https://github.com/<konto>/<repo>
+# Einmal einrichten (Windows-Benutzervariable):
 #   DAYBOARD_UPDATE_TOKEN  Lese-Token (fine-grained, nur dieses Repo, Contents: Read-only).
-#                          Wird in die App eingebaut, damit sie Updates aus dem privaten Repo sieht.
-#   DAYBOARD_GITHUB_TOKEN  Schreib-Token (Contents: Read and write) – nur für -Upload, bleibt auf
-#                          diesem Rechner und landet nie in der App.
+#                          Das ist das EINZIGE, was in die App eingebaut wird – damit kann
+#                          niemand etwas schreiben, nur die Releases lesen.
+#
+# Zum Hochladen braucht es keinen eigenen Token: das Skript nutzt deine normale
+# GitHub-Anmeldung aus Git (dieselbe wie beim git push). Sie bleibt auf diesem Rechner.
+#
+# Optional:
+#   DAYBOARD_REPO          anderes Repo als https://github.com/SpatenBlut/DayboardWin
 #
 # Die Versionsnummer muss bei jedem Release höher sein als die vorherige.
 # Notizen, Stati, Todos und Einstellungen liegen in %APPDATA%\Dayboard und werden von keinem
@@ -22,20 +26,25 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-$repo = $env:DAYBOARD_REPO
+$repo = if ($env:DAYBOARD_REPO) { $env:DAYBOARD_REPO } else { 'https://github.com/SpatenBlut/DayboardWin' }
 $readToken = $env:DAYBOARD_UPDATE_TOKEN
-$writeToken = $env:DAYBOARD_GITHUB_TOKEN
 $vpk = Join-Path $env:USERPROFILE '.dotnet\tools\vpk.exe'
 
 if (-not (Test-Path $vpk)) {
   Write-Host '› installiere vpk (Velopack-Werkzeug)'
   dotnet tool install -g vpk --version 1.2.161 | Out-Null
 }
-if ($Upload -and (-not $repo -or -not $writeToken)) {
-  throw 'Für -Upload müssen DAYBOARD_REPO und DAYBOARD_GITHUB_TOKEN gesetzt sein.'
+if (-not $readToken) { Write-Warning 'DAYBOARD_UPDATE_TOKEN fehlt – die App findet so im privaten Repo keine Updates.' }
+
+# Anmeldung zum Hochladen: aus der Git-Anmeldung (Git Credential Manager) –
+# öffnet bei Bedarf das GitHub-Anmeldefenster. Wird nirgends gespeichert oder ausgegeben.
+function Get-GitHubLogin {
+  $answer = "protocol=https`nhost=github.com`n`n" | git credential fill 2>$null
+  $password = ($answer | Where-Object { $_ -like 'password=*' } | Select-Object -First 1)
+  if (-not $password) { throw 'Keine GitHub-Anmeldung gefunden – einmal "git push" ausführen und anmelden.' }
+  return $password.Substring('password='.Length)
 }
-if (-not $repo) { Write-Warning 'DAYBOARD_REPO fehlt – die App kann sich so nicht selbst aktualisieren.' }
-elseif (-not $readToken) { Write-Warning 'DAYBOARD_UPDATE_TOKEN fehlt – bei einem privaten Repo findet die App so keine Updates.' }
+$uploadToken = if ($Upload) { Get-GitHubLogin } else { $null }
 
 $publish = Join-Path $PSScriptRoot 'publish'
 $releases = Join-Path $PSScriptRoot 'Releases'
@@ -51,7 +60,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Build fehlgeschlagen' }
 if ($Upload) {
   # Letztes Release holen, damit Velopack ein kleines Delta-Update erzeugen kann.
   Write-Host '› hole letztes Release für Delta-Updates'
-  & $vpk download github --repoUrl $repo --token $writeToken -o $releases | Out-Host
+  & $vpk download github --repoUrl $repo --token $uploadToken -o $releases | Out-Host
 }
 
 Write-Host '› verpacke'
@@ -61,7 +70,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Verpacken fehlgeschlagen' }
 
 if ($Upload) {
   Write-Host '› lade auf GitHub hoch'
-  & $vpk upload github --repoUrl $repo --token $writeToken -o $releases `
+  & $vpk upload github --repoUrl $repo --token $uploadToken -o $releases `
     --publish --releaseName "Dayboard $Version" --tag "v$Version" | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'Upload fehlgeschlagen' }
   Write-Host "✓ Dayboard $Version ist veröffentlicht. Installierte Apps zeigen den Hinweis beim nächsten Prüfen (Start bzw. alle 3 Stunden)."

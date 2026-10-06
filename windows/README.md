@@ -41,39 +41,39 @@ schliessen** – beide gleichzeitig würden in dieselben Dateien schreiben.
 
 ### Einmalig einrichten
 
-1. Auf GitHub ein **privates** Repo anlegen, z. B. `dayboard`.
-2. Zwei *fine-grained* Tokens erstellen (GitHub → Settings → Developer settings
-   → Personal access tokens → Fine-grained), jeweils **nur für dieses Repo**:
-   - **Lese-Token**: Repository permissions → *Contents: Read-only*. Wird in die
-     App eingebaut, damit sie die Releases sieht.
-   - **Schreib-Token**: *Contents: Read and write*. Nur zum Hochladen, bleibt
-     auf deinem Rechner.
-3. Als Windows-Benutzervariablen setzen (Startmenü → „Umgebungsvariablen für
-   dieses Konto bearbeiten“):
+Das Repo ist `https://github.com/SpatenBlut/DayboardWin` (privat).
 
-   | Variable | Wert |
-   | --- | --- |
-   | `DAYBOARD_REPO` | `https://github.com/<konto>/dayboard` |
-   | `DAYBOARD_UPDATE_TOKEN` | Lese-Token |
-   | `DAYBOARD_GITHUB_TOKEN` | Schreib-Token |
-
-4. Eine Version mit eingebauter Update-Quelle bauen und **einmal** installieren:
+1. **Einen** *fine-grained* Token erstellen – nur zum Lesen
+   (https://github.com/settings/personal-access-tokens/new):
+   Repository access → *Only select repositories* → `DayboardWin`,
+   Repository permissions → *Contents: Read-only*. Dieser Token wird in die App
+   eingebaut, damit sie die Releases im privaten Repo sieht. Damit kann
+   niemand etwas schreiben.
+2. Als Windows-Benutzervariable `DAYBOARD_UPDATE_TOKEN` setzen (Startmenü →
+   „Umgebungsvariablen für dieses Konto bearbeiten“). Danach eine neue
+   PowerShell öffnen.
+3. Eine Version mit eingebauter Update-Quelle bauen und **einmal** installieren:
 
    ```powershell
-   .\release.ps1 -Version 3.0.0 -Upload
+   .\release.ps1 -Version 3.0.1 -Upload
    ```
 
    Dann `Releases\Dayboard-win-Setup.exe` ausführen.
 
+Zum Hochladen braucht es keinen weiteren Token: `release.ps1` verwendet deine
+normale GitHub-Anmeldung aus Git (dieselbe wie bei `git push`). Sie bleibt auf
+deinem Rechner und kommt nie in die App. Ein anderes Repo lässt sich über die
+Variable `DAYBOARD_REPO` einstellen.
+
 ### Neue Version veröffentlichen
 
 ```powershell
-.\release.ps1 -Version 3.0.1 -Upload
+.\release.ps1 -Version 3.0.2 -Upload
 ```
 
 Die Versionsnummer muss jedes Mal höher sein. Die installierte App prüft beim
 Start und danach alle 3 Stunden, lädt das Update im Hintergrund und zeigt unten
-rechts „Version 3.0.1 ist bereit – Jetzt neu starten“. Erst der Klick
+rechts „Version 3.0.2 ist bereit – Jetzt neu starten“. Erst der Klick
 installiert. In den Einstellungen unter *Info* steht die aktuelle Version und
 „Nach Updates suchen“.
 
@@ -86,7 +86,7 @@ Schreibrechten oder Zugriff auf andere Repos einbauen.
 | | |
 | --- | --- |
 | **Panel ziehen** (am Kopf) | Panel hängt am Mauszeiger, die anderen weichen aus; gestrichelter Rahmen = Zielplatz. `Esc` bricht ab. |
-| **Doppelklick** auf einen Panel-Kopf | Panel füllt das Fenster, nochmals: zurück |
+| **Doppelklick** auf einen Panel-Kopf | Panel wächst fliessend aufs ganze Fenster, nochmals: zurück |
 | **×** im Panel-Kopf | Panel schliessen (das letzte bleibt offen) |
 | **Ansicht** (Spalten-Symbol oben) | Panels ein-/ausblenden, Aufteilung 3 × 33 / 50 / 50 / 33 / 66 / 66 / 33, Zoom/Layout zurücksetzen |
 | `Strg` + Mausrad, `Strg +` / `Strg -` / `Strg 0` | Panel unter der Maus zoomen (50–200 %) |
