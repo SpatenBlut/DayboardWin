@@ -67,9 +67,21 @@ Variable `DAYBOARD_REPO` einstellen.
 
 ### Neue Version veröffentlichen
 
-```powershell
-.\release.ps1 -Version 3.0.2 -Upload
-```
+**`Neues Release.cmd` doppelklicken.** Das Skript nimmt die letzte Version auf
+GitHub, zählt sie um eins hoch (3.0.2 → 3.0.3), baut, verpackt und
+veröffentlicht. Kein Terminal nötig.
+
+Mit eigener Nummer geht es auch von Hand:
+`powershell -ExecutionPolicy Bypass -File .\release.ps1 -Version 3.1.0 -Upload`.
+
+### Für Nutzer
+
+`Dayboard-win-Setup.exe` weitergeben (liegt nach jedem Release unter
+`Releases\` und im GitHub-Release). Doppelklick → Dayboard ist installiert,
+mit Startmenü- und Desktop-Verknüpfung und Autostart. Die Setup-Datei kann
+danach gelöscht werden; Updates holt sich die App selbst. Beim ersten Start
+zeigt Windows evtl. „Der Computer wurde durch Windows geschützt“ (die App ist
+nicht signiert) → „Weitere Informationen“ → „Trotzdem ausführen“.
 
 Die Versionsnummer muss jedes Mal höher sein. Die installierte App prüft beim
 Start und danach alle 3 Stunden, lädt das Update im Hintergrund und zeigt unten

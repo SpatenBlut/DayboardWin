@@ -18,8 +18,11 @@
 # Notizen, Stati, Todos und Einstellungen liegen in %APPDATA%\Dayboard und werden von keinem
 # Update berührt.
 
+#   Ohne -Version wird die zuletzt veröffentlichte Version auf GitHub um eins erhöht
+#   (3.0.2 -> 3.0.3) – so macht es „Neues Release.cmd“ per Doppelklick.
+
 param(
-  [Parameter(Mandatory = $true)][string]$Version,
+  [string]$Version = '',
   [switch]$Upload
 )
 
@@ -53,6 +56,28 @@ function Get-GitHubLogin {
   return $password.Substring('password='.Length).Trim()
 }
 $uploadToken = if ($Upload) { Get-GitHubLogin } else { $null }
+
+# Nächste Version: letztes GitHub-Release + 1 in der letzten Stelle.
+function Get-NextVersion([string]$token) {
+  $api = $repo -replace '^https://github\.com/', 'https://api.github.com/repos/'
+  $headers = @{ 'User-Agent' = 'Dayboard-Release'; 'Accept' = 'application/vnd.github+json' }
+  if ($token) { $headers['Authorization'] = "Bearer $token" }
+  try {
+    $latest = Invoke-RestMethod -Uri "$api/releases/latest" -Headers $headers
+    $current = [version]($latest.tag_name -replace '^v', '')
+  } catch {
+    if ($_.Exception.Response.StatusCode.value__ -ne 404) { throw }
+    $current = [version]'3.0.0' # noch kein Release
+  }
+  return '{0}.{1}.{2}' -f $current.Major, $current.Minor, ($current.Build + 1)
+}
+
+if (-not $Version) {
+  if (-not $Upload) { throw 'Ohne -Upload bitte eine Version angeben, z. B. -Version 3.0.5' }
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $Version = Get-NextVersion $uploadToken
+  Write-Host "› neue Version: $Version"
+}
 
 $publish = Join-Path $PSScriptRoot 'publish'
 $releases = Join-Path $PSScriptRoot 'Releases'
