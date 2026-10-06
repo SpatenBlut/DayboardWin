@@ -152,7 +152,10 @@ public sealed class Bridge
             case "app.seenVersion.get":
             {
                 var file = Store.PathOf("seen-version.txt");
-                return File.Exists(file) ? File.ReadAllText(file).Trim() : "";
+                if (File.Exists(file)) return File.ReadAllText(file).Trim();
+                // Kein Merker, aber schon Daten: Update von einer Version ohne Patchnotes –
+                // alles zeigen. Ohne Daten ist es eine frische Installation.
+                return File.Exists(Store.PathOf(Store.ConfigFile)) ? "0.0.0" : "";
             }
             case "app.seenVersion.set":
                 File.WriteAllText(Store.PathOf("seen-version.txt"), ArgStr(args, 0));

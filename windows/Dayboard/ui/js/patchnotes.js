@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.1.4',
+    date: '06.10.2026',
+    items: [
+      ['Patchnotes nach dem Update', 'Wer von einer älteren Version aktualisiert, sieht die Patchnotes jetzt auch beim ersten Start. Bei 3.1.3 blieben sie in diesem Fall aus.']
+    ]
+  },
+  {
     version: '3.1.3',
     date: '06.10.2026',
     items: [
