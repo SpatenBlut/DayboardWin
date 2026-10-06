@@ -14,6 +14,8 @@ final class AppState: ObservableObject {
 
   /// Zusatzhinweis, wenn Termine fehlen, weil kein Geschäftskonto in macOS liegt.
   @Published var meetingsHint: String?
+  /// Hinweis über den Terminen, z. B. wenn die Outlook-Daten veraltet sind.
+  @Published var meetingsNotice: String?
   @Published var lastSync: Date?
   @Published var isRefreshing = false
   /// Sichtbarer Hinweis, wenn ein Schreibvorgang fehlgeschlagen ist.
@@ -104,6 +106,7 @@ final class AppState: ObservableObject {
     do {
       let items = try await CalendarService.shared.fetch(config.calendar)
       meetings = .loaded(items)
+      meetingsNotice = CalendarService.shared.notice
       meetingsHint = (items.isEmpty && config.calendar.source == .system
                       && !CalendarService.shared.hasWorkAccount)
         ? "In macOS ist kein Exchange-Konto eingerichtet – Outlook-Termine bleiben "

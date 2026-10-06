@@ -99,33 +99,74 @@ final class CalendarService {
     return (start, end)
   }
 
+  /// Hinweis zu den zuletzt geladenen Terminen, der auch bei vorhandenen
+  /// Terminen sichtbar sein soll (Outlook-Daten veraltet oder unvollständig).
+  private(set) var notice: String?
+
   func fetch(_ config: CalendarConfig) async throws -> [CalendarEvent] {
     let (from, to) = Self.range(config)
+    notice = nil
 
     switch config.source {
     case .ics:
       return try await fetchIcs(config, from: from, to: to)
     case .outlook:
-      return try await Self.readWidget(from: from, to: to)
+      let snapshot = try await Self.readWidget(from: from, to: to)
+      notice = Self.outlookNotice(snapshot, to: to)
+      return snapshot.events
     case .system:
       // Outlook-Daten zuerst: die liegen ohne jede Freigabe bereit. EventKit
       // erst danach – dessen Berechtigungsdialog kann den Abruf sonst beliebig
       // lange blockieren, und ohne Exchange-Konto käme ohnehin nichts.
+      var partial: OutlookWidgetStore.Snapshot?
       if OutlookWidgetStore.exists {
         do {
-          let direct = try await Self.readWidget(from: from, to: to)
-          if !direct.isEmpty {
+          let snapshot = try await Self.readWidget(from: from, to: to)
+          // Auch ein leerer Speicher ist eine gültige Antwort, solange er den
+          // ganzen Zeitraum abdeckt – sonst fragte EventKit grundlos nach.
+          if snapshot.covers(until: to) {
             Store.log("kalender: Termine direkt aus Outlook (Widget-Speicher)")
-            return direct
+            notice = Self.outlookNotice(snapshot, to: to)
+            return snapshot.events
           }
+          Store.log("kalender: Outlook deckt den Zeitraum nicht ganz ab – versuche Systemkalender")
+          partial = snapshot
         } catch let error as AppError where error.message.hasPrefix("macOS blockiert") {
           throw error // die Anleitung gehört ins Panel, nicht verschluckt
         } catch {
           Store.log("outlook-widget übersprungen: \(error.localizedDescription)")
         }
       }
-      return try await fetchSystem(config, from: from, to: to)
+
+      guard let partial else { return try await fetchSystem(config, from: from, to: to) }
+
+      // Systemkalender nur, wenn dort wirklich die Geschäftstermine liegen;
+      // sonst lieber die Outlook-Tage zeigen, die es gibt, samt Hinweis.
+      do {
+        let system = try await fetchSystem(config, from: from, to: to)
+        if hasWorkAccount { return system }
+      } catch {
+        Store.log("systemkalender übersprungen: \(error.localizedDescription)")
+      }
+      hasWorkAccount = true // der Exchange-Hinweis passt hier nicht, Outlook liefert ja
+      notice = Self.outlookNotice(partial, to: to)
+      return partial.events
     }
+  }
+
+  /// Hinweis, wenn die Outlook-Daten veraltet sind oder nicht alle Tage abdecken.
+  private nonisolated static func outlookNotice(_ snapshot: OutlookWidgetStore.Snapshot, to: Date) -> String? {
+    if snapshot.isStale, let updated = snapshot.updated {
+      return "Outlook-Daten vom \(updated.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute())) – "
+        + "Outlook einmal öffnen, damit die Termine aktuell werden."
+    }
+    if !snapshot.covers(until: to), let until = snapshot.coveredUntil {
+      let lastDay = until.addingTimeInterval(-86_400)
+      return "Outlook stellt Termine nur bis \(lastDay.formatted(.dateTime.weekday(.wide).day().month(.wide))) "
+        + "bereit – spätere Tage fehlen. Für den ganzen Zeitraum: Exchange-Konto in macOS "
+        + "einrichten und als Quelle „Systemkalender“ wählen."
+    }
+    return nil
   }
 
   /// Liest den Widget-Speicher abseits des Main-Threads – mit Zeitschranke.
@@ -136,10 +177,10 @@ final class CalendarService {
   /// Kinder und sässe damit selbst fest. Stattdessen eine Continuation, die
   /// der Schnellere von beiden auslöst; der blockierte Lese-Task läuft leer
   /// weiter und verpufft, sobald macOS ihn freigibt.
-  private nonisolated static func readWidget(from: Date, to: Date) async throws -> [CalendarEvent] {
-    let result: Result<[CalendarEvent], Error>? = await withCheckedContinuation { continuation in
+  private nonisolated static func readWidget(from: Date, to: Date) async throws -> OutlookWidgetStore.Snapshot {
+    let result: Result<OutlookWidgetStore.Snapshot, Error>? = await withCheckedContinuation { continuation in
       let resumed = OSAllocatedUnfairLock(initialState: false)
-      let finish: (Result<[CalendarEvent], Error>?) -> Void = { value in
+      let finish: (Result<OutlookWidgetStore.Snapshot, Error>?) -> Void = { value in
         let isFirst = resumed.withLock { done in
           if done { return false }
           done = true

@@ -26,18 +26,29 @@ done
 
 # Xcode fehlt hier, deshalb kein `--arch arm64 --arch x86_64` (das braucht
 # xcbuild). Stattdessen je Architektur bauen und mit lipo zusammenlegen.
-NATIVE_TRIPLE="$(uname -m)-apple-macosx"
+
+# Den Ausgabeordner fragt das Skript SwiftPM selbst: ältere Toolchains legen
+# das Programm unter .build/<triple>/release ab, neuere (swift-build) unter
+# .build/out/Products/Release. Jedes Binary wird sofort beiseitegelegt, weil
+# beim neuen Layout beide Architekturen denselben Ordner nutzen können.
+BIN_STAGE=".build/dayboard-bin"
+rm -rf "$BIN_STAGE"
+mkdir -p "$BIN_STAGE"
 
 echo "› kompiliere (release)"
 swift build -c release
-BINARIES=(".build/$NATIVE_TRIPLE/release/$APP_NAME")
+cp "$(swift build -c release --show-bin-path)/$APP_NAME" "$BIN_STAGE/$APP_NAME-native"
+BINARIES=("$BIN_STAGE/$APP_NAME-native")
 
 if [ "$UNIVERSAL" = "1" ]; then
   OTHER_ARCH="x86_64"
   [ "$(uname -m)" = "x86_64" ] && OTHER_ARCH="arm64"
+  OTHER_TRIPLE="$OTHER_ARCH-apple-macosx14.0"
   echo "› kompiliere zusätzlich für $OTHER_ARCH"
-  swift build -c release --triple "$OTHER_ARCH-apple-macosx14.0"
-  BINARIES+=(".build/$OTHER_ARCH-apple-macosx/release/$APP_NAME")
+  swift build -c release --triple "$OTHER_TRIPLE"
+  cp "$(swift build -c release --triple "$OTHER_TRIPLE" --show-bin-path)/$APP_NAME" \
+    "$BIN_STAGE/$APP_NAME-$OTHER_ARCH"
+  BINARIES+=("$BIN_STAGE/$APP_NAME-$OTHER_ARCH")
 fi
 
 echo "› baue Bundle"

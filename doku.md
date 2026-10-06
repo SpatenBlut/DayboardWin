@@ -605,9 +605,12 @@ mac/
     (`~/Library/Group Containers/UBF8T346G9.Office/…/Calendar Widget/store.json`,
     rund 5 Tage rollierend), gelesen mit 6-s-Zeitschranke, weil macOS dabei
     einen Freigabe-Dialog zeigen kann.
-  - `system` → zuerst der Widget-Speicher, sonst **EventKit** (braucht
+  - `system` → zuerst der Widget-Speicher, solange er den Zeitraum abdeckt,
+    sonst **EventKit** (braucht
     „Vollzugriff“ auf Kalender; ohne Exchange-Konto erscheint ein Hinweis mit
-    Knopf „Internetkonten öffnen“).
+    Knopf „Internetkonten öffnen“; ohne Exchange-Konto bleiben die vorhandenen
+    Outlook-Tage stehen). Veraltete (>24 h) oder unvollständige Outlook-Daten
+    meldet `notice` → `AppState.meetingsNotice` oben im Meetings-Panel.
 - **IcsParser**: gleicher Funktionsumfang wie in C# (RRULE, EXDATE,
   RECURRENCE-ID, max. 400 Wiederholungen, `STATUS:CANCELLED` gefiltert).
 - **LoginItem**: `SMAppService.mainApp`, idempotent. Funktioniert nur aus
@@ -645,7 +648,9 @@ cd mac
 ```
 
 `build.sh` baut mit `swift build -c release` (für `--universal` zweimal und
-`lipo`), legt das Bundle an, kopiert Migrationsdateien, erzeugt Symbol und
+`lipo`; den Binärpfad fragt es per `--show-bin-path` ab, weil neuere
+Toolchains nach `.build/out/Products/Release` statt `.build/<triple>/release`
+schreiben), legt das Bundle an, kopiert Migrationsdateien, erzeugt Symbol und
 `Info.plist` (inkl. Kalender-Berechtigungstexten) und signiert **ad hoc**
 (`codesign --sign -`), damit Kalender-Freigabe und Autostart an der App
 haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe

@@ -17,7 +17,29 @@ enum OutlookWidgetStore {
 
   static var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
 
-  static func fetch(from: Date, to: Date) throws -> [CalendarEvent] {
+  /// Was der Speicher hergibt – plus, wie weit und wie frisch er ist.
+  struct Snapshot {
+    var events: [CalendarEvent]
+    /// Mitternacht nach dem letzten Tag, den Outlook mitliefert. `nil`, wenn
+    /// sich das nicht ablesen lässt (dann als vollständig behandeln).
+    var coveredUntil: Date?
+    /// Letzte Änderung der Datei – Outlook schreibt sie nur, solange es läuft.
+    var updated: Date?
+
+    /// Deckt der Speicher den Zeitraum bis `to` (exklusiv) ab? Etwas Spiel,
+    /// weil die Tagesmarken UTC- oder lokale Mitternacht sein können.
+    func covers(until to: Date) -> Bool {
+      guard let coveredUntil else { return true }
+      return coveredUntil.addingTimeInterval(3 * 3600) >= to
+    }
+
+    var isStale: Bool {
+      guard let updated else { return false }
+      return Date().timeIntervalSince(updated) > 24 * 3600
+    }
+  }
+
+  static func fetch(from: Date, to: Date) throws -> Snapshot {
     guard exists else {
       throw AppError("Outlook-Termine nicht gefunden – Outlook einmal starten "
         + "(die App liest den Kalender-Zwischenspeicher von Outlook).")
@@ -40,9 +62,14 @@ enum OutlookWidgetStore {
 
     var seen = Set<String>()
     var events: [CalendarEvent] = []
+    var lastDay: Double?
 
     for element in list {
-      guard let items = element as? [[String: Any]] else { continue } // Tag-Zeitstempel
+      if let day = element as? Double { // Tag-Zeitstempel
+        lastDay = max(lastDay ?? day, day)
+        continue
+      }
+      guard let items = element as? [[String: Any]] else { continue }
       for a in items {
         if a["isCancelled"] as? Bool == true { continue }
         guard let startRaw = a["startTime"] as? Double else { continue }
@@ -69,14 +96,27 @@ enum OutlookWidgetStore {
       }
     }
 
-    // Veraltete Daten erkennen: Outlook schreibt die Datei nur, solange es
-    // gelegentlich läuft.
-    if let modified = try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date,
-       Date().timeIntervalSince(modified) > 48 * 3600 {
-      Store.log("outlook-widget: Daten älter als 2 Tage (Outlook länger nicht gelaufen?)")
+    // Tagesmarken nur glauben, wenn sie plausibel sind (Apple-Epoch) – sonst
+    // lieber „unbekannt“ als ein falscher Hinweis auf fehlende Tage.
+    var coveredUntil: Date?
+    if let lastDay {
+      let end = Date(timeIntervalSinceReferenceDate: lastDay + 86_400)
+      if abs(end.timeIntervalSinceNow) < 400 * 86_400 { coveredUntil = end }
     }
 
-    Store.log("outlook-widget: \(events.count) Termine gelesen")
-    return events.sorted { $0.start < $1.start }
+    // Veraltete Daten erkennen: Outlook schreibt die Datei nur, solange es
+    // gelegentlich läuft.
+    let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+    let snapshot = Snapshot(
+      events: events.sorted { $0.start < $1.start },
+      coveredUntil: coveredUntil,
+      updated: attributes?[.modificationDate] as? Date
+    )
+
+    let until = coveredUntil.map { "\($0)" } ?? "?"
+    let stand = snapshot.updated.map { "\($0)" } ?? "?"
+    Store.log("outlook-widget: \(events.count) Termine gelesen, Daten bis \(until), Stand \(stand)"
+      + (snapshot.isStale ? " – VERALTET (Outlook länger nicht gelaufen?)" : ""))
+    return snapshot
   }
 }

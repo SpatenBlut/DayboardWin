@@ -15,7 +15,9 @@ Es braucht **kein Xcode**, die Command Line Tools genügen
 ./build.sh
 ```
 
-Ergebnis: `dist/Dayboard.app`.
+Ergebnis: `dist/Dayboard.app`. Meldet das Terminal „Permission denied“ (die
+Datei kam ohne Ausführungsrecht an, z. B. aus einem ZIP), geht es genauso mit
+`bash build.sh` – oder einmalig `chmod +x build.sh`.
 
 | Schalter | Wirkung |
 | --- | --- |
@@ -122,28 +124,38 @@ Projektordner – sonst übernimmt jede Neuinstallation diesen Stand.
 
 | Thema | Windows | macOS |
 | --- | --- | --- |
-| Kalender | Outlook über COM/MAPI (PowerShell) | Systemkalender über EventKit, zusätzlich Auswahl einzelner Kalender |
+| Kalender | Outlook über COM/MAPI (PowerShell) | Widget-Speicher von Outlook, sonst Systemkalender über EventKit (mit Auswahl einzelner Kalender) |
 | Ticket-Fenster | WebView2-Fenster, eigenes Profil „jira“ | `WKWebView`, dauerhafter Cookie-Speicher (SSO übersteht Neustarts) |
 | Autostart | Registry-Eintrag | Anmeldeobjekt über `SMAppService` |
 | Datenordner | `%APPDATA%\Dayboard` | `~/Library/Application Support/Dayboard` |
 | Autostart-Standard | ein | **aus** – macOS meldet neue Anmeldeobjekte sichtbar, das soll nicht ungefragt beim ersten Start passieren |
 
-### Warum nicht direkt aus Outlook?
+### Outlook auf dem Mac
 
 Unter Windows liest die App Outlook direkt über COM. Auf dem Mac gibt es dazu
-kein Gegenstück mehr:
+kein Gegenstück: Das neue Outlook (ab 16.9x) liefert per **AppleScript** keine
+Termine mehr (`count of calendar events` ergibt 0), und seine Datenbank
+`HxStore.hxd` ist ein undokumentiertes Binärformat.
 
-* **AppleScript** – das neue Outlook (ab 16.9x) liefert zwar noch ein
-  Scripting-Vokabular mit `calendar event`, aber keine Daten: `count of calendar
-  events` ergibt 0, obwohl der Kalender voll ist. Microsoft hat das Scripting
-  beim Umbau ausgehöhlt.
-* **Lokale Datenbank** – die alte Tabelle `CalendarEvents` in `Outlook.sqlite`
-  ist leer; das neue Outlook legt alles im undokumentierten Binärformat
-  `HxStore.hxd` ab.
+Was Outlook aber selbst pflegt, ist der Datenspeicher seines Kalender-Widgets:
+`~/Library/Group Containers/UBF8T346G9.Office/Library/Application Support/Calendar Widget/store.json`
+– schlichtes JSON mit den Terminen von rund fünf Tagen ab heute. Den liest
+Dayboard direkt, **ohne Konto und ohne Token**. Voraussetzungen:
 
-Deshalb führt der Weg über macOS selbst. Das Konto muss **zusätzlich** in den
-Systemeinstellungen liegen – Outlook bleibt dabei unverändert, beide greifen auf
-dasselbe Exchange-Postfach zu:
+* Outlook ist installiert, mit dem Geschäftskonto angemeldet und läuft ab und
+  zu (die Datei wird nur aktualisiert, solange Outlook läuft). Sind die Daten
+  älter als einen Tag, sagt das Meetings-Panel das oben an.
+* Beim ersten Zugriff fragt macOS „Dayboard möchte auf Daten anderer Apps
+  zugreifen“ – **Erlauben**. Kommt kein Dialog und das Panel meldet eine
+  Blockade: *Systemeinstellungen → Datenschutz & Sicherheit →
+  Festplattenvollzugriff → Dayboard* einschalten. Nach jedem Neubau ist die App
+  neu (ad hoc) signiert, dann fragt macOS unter Umständen erneut.
+
+Die Quelle **Systemkalender** (Standard) nimmt ebenfalls zuerst diese
+Outlook-Daten. Nur wenn der gewählte Zeitraum über die fünf Tage hinausgeht
+(z. B. Mo–Mi der *nächsten* Woche), weicht sie auf den macOS-Kalender aus –
+und braucht dafür das Exchange-Konto **zusätzlich** in den Systemeinstellungen
+(Outlook bleibt dabei unverändert, beide greifen auf dasselbe Postfach zu):
 
 1. *Systemeinstellungen → Allgemein → Internetkonten → Konto hinzufügen*
 2. **Microsoft Exchange** wählen, Geschäftsadresse eintragen, anmelden
@@ -151,9 +163,12 @@ dasselbe Exchange-Postfach zu:
 4. In Dayboard: *Einstellungen → Kalender → Systemkalender*, den neuen Kalender
    ankreuzen
 
-Ob das geklappt hat, steht in `debug.log`: die Zeile `kalender: … [Titel
-(Konto)]` listet jeden gefundenen Kalender samt Konto. Steht dort kein
-Exchange-Konto, zeigt das Meetings-Panel einen entsprechenden Hinweis.
+Ohne dieses Konto zeigt Dayboard die Outlook-Tage, die es gibt, und sagt oben
+im Panel, ab wann Termine fehlen.
+
+Was geklappt hat, steht in `debug.log`: `outlook-widget: … Termine gelesen,
+Daten bis …, Stand …` für den Outlook-Weg, `kalender: … [Titel (Konto)]` für
+jeden Kalender aus macOS.
 
 Der ICS-Feed als Alternative ist unverändert vorhanden, inklusive des eigenen
 ICS-Parsers (Serien, EXDATE, RECURRENCE-ID) – der Weg funktioniert ohne
@@ -187,7 +202,8 @@ in der Zeile `jira ok (…)` samt Jira-Status je Ticket.
 
 ### Kalender
 
-*Systemkalender* auswählen und optional die Kalender ankreuzen, die im Board
+*Outlook* (direkt aus der Outlook-App, siehe oben) oder *Systemkalender* – dort
+optional die Kalender ankreuzen, die im Board
 erscheinen sollen (keine Auswahl = alle). Oder *Veröffentlichter ICS-Feed* mit
 der ICS-URL aus Outlook Web.
 
@@ -244,7 +260,7 @@ existiert – übernimmt die App die Ticket-Stati automatisch:
 Wer die Windows-Dateien direkt weiterverwenden will: `config.json`,
 `todos.json` und `ticket-status.json` aus `%APPDATA%\Dayboard` nach
 `~/Library/Application Support/Dayboard` kopieren. Die Formate sind identisch,
-`"source": "outlook"` in der Kalender-Config wird als Systemkalender gelesen.
+`"source": "outlook"` in der Kalender-Config liest auf dem Mac den Outlook-Widget-Speicher.
 
 ## Aufbau
 
@@ -258,7 +274,8 @@ Sources/Dayboard/
     AppState.swift             Laden, Speichern, Sortierung, Timer
   Service/
     JiraClient.swift           Queue- und JQL-Abfragen, Felder nachladen
-    CalendarService.swift      EventKit und ICS-Feed
+    CalendarService.swift      Outlook, EventKit und ICS-Feed
+    OutlookWidgetStore.swift   Termine aus dem Outlook-Widget-Speicher
     IcsParser.swift            eigener ICS-Parser
     LoginItem.swift            Autostart
   UI/

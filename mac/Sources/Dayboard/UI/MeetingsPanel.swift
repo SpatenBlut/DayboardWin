@@ -18,6 +18,14 @@ struct MeetingsPanel: View {
         case .failed(let message):
           ErrorNote(message: message) { Task { await state.loadMeetings() } }
         case .loaded(let items):
+          if let notice = state.meetingsNotice {
+            Label(notice, systemImage: "exclamationmark.triangle")
+              .font(.meta11)
+              .foregroundStyle(Palette.muted)
+              .fixedSize(horizontal: false, vertical: true)
+              .padding(.horizontal, 4)
+              .padding(.bottom, 4)
+          }
           if items.isEmpty {
             // Fehlt das Konto in macOS, führt der Knopf direkt dorthin –
             // suchen muss man es nicht.

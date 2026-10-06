@@ -70,9 +70,15 @@ struct SettingsSheet: View {
             .labelsHidden()
           }
 
-          if draft.calendar.source == .system {
+          switch draft.calendar.source {
+          case .system:
             calendarPicker
-          } else {
+          case .outlook:
+            hint("Liest die Termine, die Outlook für sein Kalender-Widget bereitlegt – "
+              + "ohne Konto oder Token. Outlook muss installiert sein und ab und zu laufen; "
+              + "es liefert rund fünf Tage ab heute. Beim ersten Mal fragt macOS nach "
+              + "„Daten anderer Apps“ – mit „Erlauben“ bestätigen.")
+          case .ics:
             field("ICS-URL (Outlook → Kalender freigeben → ICS-Link)") {
               TextField("https://outlook.office365.com/owa/calendar/…/calendar.ics",
                         text: $draft.calendar.icsUrl)
