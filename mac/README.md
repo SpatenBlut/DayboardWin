@@ -3,7 +3,7 @@
 Leichtgewichtiges Dark-Mode-Dashboard für den Arbeitstag: Jira-Tickets aus der
 SUP-Service-Desk-Queue, die eigenen Termine und lokale Todos in einem Fenster.
 
-Native Neufassung der Windows-/Electron-Version in Swift und SwiftUI – keine
+Native Fassung in Swift und SwiftUI – keine
 Runtime, kein Chromium, ein einzelnes Programm von rund 2 MB.
 
 ## Bauen
@@ -123,7 +123,7 @@ Projektordner – sonst übernimmt jede Neuinstallation diesen Stand.
 | Thema | Windows | macOS |
 | --- | --- | --- |
 | Kalender | Outlook über COM/MAPI (PowerShell) | Systemkalender über EventKit, zusätzlich Auswahl einzelner Kalender |
-| Ticket-Fenster | Electron-Fenster, `persist:jira` | `WKWebView`, dauerhafter Cookie-Speicher (SSO übersteht Neustarts) |
+| Ticket-Fenster | WebView2-Fenster, eigenes Profil „jira“ | `WKWebView`, dauerhafter Cookie-Speicher (SSO übersteht Neustarts) |
 | Autostart | Registry-Eintrag | Anmeldeobjekt über `SMAppService` |
 | Datenordner | `%APPDATA%\Dayboard` | `~/Library/Application Support/Dayboard` |
 | Autostart-Standard | ein | **aus** – macOS meldet neue Anmeldeobjekte sichtbar, das soll nicht ungefragt beim ersten Start passieren |
@@ -273,4 +273,4 @@ tools/make-icon.swift          zeichnet das App-Symbol
 build.sh                       Bundle bauen, Symbol, Ad-hoc-Signatur
 ```
 
-Die Windows-Fassung (Electron) liegt unverändert im übergeordneten Ordner.
+Die Windows-Fassung (C#) liegt im Nachbarordner `../windows`.

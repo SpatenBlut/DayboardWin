@@ -18,7 +18,7 @@ Jira-Tickets, Meetings und Todos in einem Fenster.
 | Jira-Anmeldung im Ticket-Fenster | `%LOCALAPPDATA%\Dayboard-WebView2` | nein |
 | Programm | `%LOCALAPPDATA%\Dayboard\current` | ja – nur das |
 
-Dieselben Dateien und Formate wie die Electron-Fassung und die macOS-App
+Dieselben Dateien und Formate wie die macOS-App (und die frühere Electron-Fassung)
 (`config.json`, `todos.json`, `ticket-status.json`, `layout.json`,
 `notifications.json`, `ticket-window.json`). Die App liest und schreibt sie als
 rohes JSON: Felder, die sie nicht kennt, bleiben beim Speichern erhalten.
@@ -34,8 +34,7 @@ und `config.json` unter `backup\` ab.
 
 Danach `Releases\Dayboard-win-Setup.exe` doppelklicken. Die App landet in
 `%LOCALAPPDATA%\Dayboard`, mit Startmenü- und Desktop-Verknüpfung, und
-übernimmt den Autostart-Eintrag „Dayboard“. **Vorher die alte Electron-App
-schliessen** – beide gleichzeitig würden in dieselben Dateien schreiben.
+übernimmt den Autostart-Eintrag „Dayboard“.
 
 ## Updates über GitHub
 
