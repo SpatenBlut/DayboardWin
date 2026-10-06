@@ -1,0 +1,76 @@
+using System.Reflection;
+using Velopack;
+using Velopack.Sources;
+
+namespace Dayboard.Core;
+
+/// <summary>
+/// Updates über GitHub Releases (Velopack).
+///
+/// Ablauf: beim Start und danach alle paar Stunden nachsehen. Ist eine neue
+/// Version da, wird sie im Hintergrund geladen und die Oberfläche zeigt einen
+/// Hinweis. Installiert wird erst nach dem Klick darauf.
+///
+/// Sicher für die Daten: Velopack ersetzt nur den Programmordner
+/// (%LOCALAPPDATA%\Dayboard\current). Notizen, Stati, Todos und Einstellungen
+/// liegen in %APPDATA%\Dayboard und werden dabei nie angefasst.
+/// </summary>
+public sealed class Updater
+{
+    private readonly UpdateManager? _manager;
+    private UpdateInfo? _ready;
+
+    public event Action<string>? UpdateReady;
+
+    public Updater()
+    {
+        var repo = Metadata("UpdateRepo");
+        if (repo.Length == 0) return; // Entwicklungs-Build ohne Update-Quelle
+
+        var token = Metadata("UpdateToken");
+        _manager = new UpdateManager(new GithubSource(repo, token.Length > 0 ? token : null, false, null), null, null);
+    }
+
+    private static string Metadata(string key) =>
+        typeof(Updater).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == key)?.Value?.Trim() ?? "";
+
+    public string CurrentVersion =>
+        _manager?.IsInstalled == true
+            ? _manager.CurrentVersion?.ToString() ?? "?"
+            : typeof(Updater).Assembly.GetName().Version?.ToString(3) ?? "?";
+
+    /// <summary>Nur eine installierte App (nicht ein Build aus dem Projektordner) kann sich aktualisieren.</summary>
+    public bool CanUpdate => _manager?.IsInstalled == true;
+
+    public string? PendingVersion => _ready?.TargetFullRelease.Version.ToString();
+
+    public async Task Check()
+    {
+        if (!CanUpdate || _manager is null) return;
+        try
+        {
+            var info = await _manager.CheckForUpdatesAsync();
+            if (info is null) return;
+
+            await _manager.DownloadUpdatesAsync(info, null, CancellationToken.None);
+            _ready = info;
+            var version = info.TargetFullRelease.Version.ToString();
+            Log.Line($"update: Version {version} geladen, wartet auf Neustart");
+            UpdateReady?.Invoke(version);
+        }
+        catch (Exception err)
+        {
+            // Kein Netz, GitHub nicht erreichbar … – nächstes Mal wieder.
+            Log.Line($"update: Prüfung fehlgeschlagen: {err.Message}");
+        }
+    }
+
+    /// <summary>Installiert die geladene Version und startet neu. Daten vorher sichern lassen!</summary>
+    public void ApplyAndRestart()
+    {
+        if (_manager is null || _ready is null) return;
+        Log.Line($"update: installiere {_ready.TargetFullRelease.Version}");
+        _manager.ApplyUpdatesAndRestart(_ready.TargetFullRelease, Array.Empty<string>());
+    }
+}

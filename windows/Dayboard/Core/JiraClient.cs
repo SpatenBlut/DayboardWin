@@ -1,0 +1,249 @@
+using System.Net.Http;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Dayboard.Core;
+
+/// <summary>
+/// Jira-Abruf: Service-Desk-Queue oder eigene JQL. Gleiche Logik wie bisher,
+/// nur ohne Umweg über Chromium – HttpClient nutzt den Windows-
+/// Zertifikatsspeicher (Firmen-CA) und den System-Proxy ebenso.
+/// </summary>
+public sealed partial class JiraClient
+{
+    private static readonly HttpClient Http = CreateHttp();
+
+    private readonly string _baseUrl;
+    private readonly string _token;
+    private readonly JsonObject _jira;
+
+    [GeneratedRegex(@"^[A-Z][A-Z0-9_]*-\d+$")]
+    private static partial Regex IssueKey();
+
+    public JiraClient(JsonObject config)
+    {
+        _jira = config["jira"] as JsonObject ?? new JsonObject();
+        _baseUrl = _jira.Str("baseUrl").TrimEnd('/');
+        _token = _jira.Str("token");
+    }
+
+    private static HttpClient CreateHttp()
+    {
+        var handler = new HttpClientHandler
+        {
+            UseDefaultCredentials = true, // Windows-Anmeldung für Proxy/SSO
+            AutomaticDecompression = DecompressionMethods.All
+        };
+        var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(45) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Dayboard");
+        return http;
+    }
+
+    public static bool IsIssueKey(string key) => IssueKey().IsMatch(key);
+
+    /* -------------------------------------------------------------- http */
+
+    public async Task<JsonNode> GetJson(string url)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        if (_token.Length > 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await Http.SendAsync(request);
+        }
+        catch (Exception err)
+        {
+            throw new Exception($"Verbindung fehlgeschlagen: {err.Message} (URL erreichbar? VPN aktiv?)");
+        }
+
+        using (response)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                var detail = body.Length > 300 ? body[..300] : body;
+                try
+                {
+                    var parsed = JsonNode.Parse(body);
+                    var messages = new List<string>();
+                    if (parsed?["errorMessages"] is JsonArray list) messages.AddRange(list.Select(m => m?.ToString() ?? ""));
+                    if (parsed?["errors"] is JsonObject errors) messages.AddRange(errors.Select(e => e.Value?.ToString() ?? ""));
+                    if (messages.Count > 0) detail = string.Join(" | ", messages);
+                }
+                catch
+                {
+                    // Body ist kein JSON – Rohtext behalten.
+                }
+
+                var status = (int)response.StatusCode;
+                var hint = status is 401 or 403 ? " (Token ungültig oder abgelaufen? Siehe Einstellungen)" : "";
+                throw new Exception($"HTTP {status}{hint}: {detail}");
+            }
+            return JsonNode.Parse(body) ?? new JsonObject();
+        }
+    }
+
+    /* -------------------------------------------------------------- jira */
+
+    private JsonObject MapIssue(JsonNode issue)
+    {
+        var key = issue.Str("key");
+        var f = issue["fields"];
+        return new JsonObject
+        {
+            ["key"] = key,
+            ["summary"] = f.Str("summary") is { Length: > 0 } s ? s : "(kein Titel)",
+            ["status"] = f.Str("status", "name"),
+            ["statusCategory"] = f.Str("status", "statusCategory", "key") is { Length: > 0 } c ? c : "undefined",
+            ["priority"] = f.Str("priority", "name"),
+            ["type"] = f.Str("issuetype", "name"),
+            ["assignee"] = NullIfEmpty(f.Str("assignee", "displayName")),
+            ["reporter"] = NullIfEmpty(f.Str("reporter", "displayName")),
+            ["updated"] = NullIfEmpty(f.Str("updated")),
+            ["due"] = NullIfEmpty(f.Str("duedate")),
+            ["url"] = $"{_baseUrl}/browse/{key}"
+        };
+    }
+
+    private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
+
+    /// <summary>Die Queue-ID aus der URL gilt pro Service Desk, den wir erst suchen müssen.</summary>
+    private async Task<string> ResolveServiceDeskId(string projectKey)
+    {
+        var start = 0;
+        for (var page = 0; page < 20; page++)
+        {
+            var data = await GetJson($"{_baseUrl}/rest/servicedeskapi/servicedesk?start={start}&limit=50");
+            var values = data["values"] as JsonArray ?? new JsonArray();
+            var hit = values.FirstOrDefault(sd => string.Equals(sd.Str("projectKey"), projectKey, StringComparison.OrdinalIgnoreCase));
+            if (hit is not null) return hit.Str("id");
+            if (data.Bool(false, "isLastPage") || values.Count == 0) break;
+            start += data.Int(50, "size");
+        }
+        throw new Exception($"Kein Service Desk für Projekt {projectKey} gefunden");
+    }
+
+    /// <summary>
+    /// Die Queue liefert nur die Felder ihrer Spaltenkonfiguration – Priorität,
+    /// Bearbeiter und letzte Aktivität fehlen. Sie kommen über die Suche dazu.
+    /// </summary>
+    private async Task EnrichFromSearch(List<JsonObject> issues)
+    {
+        var keys = issues.Select(i => i.Str("key")).Where(IsIssueKey).ToList();
+        if (keys.Count == 0) return;
+
+        var jql = $"key in ({string.Join(",", keys)})";
+        const string fields = "priority,assignee,reporter,duedate,issuetype,status,updated";
+        var url = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults={keys.Count}&fields={fields}";
+
+        try
+        {
+            var data = await GetJson(url);
+            var byKey = (data["issues"] as JsonArray ?? new JsonArray())
+                .Where(i => i is not null)
+                .GroupBy(i => i.Str("key"))
+                .ToDictionary(g => g.Key, g => g.First()!["fields"]);
+
+            foreach (var issue in issues)
+            {
+                if (!byKey.TryGetValue(issue.Str("key"), out var f) || f is null) continue;
+                // Nur füllen, was die Queue nicht geliefert hat.
+                Fill(issue, "priority", f.Str("priority", "name"));
+                Fill(issue, "assignee", f.Str("assignee", "displayName"));
+                Fill(issue, "reporter", f.Str("reporter", "displayName"));
+                Fill(issue, "due", f.Str("duedate"));
+                Fill(issue, "type", f.Str("issuetype", "name"));
+                Fill(issue, "status", f.Str("status", "name"));
+                Fill(issue, "updated", f.Str("updated"));
+                if (issue.Str("statusCategory") == "undefined" && f.Str("status", "statusCategory", "key") is { Length: > 0 } cat)
+                {
+                    issue["statusCategory"] = cat;
+                }
+            }
+            Log.Line($"jira: {byKey.Count} Tickets um Priorität/Bearbeiter ergänzt");
+        }
+        catch (Exception err)
+        {
+            // Ohne Ergänzung bleibt die Liste brauchbar – nur ohne Dringlichkeit.
+            Log.Line($"jira: Nachladen der Felder fehlgeschlagen: {err.Message}");
+        }
+    }
+
+    private static void Fill(JsonObject issue, string field, string value)
+    {
+        if (string.IsNullOrEmpty(issue.Str(field)) && value.Length > 0) issue[field] = value;
+    }
+
+    /// <summary>
+    /// Erledigte Tickets ausblenden. „done“ ist die einzige Kategorie für
+    /// abgeschlossene Vorgänge; Status ohne Kategorie bleiben bewusst drin.
+    /// </summary>
+    private static List<JsonObject> DropClosed(List<JsonObject> issues)
+    {
+        var open = issues.Where(i => i.Str("statusCategory") != "done").ToList();
+        var removed = issues.Count - open.Count;
+        if (removed > 0) Log.Line($"jira: {removed} erledigte Tickets ausgeblendet");
+        return open;
+    }
+
+    public async Task<List<JsonObject>> FetchIssues()
+    {
+        if (_baseUrl.Length == 0) throw new Exception("Keine Jira-URL konfiguriert");
+        if (_token.Length == 0) throw new Exception("Kein Jira-Token hinterlegt – bitte in den Einstellungen setzen");
+
+        var limit = Math.Min(_jira.Int(50, "maxResults"), 100);
+
+        if (_jira.Str("mode") != "jql")
+        {
+            var project = _jira.Str("projectKey") is { Length: > 0 } p ? p : "SUP";
+            var sdId = await ResolveServiceDeskId(project);
+            var url = $"{_baseUrl}/rest/servicedeskapi/servicedesk/{sdId}/queue/{Uri.EscapeDataString(_jira.Str("queueId"))}/issue?limit={limit}";
+            var data = await GetJson(url);
+            var issues = (data["values"] as JsonArray ?? new JsonArray()).Where(i => i is not null).Select(i => MapIssue(i!)).ToList();
+            await EnrichFromSearch(issues);
+            return DropClosed(issues);
+        }
+
+        const string fields = "summary,status,priority,issuetype,assignee,reporter,updated,duedate";
+        var searchUrl = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(_jira.Str("jql"))}&maxResults={limit}&fields={fields}";
+        var result = await GetJson(searchUrl);
+        return DropClosed((result["issues"] as JsonArray ?? new JsonArray()).Where(i => i is not null).Select(i => MapIssue(i!)).ToList());
+    }
+
+    /* ----------------------------------------------- für Benachrichtigungen */
+
+    public async Task<Dictionary<string, JsonArray>> FetchComments(IReadOnlyList<string> keys)
+    {
+        var result = new Dictionary<string, JsonArray>();
+        for (var i = 0; i < keys.Count; i += 40)
+        {
+            var chunk = keys.Skip(i).Take(40).ToList();
+            var jql = $"key in ({string.Join(",", chunk)})";
+            var data = await GetJson($"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults={chunk.Count}&fields=comment");
+            foreach (var issue in data["issues"] as JsonArray ?? new JsonArray())
+            {
+                if (issue is null) continue;
+                result[issue.Str("key")] = issue.At("fields", "comment", "comments") as JsonArray ?? new JsonArray();
+            }
+        }
+        return result;
+    }
+
+    public async Task<(string Name, string Key)?> CurrentUser()
+    {
+        try
+        {
+            var me = await GetJson($"{_baseUrl}/rest/api/2/myself");
+            return (me.Str("name"), me.Str("key"));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}

@@ -1,0 +1,57 @@
+using System.Windows;
+using Dayboard.Core;
+using Velopack;
+
+namespace Dayboard;
+
+public static class Program
+{
+    private const string InstanceName = "hub.dayboard";
+
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        // Muss als Erstes laufen: Velopack erledigt hier Installation,
+        // Update-Schritte und Deinstallation und beendet den Prozess dabei selbst.
+        VelopackApp.Build().Run();
+
+        // Nur eine Instanz (wichtig mit Autostart): ein zweiter Start holt das
+        // bestehende Fenster nach vorn.
+        // Pro Datenordner eine Instanz: ein Test mit DAYBOARD_DATA_DIR stört die
+        // installierte App nicht (und umgekehrt).
+        var instance = InstanceName + "." + Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Store.Directory.ToLowerInvariant())))[..12];
+        using var mutex = new Mutex(true, instance + ".single", out var isFirst);
+        using var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, instance + ".show");
+        if (!isFirst)
+        {
+            showSignal.Set();
+            return;
+        }
+
+        var config = ConfigService.Load();
+        Log.Line($"START datenordner={Store.Directory} tokenLen={config.Str("jira", "token").Length} " +
+                 $"version={typeof(Program).Assembly.GetName().Version?.ToString(3)} exe={Environment.ProcessPath}");
+
+        var updater = new Updater();
+
+        // Autostart nur aus der installierten App abgleichen – ein Test-Build
+        // aus dem Projektordner soll den echten Eintrag nicht umbiegen.
+        if (updater.CanUpdate) Autostart.Set(config.Bool(true, "autostart"));
+
+        var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        var window = new MainWindow(updater);
+
+        var listener = new Thread(() =>
+        {
+            while (showSignal.WaitOne())
+            {
+                app.Dispatcher.BeginInvoke(window.BringToFront);
+            }
+        })
+        { IsBackground = true, Name = "SingleInstance" };
+        listener.Start();
+
+        app.Run(window);
+    }
+}

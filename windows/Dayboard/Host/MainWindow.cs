@@ -1,0 +1,168 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shell;
+using System.Windows.Threading;
+using Dayboard.Core;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace Dayboard;
+
+/// <summary>
+/// Hauptfenster: ein rahmenloses Fenster, das vollständig von der
+/// Web-Oberfläche gezeichnet wird – auch Titelleiste und Fensterknöpfe. Die
+/// Oberfläche ruft über <see cref="Bridge"/> alles auf, was C# erledigt.
+/// </summary>
+public sealed class MainWindow : Window
+{
+    private const string WindowFile = "window.json";
+    private static readonly Color WindowColor = Color.FromRgb(0x0e, 0x0f, 0x13);
+
+    private readonly WebView2 _web = new();
+    private readonly Grid _root = new();
+    private readonly Updater _updater;
+    private Bridge? _bridge;
+    private readonly DispatcherTimer _boundsTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(3) };
+
+    public MainWindow(Updater updater)
+    {
+        _updater = updater;
+        Title = "Dayboard";
+        Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/assets/dayboard.ico"));
+        MinWidth = 720;
+        MinHeight = 520;
+        Background = new SolidColorBrush(WindowColor);
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.CanResize;
+
+        // Kein Systemrahmen, aber Andocken, Schatten und Animationen von Windows.
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = 0,
+            ResizeBorderThickness = new Thickness(0),
+            GlassFrameThickness = new Thickness(0, 0, 0, 1),
+            CornerRadius = new CornerRadius(0),
+            UseAeroCaptionButtons = false
+        });
+
+        WindowBounds.Restore(this, WindowFile, 1180, 820);
+
+        _web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x0e, 0x0f, 0x13);
+        _root.Children.Add(_web);
+        Content = _root;
+
+        SourceInitialized += (_, _) =>
+        {
+            Native.StyleWindow(this);
+            Native.FitMaximizedToWorkArea(this);
+        };
+        Loaded += async (_, _) => await InitWebView();
+        StateChanged += (_, _) => OnStateChanged();
+        SizeChanged += (_, _) => RememberBounds();
+        LocationChanged += (_, _) => RememberBounds();
+        Closing += (_, _) =>
+        {
+            _boundsTimer.Stop();
+            WindowBounds.Save(this, WindowFile);
+            _bridge?.FlushOnExit();
+        };
+
+        _boundsTimer.Tick += (_, _) =>
+        {
+            _boundsTimer.Stop();
+            WindowBounds.Save(this, WindowFile);
+        };
+
+        _updater.UpdateReady += version => Dispatcher.BeginInvoke(() => _bridge?.Emit("update.ready", version));
+        _updateTimer.Tick += async (_, _) => await _updater.Check();
+    }
+
+    private void RememberBounds()
+    {
+        if (!IsLoaded) return;
+        _boundsTimer.Stop();
+        _boundsTimer.Start();
+    }
+
+    private void OnStateChanged()
+    {
+        _bridge?.Emit("window.state", WindowState == WindowState.Maximized ? "maximized" : "normal");
+        RememberBounds();
+    }
+
+    private async Task InitWebView()
+    {
+        try
+        {
+            var env = await WebViewEnv.Get();
+            await _web.EnsureCoreWebView2Async(env);
+        }
+        catch (Exception err)
+        {
+            Log.Line($"webview FEHLER: {err.Message}");
+            MessageBox.Show(this,
+                "Die Oberfläche (Microsoft Edge WebView2) konnte nicht gestartet werden:\n\n" + err.Message,
+                "Dayboard", MessageBoxButton.OK, MessageBoxImage.Error);
+            Close();
+            return;
+        }
+
+        var core = _web.CoreWebView2;
+        var settings = core.Settings;
+        settings.AreDefaultContextMenusEnabled = false; // eigene Menüs in der Oberfläche
+        settings.AreBrowserAcceleratorKeysEnabled = false; // Strg+R, F5 … übernimmt die App selbst
+        settings.IsZoomControlEnabled = false; // gezoomt wird pro Panel
+        settings.IsPinchZoomEnabled = false;
+        settings.IsStatusBarEnabled = false;
+        settings.IsNonClientRegionSupportEnabled = true; // app-region: drag in der Titelleiste
+#if DEBUG
+        settings.AreDevToolsEnabled = true;
+#else
+        settings.AreDevToolsEnabled = false;
+#endif
+
+        var ui = Path.Combine(AppContext.BaseDirectory, "ui");
+        core.SetVirtualHostNameToFolderMapping("app.dayboard", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+
+        // Links aus der Oberfläche nie in einem App-Fenster öffnen.
+        core.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            Browser.Open(e.Uri);
+        };
+        core.NavigationStarting += (_, e) =>
+        {
+            if (!e.Uri.StartsWith("https://app.dayboard/", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Cancel = true;
+                Browser.Open(e.Uri);
+            }
+        };
+
+        _bridge = new Bridge(this, core, _updater);
+        core.Navigate("https://app.dayboard/index.html");
+
+        // Erst nach dem Start nach Updates sehen – der Start soll nicht warten.
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(8));
+            await _updater.Check();
+            _updateTimer.Start();
+        });
+    }
+
+    public void BringToFront()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Show();
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
+
+    public void ToggleMaximize() =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+}

@@ -1,0 +1,212 @@
+using System.Net.Http;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
+
+namespace Dayboard.Core;
+
+public sealed record CalendarEvent(string Uid, string Summary, string Location, string Organizer, bool AllDay, DateTime Start, DateTime End)
+{
+    public JsonObject ToJson() => new()
+    {
+        ["uid"] = Uid,
+        ["summary"] = Summary,
+        ["location"] = Location,
+        ["organizer"] = Organizer,
+        ["allDay"] = AllDay,
+        ["start"] = Iso(Start),
+        ["end"] = Iso(End)
+    };
+
+    public static string Iso(DateTime value) =>
+        (value.Kind == DateTimeKind.Utc ? value : value.ToUniversalTime()).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+}
+
+public static class Calendar
+{
+    /// <summary>
+    /// Zeitraum des Meetings-Panels:
+    ///  - week: feste Wochentage (Standard Mo–Mi). Ist der letzte Tag vorbei,
+    ///    wird schon der Bereich der kommenden Woche gezeigt; Fr–Mo läuft übers Wochenende.
+    ///  - days: ab heute daysAhead Tage, heute mitgezählt.
+    /// To ist der letzte Moment des letzten Tages.
+    /// </summary>
+    public static (DateTime From, DateTime To) Range(JsonNode? calendar, DateTime? now = null)
+    {
+        var today = (now ?? DateTime.Now).Date;
+        DateTime start;
+        int length;
+
+        if (calendar.Str("rangeMode") == "days")
+        {
+            start = today;
+            length = Math.Clamp(calendar.Int(7, "daysAhead"), 1, 14);
+        }
+        else
+        {
+            var fromDay = Math.Clamp(calendar.Int(1, "weekFrom"), 1, 7) - 1; // 0 = Mo
+            var toDay = Math.Clamp(calendar.Int(3, "weekTo"), 1, 7) - 1;
+            length = ((toDay - fromDay + 7) % 7) + 1;
+
+            var todayIndex = ((int)today.DayOfWeek + 6) % 7; // 0 = Mo
+            start = today.AddDays(-((todayIndex - fromDay + 7) % 7));
+            if (start.AddDays(length - 1) < today) start = start.AddDays(7);
+        }
+
+        return (start, start.AddDays(length).AddMilliseconds(-1));
+    }
+
+    public static async Task<(List<CalendarEvent> Items, DateTime From, DateTime To)> Fetch(JsonObject config)
+    {
+        var calendar = config["calendar"];
+        var (from, to) = Range(calendar);
+
+        if (calendar.Str("source") != "ics")
+        {
+            var items = await Outlook.Read(from, to);
+            return (items, from, to);
+        }
+
+        var url = calendar.Str("icsUrl").Trim();
+        if (url.Length == 0) return (new List<CalendarEvent>(), from, to);
+        if (url.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase)) url = "https://" + url[9..];
+
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Dayboard");
+        string text;
+        try
+        {
+            text = await http.GetStringAsync(url);
+        }
+        catch (Exception err)
+        {
+            throw new Exception($"ICS-Feed nicht erreichbar: {err.Message}");
+        }
+        return (IcsParser.Parse(text, from, to), from, to);
+    }
+}
+
+/// <summary>
+/// Lokaler Outlook-Kalender über COM (klassisches Outlook, MAPI) – direkt aus
+/// C#, ohne PowerShell. Braucht weder Kalender-Veröffentlichung noch Token.
+/// </summary>
+public static class Outlook
+{
+    public static Task<List<CalendarEvent>> Read(DateTime from, DateTime to)
+    {
+        // COM braucht einen STA-Thread; die Oberfläche soll dabei nicht hängen.
+        var tcs = new TaskCompletionSource<List<CalendarEvent>>();
+        var thread = new Thread(() =>
+        {
+            try { tcs.SetResult(ReadSta(from, to)); }
+            catch (Exception err) { tcs.SetException(err); }
+        })
+        { IsBackground = true, Name = "Outlook" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+
+        return WithTimeout(tcs.Task, TimeSpan.FromSeconds(90));
+    }
+
+    private static async Task<List<CalendarEvent>> WithTimeout(Task<List<CalendarEvent>> task, TimeSpan timeout)
+    {
+        if (await Task.WhenAny(task, Task.Delay(timeout)) != task)
+        {
+            throw new Exception("Outlook hat nicht rechtzeitig geantwortet (läuft Outlook bzw. reagiert es?)");
+        }
+        return await task;
+    }
+
+    private static List<CalendarEvent> ReadSta(DateTime start, DateTime end)
+    {
+        var type = Type.GetTypeFromProgID("Outlook.Application")
+            ?? throw new Exception("Outlook ist nicht installiert (klassisches Outlook nötig).");
+
+        dynamic? app = null;
+        dynamic? items = null;
+        dynamic? found = null;
+        try
+        {
+            try
+            {
+                app = Activator.CreateInstance(type);
+            }
+            catch (Exception err)
+            {
+                throw new Exception($"Outlook nicht erreichbar: {err.Message}");
+            }
+
+            items = app!.GetNamespace("MAPI").GetDefaultFolder(9).Items; // 9 = olFolderCalendar
+            items.Sort("[Start]");
+            items.IncludeRecurrences = true;
+
+            // Etwas vor dem Fenster beginnen, damit mehrtägige Termine nicht fehlen.
+            var queryFrom = start.AddDays(-2);
+
+            // Outlook erwartet das Datum im Kurzformat der Regionseinstellungen;
+            // erst lokal, dann US-Format. Nur [Start] filtern: mit
+            // IncludeRecurrences brächte [End] zusätzlich die Serien-Master.
+            Func<DateTime, string>[] formats =
+            {
+                d => d.ToString("g", CultureInfo.CurrentCulture),
+                d => d.ToString("MM/dd/yyyy hh:mm tt", CultureInfo.InvariantCulture)
+            };
+            foreach (var fmt in formats)
+            {
+                try
+                {
+                    found = items.Restrict($"[Start] >= '{fmt(queryFrom)}' AND [Start] <= '{fmt(end)}'");
+                    if (found is not null) break;
+                }
+                catch
+                {
+                    found = null;
+                }
+            }
+            if (found is null) throw new Exception("Termine konnten nicht gefiltert werden (Datumsformat).");
+
+            var events = new List<CalendarEvent>();
+            var seen = new HashSet<string>();
+            var scanned = 0;
+
+            foreach (dynamic appt in found)
+            {
+                try
+                {
+                    if (++scanned > 600) break; // Schutz gegen endlose Serien
+
+                    DateTime s = appt.Start;
+                    DateTime e = appt.End;
+                    if (s > end || e < start) continue;
+
+                    string uid = appt.GlobalAppointmentID ?? "";
+                    // Serien können dieselbe Instanz mehrfach liefern.
+                    if (!seen.Add($"{uid}|{s:o}")) continue;
+
+                    // Organizer & Co. lösen den Outlook-Sicherheitsdialog aus –
+                    // das Feld bleibt deshalb leer (wird nicht angezeigt).
+                    events.Add(new CalendarEvent(
+                        uid,
+                        (string?)appt.Subject ?? "",
+                        (string?)appt.Location ?? "",
+                        "",
+                        (bool)appt.AllDayEvent,
+                        DateTime.SpecifyKind(s, DateTimeKind.Local),
+                        DateTime.SpecifyKind(e, DateTimeKind.Local)));
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(appt);
+                }
+            }
+
+            return events.OrderBy(x => x.Start).ToList();
+        }
+        finally
+        {
+            if (found is not null) Marshal.ReleaseComObject(found);
+            if (items is not null) Marshal.ReleaseComObject(items);
+            if (app is not null) Marshal.ReleaseComObject(app);
+        }
+    }
+}

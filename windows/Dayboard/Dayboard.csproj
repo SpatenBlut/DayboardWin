@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Dayboard für Windows: C#-Host (WPF) mit WebView2-Oberfläche.
+
+    Die Oberfläche (ui/) ist HTML/CSS/JS und läuft im in Windows eingebauten
+    WebView2 – kein mitgeliefertes Chromium. Alles andere (Jira, Outlook,
+    Dateien, Autostart, Ticket-Fenster, Updates) ist C#.
+
+    Update-Quelle: wird beim Release über release.ps1 eingesetzt
+    (DayboardUpdateRepo / DayboardUpdateToken), siehe README.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>false</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Dayboard</AssemblyName>
+    <RootNamespace>Dayboard</RootNamespace>
+    <ApplicationIcon>assets\dayboard.ico</ApplicationIcon>
+    <Version>3.0.0</Version>
+    <Product>Dayboard</Product>
+    <Company>SpatenBlut</Company>
+    <Copyright>SpatenBlut</Copyright>
+    <Description>Jira-Tickets, Meetings und Todos an einem Ort.</Description>
+    <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
+    <!-- Eigene Main-Methode (Velopack muss vor allem anderen laufen). -->
+    <StartupObject>Dayboard.Program</StartupObject>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+  <!-- Update-Quelle als Assembly-Metadaten – leer in Entwicklungs-Builds. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="UpdateRepo" Value="$(DayboardUpdateRepo)" />
+    <AssemblyMetadata Include="UpdateToken" Value="$(DayboardUpdateToken)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="assets\dayboard.ico" />
+    <None Include="ui\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="ui" />
+  </ItemGroup>
+
+</Project>

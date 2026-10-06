@@ -1,0 +1,23 @@
+# Build-Ausgaben
+node_modules/
+dist/
+bin/
+obj/
+publish/
+Releases/
+.build/
+*.user
+
+# Persönliche Daten – gehören nie ins Repo
+config.json
+todos.json
+ticket-status.json
+ticket-status.txt
+layout.json
+notifications.json
+*.log
+*.bak
+*.tmp
+
+# Leerer Rest vom Umbau
+windows-new/

@@ -1,0 +1,228 @@
+using System.Text.Json.Nodes;
+using System.Windows;
+using Dayboard.Core;
+using Microsoft.Web.WebView2.Core;
+
+namespace Dayboard;
+
+/// <summary>
+/// Verbindung Oberfläche ↔ C#. Die Oberfläche schickt
+/// <c>{ id, method, args }</c>, die Antwort kommt als <c>{ id, ok, result | error }</c>.
+/// Ereignisse ohne Anfrage (Update bereit, Fensterzustand) als <c>{ event, data }</c>.
+/// </summary>
+public sealed class Bridge
+{
+    private readonly MainWindow _window;
+    private readonly CoreWebView2 _core;
+    private readonly Updater _updater;
+
+    public Bridge(MainWindow window, CoreWebView2 core, Updater updater)
+    {
+        _window = window;
+        _core = core;
+        _updater = updater;
+        _core.WebMessageReceived += async (_, e) => await OnMessage(e.WebMessageAsJson);
+    }
+
+    public void Emit(string name, JsonNode? data)
+    {
+        try
+        {
+            _core.PostWebMessageAsJson(new JsonObject { ["event"] = name, ["data"] = data }.ToJsonString());
+        }
+        catch
+        {
+            // Oberfläche (noch) nicht bereit.
+        }
+    }
+
+    /// <summary>Beim Schliessen: die Oberfläche hat ihre letzten Änderungen bereits geschickt.</summary>
+    public void FlushOnExit() => Log.Line("ENDE");
+
+    private async Task OnMessage(string json)
+    {
+        JsonNode? id = null;
+        try
+        {
+            var message = JsonNode.Parse(json) as JsonObject ?? throw new Exception("Ungültige Nachricht");
+            id = message["id"]?.DeepClone();
+            var method = message.Str("method");
+            var args = message["args"] as JsonArray ?? new JsonArray();
+
+            var result = await Dispatch(method, args);
+            Reply(new JsonObject { ["id"] = id, ["ok"] = true, ["result"] = result });
+        }
+        catch (Exception err)
+        {
+            Log.Line($"bridge FEHLER: {err.Message}");
+            Reply(new JsonObject { ["id"] = id, ["ok"] = false, ["error"] = err.Message });
+        }
+    }
+
+    private void Reply(JsonObject message)
+    {
+        try { _core.PostWebMessageAsJson(message.ToJsonString()); }
+        catch { /* Fenster wird gerade geschlossen */ }
+    }
+
+    private static JsonNode? Arg(JsonArray args, int index) => index < args.Count ? args[index]?.DeepClone() : null;
+    private static string ArgStr(JsonArray args, int index) => index < args.Count ? args[index].Str() : "";
+
+    private async Task<JsonNode?> Dispatch(string method, JsonArray args)
+    {
+        switch (method)
+        {
+            /* ------------------------------------------------------ daten */
+            case "config.get":
+                return ConfigService.Load();
+            case "config.set":
+                return ConfigService.Save(Arg(args, 0) as JsonObject ?? throw new Exception("Config fehlt"));
+
+            case "todos.get":
+                return Store.ReadArray(Store.TodosFile);
+            case "todos.set":
+                return Store.TryWrite(Store.TodosFile, Arg(args, 0) as JsonArray ?? throw new Exception("Todos fehlen"), "todos:set");
+
+            case "ticketStatus.get":
+                return Store.ReadObject(Store.TicketStatusFile);
+            case "ticketStatus.set":
+            {
+                var statuses = Arg(args, 0) as JsonObject ?? throw new Exception("Ticket-Status fehlt");
+                var result = Store.TryWrite(Store.TicketStatusFile, statuses, "ticketStatus:set");
+                var counts = statuses
+                    .GroupBy(kv => kv.Value.Str("status") is { Length: > 0 } s ? s : "ohne")
+                    .Select(g => $"\"{g.Key}\":{g.Count()}");
+                Log.Line($"ticketStatus:set gespeichert: {{{string.Join(",", counts)}}}");
+                return result;
+            }
+
+            case "layout.get":
+                return Store.Read(Store.LayoutFile);
+            case "layout.set":
+                return Store.TryWrite(Store.LayoutFile, Arg(args, 0), "layout:set");
+
+            /* ------------------------------------------------ jira/kalender */
+            case "jira.fetch":
+                return await FetchJira();
+            case "calendar.fetch":
+                return await FetchCalendar();
+
+            case "notifications.get":
+                return Notifications.Items();
+            case "notifications.markRead":
+                return Notifications.MarkRead(ArgStr(args, 0));
+            case "notifications.clear":
+                return Notifications.Clear();
+
+            /* ------------------------------------------------------ tickets */
+            case "ticket.open":
+                if (ConfigService.Load().Bool(true, "openTicketsInBrowser")) Browser.Open(ArgStr(args, 0));
+                else TicketWindow.Open(ArgStr(args, 0), ArgStr(args, 1));
+                return null;
+            case "ticket.openInBrowser":
+                Browser.Open(ArgStr(args, 0));
+                return null;
+            case "ticket.openInWindow":
+                TicketWindow.Open(ArgStr(args, 0), ArgStr(args, 1));
+                return null;
+
+            case "clipboard.write":
+                Clipboard.SetText(ArgStr(args, 0));
+                return null;
+
+            /* ------------------------------------------------------- system */
+            case "data.openFolder":
+                Browser.OpenFolder(Store.Directory);
+                return null;
+            case "data.dir":
+                return Store.Directory;
+            case "autostart.get":
+                return Autostart.IsEnabled();
+            case "autostart.set":
+                Autostart.Set(args.Count > 0 && args[0].Bool(false));
+                return Autostart.IsEnabled();
+
+            case "app.info":
+                return new JsonObject
+                {
+                    ["version"] = _updater.CurrentVersion,
+                    ["canUpdate"] = _updater.CanUpdate,
+                    ["pendingUpdate"] = _updater.PendingVersion
+                };
+            case "update.check":
+                await _updater.Check();
+                return _updater.PendingVersion;
+            case "update.apply":
+                _ = _window.Dispatcher.BeginInvoke(_updater.ApplyAndRestart);
+                return null;
+
+            /* ------------------------------------------------------ fenster */
+            case "window.minimize":
+                _window.WindowState = WindowState.Minimized;
+                return null;
+            case "window.toggleMaximize":
+                _window.ToggleMaximize();
+                return _window.WindowState == WindowState.Maximized;
+            case "window.isMaximized":
+                return _window.WindowState == WindowState.Maximized;
+            case "window.close":
+                _window.Close();
+                return null;
+            case "window.startResize":
+                Native.BeginSystemDrag(_window, ArgStr(args, 0));
+                return null;
+
+            case "log":
+                Log.Line($"ui: {ArgStr(args, 0)}");
+                return null;
+
+            default:
+                throw new Exception($"Unbekannte Funktion: {method}");
+        }
+    }
+
+    // Fehler als Wert zurückgeben, damit ein defektes Panel die anderen nicht abschiesst.
+    private static async Task<JsonNode> FetchJira()
+    {
+        try
+        {
+            var config = ConfigService.Load();
+            var jira = new JiraClient(config);
+            var items = await Task.Run(jira.FetchIssues);
+            try
+            {
+                await Task.Run(() => Notifications.Update(jira, items));
+            }
+            catch (Exception err)
+            {
+                Log.Line($"notifications FEHLER: {err.Message}");
+            }
+            Log.Line($"jira ok ({items.Count} Tickets): {string.Join(" ", items.Select(i => $"{i.Str("key")}={i.Str("status")}"))}");
+            return new JsonObject { ["ok"] = true, ["items"] = new JsonArray(items.Select(i => (JsonNode)i).ToArray()) };
+        }
+        catch (Exception err)
+        {
+            Log.Line($"jira FEHLER: {err.Message}");
+            return new JsonObject { ["ok"] = false, ["error"] = err.Message };
+        }
+    }
+
+    private static async Task<JsonNode> FetchCalendar()
+    {
+        try
+        {
+            var (items, from, to) = await Calendar.Fetch(ConfigService.Load());
+            return new JsonObject
+            {
+                ["ok"] = true,
+                ["items"] = new JsonArray(items.Select(e => (JsonNode)e.ToJson()).ToArray()),
+                ["range"] = new JsonObject { ["from"] = CalendarEvent.Iso(from), ["to"] = CalendarEvent.Iso(to) }
+            };
+        }
+        catch (Exception err)
+        {
+            Log.Line($"kalender FEHLER: {err.Message}");
+            return new JsonObject { ["ok"] = false, ["error"] = err.Message };
+        }
+    }
+}

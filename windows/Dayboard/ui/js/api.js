@@ -1,0 +1,79 @@
+// Verbindung zum C#-Host (WebView2). Jede Funktion schickt { id, method, args }
+// und wartet auf { id, ok, result | error }. Ereignisse vom Host kommen als
+// { event, data } und gehen an die mit on() registrierten Empfänger.
+//
+// Ausserhalb von WebView2 (Vorschau im Browser) übernimmt window.__mockHost.
+
+const webview = window.chrome?.webview
+const pending = new Map()
+const listeners = new Map()
+let seq = 0
+
+if (webview) {
+  webview.addEventListener('message', (e) => receive(e.data))
+}
+
+function receive (message) {
+  if (!message) return
+  if (message.event) {
+    for (const fn of listeners.get(message.event) || []) fn(message.data)
+    return
+  }
+  const waiting = pending.get(message.id)
+  if (!waiting) return
+  pending.delete(message.id)
+  if (message.ok) waiting.resolve(message.result)
+  else waiting.reject(new Error(message.error || 'Unbekannter Fehler'))
+}
+
+function call (method, ...args) {
+  if (!webview) {
+    const mock = window.__mockHost
+    return mock ? Promise.resolve(mock(method, args)) : Promise.reject(new Error('Kein Host'))
+  }
+  return new Promise((resolve, reject) => {
+    const id = ++seq
+    pending.set(id, { resolve, reject })
+    webview.postMessage({ id, method, args })
+  })
+}
+
+/** Ereignis vom Host abonnieren (z. B. 'update.ready', 'window.state'). */
+export function on (event, fn) {
+  if (!listeners.has(event)) listeners.set(event, [])
+  listeners.get(event).push(fn)
+  if (!webview && window.__mockHost) window.__mockHost('__on', [event, fn])
+}
+
+export const api = {
+  getConfig: () => call('config.get'),
+  setConfig: (cfg) => call('config.set', cfg),
+  getTodos: () => call('todos.get'),
+  setTodos: (todos) => call('todos.set', todos),
+  getTicketStatus: () => call('ticketStatus.get'),
+  setTicketStatus: (statuses) => call('ticketStatus.set', statuses),
+  getLayout: () => call('layout.get'),
+  setLayout: (layout) => call('layout.set', layout),
+  fetchJira: () => call('jira.fetch'),
+  fetchCalendar: () => call('calendar.fetch'),
+  openTicket: (url, key) => call('ticket.open', url, key),
+  openInBrowser: (url) => call('ticket.openInBrowser', url),
+  openInWindow: (url, key) => call('ticket.openInWindow', url, key),
+  copy: (text) => call('clipboard.write', text),
+  openDataFolder: () => call('data.openFolder'),
+  getDataDir: () => call('data.dir'),
+  getNotifications: () => call('notifications.get'),
+  markNotificationsRead: (id) => call('notifications.markRead', id || ''),
+  clearNotifications: () => call('notifications.clear'),
+  getAutostart: () => call('autostart.get'),
+  setAutostart: (enabled) => call('autostart.set', !!enabled),
+  appInfo: () => call('app.info'),
+  checkUpdate: () => call('update.check'),
+  applyUpdate: () => call('update.apply'),
+  minimize: () => call('window.minimize'),
+  toggleMaximize: () => call('window.toggleMaximize'),
+  isMaximized: () => call('window.isMaximized'),
+  close: () => call('window.close'),
+  startResize: (edge) => call('window.startResize', edge),
+  log: (text) => call('log', String(text))
+}
