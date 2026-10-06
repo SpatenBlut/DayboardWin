@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+config.json
+todos.json
+*.bak
+*.tmp
+preview.local.html

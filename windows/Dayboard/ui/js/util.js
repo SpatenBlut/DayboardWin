@@ -1,0 +1,86 @@
+// Kleine Helfer für DOM, Datum und Format.
+
+export const $ = (id) => document.getElementById(id)
+
+export function el (tag, className, text) {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text != null) node.textContent = text
+  return node
+}
+
+/** SVG-Symbol aus einem kurzen Pfad (Quelltext stammt nur aus diesem Projekt). */
+export function icon (markup) {
+  const wrap = document.createElement('span')
+  wrap.innerHTML = markup
+  return wrap.firstElementChild
+}
+
+export const ICONS = {
+  plus: '<svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M4.5 .8v7.4M.8 4.5h7.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>',
+  x: '<svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1.2 1.2l6.6 6.6M7.8 1.2L1.2 7.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>',
+  check: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.8 5.2l2.2 2.2 4.2-4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+  user: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="3.2" r="2" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M1.2 9.2c.5-1.9 2-2.9 3.8-2.9s3.3 1 3.8 2.9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg>',
+  bubble: '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2.5h8a1 1 0 0 1 1 1v4.2a1 1 0 0 1-1 1H6l-2.6 2V8.7H2a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>',
+  bang: '<svg width="8" height="9" viewBox="0 0 8 9" aria-hidden="true"><path d="M4 1v4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="4" cy="7.8" r="0.95" fill="currentColor"/></svg>',
+  hourglass: '<svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true"><path d="M1.5 1h6M1.5 9h6M2.2 1c0 2.4 4.6 2.6 4.6 4s-4.6 1.6-4.6 4M6.8 1c0 2.4-4.6 2.6-4.6 4s4.6 1.6 4.6 4" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>',
+  up: '<svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1.5 6l3-3 3 3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  down: '<svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1.5 3l3 3 3-3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  restore: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="2.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1"/><path d="M2.5 2.5V1.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1" fill="none" stroke="currentColor" stroke-width="1"/></svg>',
+  maximize: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1"/></svg>'
+}
+
+export const HEX_COLOR = /^#[0-9a-f]{6}$/i
+export const validColor = (value, fallback = '#8b909b') => (HEX_COLOR.test(value || '') ? value : fallback)
+
+export const fmtTime = (d) => d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })
+export const fmtShortDate = (d) => d.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit' })
+
+export function startOfDay (d) {
+  const x = new Date(d)
+  x.setHours(0, 0, 0, 0)
+  return x
+}
+
+export function dayLabel (date) {
+  const diff = Math.round((startOfDay(date) - startOfDay(new Date())) / 864e5)
+  const name = date.toLocaleDateString('de-CH', { weekday: 'long', day: '2-digit', month: 'short' })
+  if (diff === 0) return `Heute · ${name}`
+  if (diff === 1) return `Morgen · ${name}`
+  return name
+}
+
+const relativeFmt = new Intl.RelativeTimeFormat('de-CH', { numeric: 'always', style: 'short' })
+const RELATIVE_UNITS = [
+  ['year', 31_536_000], ['month', 2_592_000], ['week', 604_800],
+  ['day', 86_400], ['hour', 3600], ['minute', 60]
+]
+
+/** „vor 3 Std.“, „vor 5 Tg.“ */
+export function relativeTime (date) {
+  const seconds = (date.getTime() - Date.now()) / 1000
+  const abs = Math.abs(seconds)
+  if (abs < 60) return 'gerade eben'
+  for (const [unit, size] of RELATIVE_UNITS) {
+    if (abs >= size) return relativeFmt.format(Math.round(seconds / size), unit)
+  }
+  return ''
+}
+
+export const clamp = (value, min, max, fallback) => {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.max(Math.round(n), min), max) : fallback
+}
+
+/** Gestaffelter Einzug: Index als CSS-Variable setzen. */
+export function stagger (node, index) {
+  node.classList.add('appear')
+  node.style.setProperty('--i', String(Math.min(index, 14)))
+  // Danach weg damit: sonst startet die Animation neu, sobald das Panel beim
+  // Verschieben im DOM umgehängt wird.
+  node.addEventListener('animationend', () => {
+    node.classList.remove('appear')
+    node.style.removeProperty('--i')
+  }, { once: true })
+  return node
+}
