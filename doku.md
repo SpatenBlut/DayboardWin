@@ -114,7 +114,7 @@ windows/
       Notifications.cs   neue Tickets / neue Kommentare erkennen
       Calendar.cs        Zeitraum, Outlook-COM, ICS-Abruf
       IcsParser.cs       eigener ICS-Parser
-      SystemServices.cs  Autostart, Browser öffnen
+      SystemServices.cs  Autostart, Browser öffnen, Symbol-Cache der Shell auffrischen
       Updater.cs         Velopack-Updates aus GitHub
     ui/                  Oberfläche (HTML/CSS/JS, ES-Module, kein Build-Schritt)
   release.ps1            bauen, verpacken, auf GitHub veröffentlichen
@@ -304,6 +304,12 @@ Minimaler eigener Parser: `VEVENT`, gefaltete Zeilen, `DTSTART`/`DTEND`
 - `Browser.Open`: nur `http(s)`-URLs. Ist in der Config `browser = "brave"`
   eingestellt und Brave installiert, damit öffnen, sonst Standardbrowser.
   `OpenFolder` öffnet den Datenordner im Explorer.
+- `ShellIcons.RefreshIfNewVersion`: Windows merkt sich das Symbol der exe pro
+  Pfad, ein Update am selben Ort zeigt in Taskleiste und Startmenü sonst das
+  alte. Einmal pro neuer Version (Merker `icon-version.txt` neben dem Ordner
+  `current`) per `SHChangeNotify` und `ie4uinit -show` den Cache auffrischen.
+  Läuft in `Program.cs` nur aus der installierten App (`updater.CanUpdate`),
+  wie der Autostart-Abgleich.
 
 #### Updater ([Updater.cs](windows/Dayboard/Core/Updater.cs))
 
@@ -441,7 +447,13 @@ Weitere Teile:
   Entwürfen (`statusDraft`, `templateDraft`) bearbeitet und erst mit
   „Speichern“ übernommen. Status-IDs bleiben beim Bearbeiten unverändert,
   weil die Ticket-Einträge auf sie verweisen. Nach dem Speichern werden
-  Refresh-Timer neu gestartet und alles neu geladen. Die Seite *Info* zeigt
+  Refresh-Timer neu gestartet und alles neu geladen; die Tickets werden vorher
+  sofort mit den neuen Stati und Vorlagen neu gezeichnet (`main.js`), ohne auf
+  Jira zu warten. **Vorlagen umbenennen/umfärben:** Tickets speichern den
+  Vorlagentext, nicht die ID. `carryTemplateChanges` (`settings.js`; auf dem
+  Mac gleichnamig in `AppState`) überträgt Text und Farbe auf alle Tickets,
+  deren Kommentar noch dem alten Text entspricht (ohne Gross-/Kleinschreibung
+  und Leerraum); entfernte Vorlagen lassen Kommentare stehen. Die Seite *Info* zeigt
   Version, „Nach Updates suchen“ und den Datenordner.
 - **popover.js**: höchstens ein Popover gleichzeitig; positioniert sich unter
   dem Anker oder am Mauspunkt und klappt am Fensterrand um; schliesst bei
@@ -674,7 +686,7 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
     "maxResults": 50
   },
   "calendar": {
-    "source": "outlook",        // Windows: "outlook" | "ics"; Mac: "system" | "ics"
+    "source": "outlook",        // Windows: "outlook" | "ics"; Mac: "outlook" (Widget-Speicher) | "system" | "ics"
     "icsUrl": "",
     "rangeMode": "week",        // "week" | "days"
     "weekFrom": 1, "weekTo": 3, // 1 = Mo … 7 = So
