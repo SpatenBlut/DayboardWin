@@ -35,9 +35,13 @@ public static class Program
 
         var updater = new Updater();
 
-        // Autostart nur aus der installierten App abgleichen – ein Test-Build
-        // aus dem Projektordner soll den echten Eintrag nicht umbiegen.
-        if (updater.CanUpdate) Autostart.Set(config.Bool(true, "autostart"));
+        // Autostart und Symbole nur aus der installierten App abgleichen – ein
+        // Test-Build aus dem Projektordner soll den echten Eintrag nicht umbiegen.
+        if (updater.CanUpdate)
+        {
+            Autostart.Set(config.Bool(true, "autostart"));
+            ShellIcons.RefreshIfNewVersion();
+        }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         var window = new MainWindow(updater);

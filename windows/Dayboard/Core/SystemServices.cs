@@ -82,3 +82,60 @@ public static class Browser
     public static void OpenFolder(string path) =>
         Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false });
 }
+
+/// <summary>
+/// Windows merkt sich das Symbol von Dayboard.exe pro Pfad. Nach einem Update
+/// liegt die neue exe am selben Ort, Taskleiste und Startmenü zeigen aber das
+/// alte Symbol. Einmal pro neuer Version den Symbol-Cache der Shell auffrischen.
+/// </summary>
+public static class ShellIcons
+{
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern void SHChangeNotify(int eventId, uint flags, string? item1, IntPtr item2);
+
+    private const int SHCNE_UPDATEITEM = 0x00002000;
+    private const int SHCNE_ASSOCCHANGED = 0x08000000;
+    private const uint SHCNF_IDLIST = 0x0000;
+    private const uint SHCNF_PATHW = 0x0005;
+    private const uint SHCNF_FLUSHNOWAIT = 0x3000;
+
+    public static void RefreshIfNewVersion()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (exe is null) return;
+            var version = typeof(ShellIcons).Assembly.GetName().Version?.ToString(3) ?? "";
+            // Merker neben dem Ordner „current“ (Installationsordner), nicht bei den Daten.
+            var marker = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(exe)!)!, "icon-version.txt");
+            if (File.Exists(marker) && File.ReadAllText(marker).Trim() == version) return;
+
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, exe, IntPtr.Zero);
+            foreach (var link in Shortcuts()) SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, link, IntPtr.Zero);
+            SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSHNOWAIT, null, IntPtr.Zero);
+            // Leert den Symbol-Cache von Explorer (dasselbe, was Windows nach Installationen macht).
+            Process.Start(new ProcessStartInfo("ie4uinit.exe", "-show") { UseShellExecute = false, CreateNoWindow = true });
+
+            File.WriteAllText(marker, version);
+            Log.Line($"SYMBOLE aufgefrischt für {version}");
+        }
+        catch (Exception e)
+        {
+            Log.Line($"SYMBOLE nicht aufgefrischt: {e.Message}");
+        }
+    }
+
+    private static IEnumerable<string> Shortcuts()
+    {
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string[] folders =
+        [
+            Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"),
+            Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+        ];
+        foreach (var folder in folders.Where(Directory.Exists))
+            foreach (var link in Directory.EnumerateFiles(folder, "Dayboard*.lnk", SearchOption.AllDirectories))
+                yield return link;
+    }
+}
