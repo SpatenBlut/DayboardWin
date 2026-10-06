@@ -55,6 +55,32 @@ internal static class Native
         });
     }
 
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    /// <summary>
+    /// Wie weit ragt das (maximierte) Fenster über den Arbeitsbereich hinaus?
+    /// Fenster mit Titelleisten-Stil legt Windows beim Maximieren um die
+    /// Rahmenbreite über den Rand – dieser Teil wird innen freigelassen.
+    /// </summary>
+    public static Thickness MaximizedOverhang(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var monitor = MonitorFromWindow(hwnd, 2);
+        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        if (hwnd == IntPtr.Zero || monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info) || !GetWindowRect(hwnd, out var rect))
+        {
+            return new Thickness(0);
+        }
+
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
+        double Dip(int px, double scale) => Math.Max(0, px) / scale;
+        return new Thickness(
+            Dip(info.Work.Left - rect.Left, dpi.DpiScaleX),
+            Dip(info.Work.Top - rect.Top, dpi.DpiScaleY),
+            Dip(rect.Right - info.Work.Right, dpi.DpiScaleX),
+            Dip(rect.Bottom - info.Work.Bottom, dpi.DpiScaleY));
+    }
+
     [DllImport("user32.dll")] public static extern bool ReleaseCapture();
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

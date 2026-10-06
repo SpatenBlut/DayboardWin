@@ -39,20 +39,183 @@ function statusRank (key) {
   return (list[index].sortLast ? 2000 : 0) + index
 }
 
-const recencyRank = (updated) => {
-  const t = updated ? Date.parse(updated) : NaN
-  return Number.isFinite(t) ? -t : Number.POSITIVE_INFINITY
+const time = (value) => {
+  const t = value ? Date.parse(value) : NaN
+  return Number.isFinite(t) ? t : null
+}
+
+const keyNumber = (key) => {
+  const n = Number(/-(\d+)$/.exec(key || '')?.[1])
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * Sortierkriterien. `value` liefert eine Zahl oder einen Text; kleinere Werte
+ * stehen in der „normalen“ Richtung oben. `null` (kein Wert) landet immer
+ * unten, egal in welcher Richtung. Die Texte beschreiben beide Richtungen.
+ */
+const SORT_CRITERIA = {
+  priority: { label: 'Jira-Dringlichkeit', normal: 'höchste zuerst', reverse: 'niedrigste zuerst', value: (i) => prioRank(i.priority) },
+  status: { label: 'Eigener Status', normal: 'wie in den Einstellungen', reverse: 'umgekehrt', value: (i) => statusRank(i.key) },
+  updated: { label: 'Letzte Aktivität', normal: 'neueste zuerst', reverse: 'älteste zuerst', value: (i) => { const t = time(i.updated); return t === null ? null : -t } },
+  due: { label: 'Fälligkeit', normal: 'früheste zuerst', reverse: 'späteste zuerst', value: (i) => time(i.due) },
+  key: { label: 'Ticket-Nummer', normal: 'neueste zuerst', reverse: 'älteste zuerst', value: (i) => { const n = keyNumber(i.key); return n === null ? null : -n } },
+  reporter: { label: 'Melder', normal: 'A–Z', reverse: 'Z–A', value: (i) => (i.reporter || '').toLocaleLowerCase('de-CH') || null }
+}
+
+// Bisheriges Verhalten als Standard: Dringlichkeit, dann Status, dann Aktivität.
+const DEFAULT_SORT = [
+  { key: 'priority', on: true, reverse: false },
+  { key: 'status', on: true, reverse: false },
+  { key: 'updated', on: true, reverse: false },
+  { key: 'due', on: false, reverse: false },
+  { key: 'key', on: false, reverse: false },
+  { key: 'reporter', on: false, reverse: false }
+]
+
+/** Gespeicherte Sortierung prüfen und um neue Kriterien ergänzen. */
+function sortConfig () {
+  const saved = Array.isArray(state.config?.ticketSort) ? state.config.ticketSort : []
+  const list = saved
+    .filter((c) => c && SORT_CRITERIA[c.key])
+    .filter((c, i, all) => all.findIndex((x) => x.key === c.key) === i)
+    .map((c) => ({ key: c.key, on: c.on !== false, reverse: !!c.reverse }))
+  for (const d of DEFAULT_SORT) if (!list.some((c) => c.key === d.key)) list.push({ ...d, on: saved.length ? false : d.on })
+  return list
+}
+
+function compareValues (a, b) {
+  if (a === b) return 0
+  if (a === null) return 1 // ohne Wert immer nach unten
+  if (b === null) return -1
+  if (typeof a === 'string' || typeof b === 'string') return String(a).localeCompare(String(b), 'de-CH')
+  return a - b
 }
 
 function sortIssues (issues) {
+  const active = sortConfig().filter((c) => c.on)
   return issues
-    .map((issue, index) => ({ issue, index }))
-    .sort((a, b) =>
-      prioRank(a.issue.priority) - prioRank(b.issue.priority) ||
-      statusRank(a.issue.key) - statusRank(b.issue.key) ||
-      recencyRank(a.issue.updated) - recencyRank(b.issue.updated) ||
-      a.index - b.index)
+    .map((issue, index) => ({ issue, index, values: active.map((c) => SORT_CRITERIA[c.key].value(issue)) }))
+    .sort((a, b) => {
+      for (let i = 0; i < active.length; i++) {
+        const va = a.values[i]
+        const vb = b.values[i]
+        if (va === null || vb === null) {
+          const c = compareValues(va, vb)
+          if (c) return c
+          continue
+        }
+        const c = compareValues(va, vb) * (active[i].reverse ? -1 : 1)
+        if (c) return c
+      }
+      return a.index - b.index // sonst Reihenfolge der Queue
+    })
     .map((x) => x.issue)
+}
+
+/* ------------------------------------------------------- sortier-menü */
+
+let sortSaveTimer = null
+
+function saveSort (list) {
+  state.config = { ...state.config, ticketSort: list }
+  renderTickets(state.issues) // sofort umsortieren – Karten gleiten an ihren Platz
+  clearTimeout(sortSaveTimer)
+  sortSaveTimer = setTimeout(async () => {
+    try {
+      state.config = { ...(await api.setConfig(state.config)), ticketSort: list }
+    } catch (err) {
+      api.log(`Sortierung nicht gespeichert: ${err.message}`)
+    }
+  }, 400)
+  updateSortButton()
+}
+
+function sortRow (list, index, rerender) {
+  const c = list[index]
+  const def = SORT_CRITERIA[c.key]
+  const row = el('div', `sort-row${c.on ? '' : ' off'}`)
+
+  const rank = el('span', 'sort-rank', c.on ? String(list.filter((x, i) => x.on && i <= index).length) : '')
+  const check = el('input')
+  check.type = 'checkbox'
+  check.checked = c.on
+  check.title = c.on ? 'Ausschalten' : 'Einschalten'
+  check.addEventListener('change', () => { c.on = check.checked; saveSort(list); rerender() })
+
+  const label = el('span', 'sort-label', def.label)
+  label.addEventListener('click', () => { c.on = !c.on; saveSort(list); rerender() })
+
+  const dir = el('button', 'sort-dir', c.reverse ? def.reverse : def.normal)
+  dir.type = 'button'
+  dir.title = 'Richtung umkehren'
+  dir.disabled = !c.on
+  dir.addEventListener('click', () => { c.reverse = !c.reverse; saveSort(list); rerender() })
+
+  const move = (delta) => {
+    const target = index + delta
+    if (target < 0 || target >= list.length) return
+    ;[list[index], list[target]] = [list[target], list[index]]
+    saveSort(list)
+    rerender()
+  }
+  const up = el('button', 'sort-move')
+  up.type = 'button'
+  up.title = 'Wichtiger (nach oben)'
+  up.disabled = index === 0
+  up.appendChild(icon(ICONS.up))
+  up.addEventListener('click', () => move(-1))
+  const down = el('button', 'sort-move')
+  down.type = 'button'
+  down.title = 'Weniger wichtig (nach unten)'
+  down.disabled = index === list.length - 1
+  down.appendChild(icon(ICONS.down))
+  down.addEventListener('click', () => move(1))
+
+  row.append(rank, check, label, dir, up, down)
+  return row
+}
+
+function openSortMenu (anchor) {
+  const list = sortConfig()
+  const box = el('div', 'sort-menu')
+
+  const render = () => {
+    const head = el('div', 'menu-head', 'Tickets sortieren nach')
+    const rows = list.map((_, i) => sortRow(list, i, render))
+    const note = el('div', 'sort-note', 'Oben = wichtigstes Kriterium. Bei Gleichstand entscheidet das nächste.')
+    const reset = el('button', 'link-btn', 'Standard wiederherstellen')
+    reset.type = 'button'
+    reset.addEventListener('click', () => {
+      list.splice(0, list.length, ...DEFAULT_SORT.map((d) => ({ ...d })))
+      saveSort(list)
+      render()
+    })
+    const foot = el('div', 'sort-foot')
+    foot.appendChild(reset)
+    box.replaceChildren(head, ...rows, note, foot)
+  }
+
+  render()
+  openPopover(box, { anchor, align: 'right', className: 'sort-pop' })
+}
+
+/** Tooltip des Knopfs zeigt die aktive Reihenfolge. */
+function updateSortButton () {
+  const btn = $('sort-tickets')
+  if (!btn) return
+  const active = sortConfig().filter((c) => c.on).map((c) => SORT_CRITERIA[c.key].label)
+  btn.title = `Sortierung: ${active.length ? active.join(' › ') : 'Reihenfolge der Queue'}`
+}
+
+export function initTicketSort () {
+  const btn = $('sort-tickets')
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation()
+    if (!isPopoverOpen('sort-pop')) openSortMenu(btn)
+  })
+  btn.addEventListener('dblclick', (e) => e.stopPropagation())
+  updateSortButton()
 }
 
 /* --------------------------------------------------------------- öffnen */

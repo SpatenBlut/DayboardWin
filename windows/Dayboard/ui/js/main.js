@@ -4,7 +4,7 @@ import { api, on } from './api.js'
 import { state, normalizeTicketStatus } from './state.js'
 import { $, fmtTime, icon, ICONS } from './util.js'
 import { initLayout, handleZoomKey, layout, toggleExpanded } from './layout.js'
-import { renderTickets, flushPendingNote, isStatusMenuOpen } from './tickets.js'
+import { renderTickets, flushPendingNote, isStatusMenuOpen, initTicketSort } from './tickets.js'
 import { renderMeetings } from './meetings.js'
 import { renderTodos, initTodos } from './todos.js'
 import { initSettings, openSettings, closeSettings, isSettingsOpen } from './settings.js'
@@ -138,6 +138,7 @@ async function init () {
 
   await initLayout()
   initTodos()
+  initTicketSort()
   initNotifications()
   initUpdates()
   initSettings(() => { scheduleRefresh(); refreshAll() })

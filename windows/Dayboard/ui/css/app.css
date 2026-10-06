@@ -232,6 +232,81 @@ body.maximized .resize-edge { display: none; }
 }
 
 .panel:hover .panel-close, .panel-close:focus-visible { opacity: 1; }
+
+/* Werkzeug im Panel-Kopf (z. B. Sortierung) – schiebt den Schliessen-Knopf nach rechts */
+.panel-tool {
+  margin-left: auto;
+  width: 26px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: none;
+  border-radius: 7px;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s, transform 0.15s var(--spring);
+}
+
+.panel-tool:hover, .panel-tool.active { color: var(--text); background: var(--panel-2); }
+.panel-tool:active { transform: scale(0.9); }
+.panel-tool + .panel-close { margin-left: 2px; }
+
+/* Sortier-Menü: Kriterien mit Rang, Ein/Aus, Richtung, nach oben/unten */
+.sort-pop { width: 380px; }
+.sort-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  transition: background 0.12s, opacity 0.15s;
+}
+.sort-row:hover { background: rgba(255, 255, 255, 0.04); }
+.sort-row.off .sort-label { color: var(--faint); }
+.sort-rank {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.sort-row.off .sort-rank { background: none; }
+.sort-row input { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.sort-label { flex: 1; font-size: 12.5px; cursor: pointer; }
+.sort-dir {
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+}
+.sort-dir:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
+.sort-dir:disabled { opacity: 0.35; cursor: default; }
+.sort-move {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sort-move:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
+.sort-move:disabled { opacity: 0.25; cursor: default; }
+.sort-note { padding: 6px 8px 2px; font-size: 11px; color: var(--faint); line-height: 1.4; }
+.sort-foot { padding: 4px 8px 4px; }
 .panel-close:hover:not(:disabled) { color: #fff; background: #c42b1c; }
 .panel-close:active:not(:disabled) { transform: scale(0.9); }
 .panel-close:disabled { opacity: 0 !important; cursor: default; }

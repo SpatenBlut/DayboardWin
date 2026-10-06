@@ -34,10 +34,14 @@ public sealed class MainWindow : Window
         MinWidth = 720;
         MinHeight = 520;
         Background = new SolidColorBrush(WindowColor);
-        WindowStyle = WindowStyle.None;
+        // Bewusst NICHT WindowStyle.None: Windows animiert Maximieren,
+        // Wiederherstellen und Minimieren nur bei Fenstern mit Titelleisten-Stil.
+        // Die sichtbare Titelleiste entfernt stattdessen WindowChrome – die
+        // Oberfläche zeichnet ihre eigene.
+        WindowStyle = WindowStyle.SingleBorderWindow;
         ResizeMode = ResizeMode.CanResize;
 
-        // Kein Systemrahmen, aber Andocken, Schatten und Animationen von Windows.
+        // Kein sichtbarer Systemrahmen, aber Andocken, Schatten und Animationen von Windows.
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
             CaptionHeight = 0,
@@ -58,7 +62,13 @@ public sealed class MainWindow : Window
             Native.StyleWindow(this);
             Native.FitMaximizedToWorkArea(this);
         };
-        Loaded += async (_, _) => await InitWebView();
+        Loaded += async (_, _) =>
+        {
+            UpdateMaximizedInset(); // falls maximiert gestartet
+            await InitWebView();
+        };
+        // Wechsel auf einen anderen Bildschirm im maximierten Zustand.
+        DpiChanged += (_, _) => UpdateMaximizedInset();
         StateChanged += (_, _) => OnStateChanged();
         SizeChanged += (_, _) => RememberBounds();
         LocationChanged += (_, _) => RememberBounds();
@@ -88,8 +98,24 @@ public sealed class MainWindow : Window
 
     private void OnStateChanged()
     {
+        UpdateMaximizedInset();
         _bridge?.Emit("window.state", WindowState == WindowState.Maximized ? "maximized" : "normal");
         RememberBounds();
+    }
+
+    /// <summary>Den über den Bildschirmrand ragenden Teil eines maximierten Fensters freilassen.</summary>
+    private void UpdateMaximizedInset()
+    {
+        if (WindowState != WindowState.Maximized)
+        {
+            _root.Margin = new Thickness(0);
+            return;
+        }
+        // Erst messen, wenn Windows das Fenster platziert hat.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (WindowState == WindowState.Maximized) _root.Margin = Native.MaximizedOverhang(this);
+        });
     }
 
     private async Task InitWebView()
