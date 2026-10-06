@@ -1,0 +1,758 @@
+# Dayboard – Entwickler-Dokumentation
+
+Dayboard zeigt **Jira-Tickets**, **Meetings** und **Todos** in einem Fenster.
+Diese Datei erklärt, wie der Code aufgebaut ist, wie die Teile zusammenspielen
+und wo man was ändert. Bedienung und Installation stehen in den READMEs
+([README.md](README.md), [windows/README.md](windows/README.md),
+[mac/README.md](mac/README.md)).
+
+> Stand: Oktober 2026 (Version 3.0.x). Der Code ändert sich laufend – bei
+> Widersprüchen gilt der Code.
+
+---
+
+## Inhalt
+
+1. [Überblick](#1-überblick)
+2. [Gemeinsame Datenablage](#2-gemeinsame-datenablage)
+3. [Windows-Fassung (C# + WebView2)](#3-windows-fassung-c--webview2)
+   - [3.1 Aufbau und Start](#31-aufbau-und-start)
+   - [3.2 Host (Fenster, Bridge)](#32-host-fenster-bridge)
+   - [3.3 Core (Daten, Jira, Kalender, System, Updates)](#33-core-daten-jira-kalender-system-updates)
+   - [3.4 Oberfläche (ui/)](#34-oberfläche-ui)
+   - [3.5 Bridge-Methoden (Referenz)](#35-bridge-methoden-referenz)
+   - [3.6 Bauen, Testen, Release](#36-bauen-testen-release)
+4. [macOS-Fassung (Swift/SwiftUI)](#4-macos-fassung-swiftswiftui)
+5. [Datenformate](#5-datenformate)
+6. [Typische Änderungen – wo anfassen?](#6-typische-änderungen--wo-anfassen)
+7. [Stolpersteine](#7-stolpersteine)
+
+---
+
+## 1. Überblick
+
+```text
+Dayboard/
+  README.md          Kurzüberblick
+  doku.md            diese Datei
+  windows/           Windows-Fassung: C#-Host (WPF) + HTML/CSS/JS-Oberfläche in WebView2
+  mac/               macOS-Fassung: Swift/SwiftUI, nativ
+```
+
+Es gibt **zwei unabhängige Programme**, die dasselbe tun und **dieselben
+Dateien im selben Format** lesen und schreiben. Man kann also zwischen Windows
+und Mac wechseln (Dateien kopieren), ohne Stati, Notizen oder Todos zu
+verlieren. Früher gab es zusätzlich eine Electron-Fassung, die entfernt wurde
+(Commit `ab7c513`); ihre Dateiformate leben weiter.
+
+| | Windows | macOS |
+| --- | --- | --- |
+| Sprache | C# (.NET 10, WPF) + HTML/CSS/JS | Swift 5 / SwiftUI |
+| Oberfläche | WebView2 (in Windows eingebaut) | SwiftUI, nativ |
+| Kalender | Outlook über COM (MAPI) oder ICS-Feed | Outlook-Widget-Speicher, EventKit (Systemkalender) oder ICS-Feed |
+| Ticket-Sortierung | frei konfigurierbar (Sortier-Menü) | fest: Dringlichkeit → Status → Aktivität |
+| Ticket-Fenster | WebView2 mit Profil „jira“ | `WKWebView` |
+| Autostart | Registry `HKCU\…\Run` | `SMAppService` (Anmeldeobjekt) |
+| Updates | Velopack über GitHub Releases | keine (DMG/ZIP weitergeben) |
+| Datenordner | `%APPDATA%\Dayboard` | `~/Library/Application Support/Dayboard` |
+
+### Grundidee der Daten
+
+- Alles Wichtige liegt **lokal als JSON** im Datenordner.
+- Jira ist **nur Quelle** – Dayboard schreibt nie nach Jira. Eigener Status und
+  Kommentar pro Ticket sind rein lokal (`ticket-status.json`).
+- Dateien werden **roh** gelesen/geschrieben: Felder, die eine Fassung nicht
+  kennt, bleiben beim Speichern erhalten.
+- Schreiben ist **atomar** (`.tmp` → ersetzen) mit `.bak`-Kopie und täglicher
+  Sicherung.
+
+---
+
+## 2. Gemeinsame Datenablage
+
+| Datei | Inhalt | Geschrieben von |
+| --- | --- | --- |
+| `config.json` | Einstellungen inkl. Jira-Token | Einstellungen |
+| `todos.json` | Todo-Liste | Todos-Panel |
+| `ticket-status.json` | eigener Status + Kommentar pro Ticket-Key | Status-Menü |
+| `layout.json` | sichtbare Panels, Reihenfolge, Aufteilung, Zoom, Vollbild-Panel | Layout |
+| `window.json` | Grösse/Position Hauptfenster (Windows) | Host |
+| `ticket-window.json` | Grösse/Position Ticket-Fenster | Host |
+| `notifications.json` | gesehene Kommentare + Benachrichtigungen (Windows) | Host |
+| `debug.log` | Diagnoseprotokoll, kappt sich selbst | beide |
+| `*.bak` | Stand vor dem letzten Schreiben | Store |
+| `backup/<name>-JJJJ-MM-TT.json` | tägliche Sicherung (30 Tage) von config, todos, ticket-status | Store (Windows) |
+
+Die Umgebungsvariable **`DAYBOARD_DATA_DIR`** verlegt den Datenordner – für
+Tests immer mit einer Kopie arbeiten. Unter Windows liegt dann auch der
+WebView2-Speicher dort (`<DATA_DIR>\WebView2`), und die Einzelinstanz-Sperre
+gilt pro Datenordner, sodass eine Test-Instanz neben der installierten App
+laufen kann.
+
+---
+
+## 3. Windows-Fassung (C# + WebView2)
+
+### 3.1 Aufbau und Start
+
+```text
+windows/
+  Dayboard/
+    Dayboard.csproj      .NET 10, WPF, Pakete: Microsoft.Web.WebView2, Velopack
+    GlobalUsings.cs      System.IO, System.Net.Http global
+    assets/dayboard.ico  App-Symbol
+    Host/                alles, was mit Fenstern und der Oberfläche zu tun hat
+      Program.cs         Main: Velopack, Einzelinstanz, Start
+      MainWindow.cs      rahmenloses Hauptfenster mit WebView2
+      Bridge.cs          Nachrichten Oberfläche ↔ C#
+      TicketWindow.cs    eingebautes Ticket-Fenster (WebView2, Profil "jira")
+      Native.cs          Win32/DWM, WebView2-Umgebung, Fensterposition merken
+    Core/                Logik ohne UI
+      Store.cs           Dateien, atomares Schreiben, Sicherungen, Log, (JsonExt in ConfigService.cs)
+      ConfigService.cs   config.json mit Standardwerten, JSON-Helfer
+      JiraClient.cs      Jira-REST (Service-Desk-Queue oder JQL)
+      Notifications.cs   neue Tickets / neue Kommentare erkennen
+      Calendar.cs        Zeitraum, Outlook-COM, ICS-Abruf
+      IcsParser.cs       eigener ICS-Parser
+      SystemServices.cs  Autostart, Browser öffnen
+      Updater.cs         Velopack-Updates aus GitHub
+    ui/                  Oberfläche (HTML/CSS/JS, ES-Module, kein Build-Schritt)
+  release.ps1            bauen, verpacken, auf GitHub veröffentlichen
+  Neues Release.cmd      Doppelklick-Wrapper für release.ps1 -Upload
+```
+
+**Ablauf beim Start** ([Program.cs](windows/Dayboard/Host/Program.cs)):
+
+1. `VelopackApp.Build().Run()` – muss als Erstes laufen. Velopack erledigt hier
+   Installations-, Update- und Deinstallations-Hooks und beendet den Prozess
+   dabei ggf. selbst.
+2. **Einzelinstanz:** ein benannter `Mutex` (Name enthält einen SHA-256-Hash
+   des Datenordners). Läuft schon eine Instanz, wird über ein
+   `EventWaitHandle` „…show“ signalisiert, dass sie ihr Fenster nach vorne
+   holen soll; der zweite Prozess beendet sich.
+3. Config laden, Startzeile ins Log.
+4. `Updater` erzeugen. Nur eine **installierte** App (`CanUpdate`) gleicht den
+   Autostart-Eintrag mit der Config ab – ein Debug-Build aus dem Projektordner
+   verbiegt den echten Eintrag nicht.
+5. WPF-`Application` + `MainWindow` starten; ein Hintergrund-Thread wartet auf
+   das „show“-Signal und ruft `BringToFront()`.
+
+### 3.2 Host (Fenster, Bridge)
+
+#### MainWindow ([MainWindow.cs](windows/Dayboard/Host/MainWindow.cs))
+
+- Fenster **ohne sichtbare Systemtitelleiste**: `WindowStyle.SingleBorderWindow`
+  + `WindowChrome` mit `CaptionHeight = 0`. Bewusst nicht `WindowStyle.None`,
+  weil Windows sonst Maximieren/Minimieren nicht animiert. Die Titelleiste
+  samt Fensterknöpfen zeichnet die Web-Oberfläche.
+- `Native.StyleWindow` setzt dunklen Rahmen und runde Ecken (DWM).
+  `Native.FitMaximizedToWorkArea` hängt sich in `WM_GETMINMAXINFO`, damit das
+  maximierte Fenster die Taskleiste nicht verdeckt. `UpdateMaximizedInset`
+  gleicht den Überhang beim Maximieren mit einem Innenrand aus.
+- Grösse/Position: `WindowBounds.Restore/Save` mit `window.json`, entprellt
+  über einen 400-ms-Timer. Position wird nur übernommen, wenn sie noch auf
+  einem angeschlossenen Bildschirm liegt.
+- **WebView2**:
+  - Umgebung aus `WebViewEnv.Get()` (gemeinsam mit dem Ticket-Fenster),
+    Benutzerordner `%LOCALAPPDATA%\Dayboard-WebView2` – getrennt von Daten und
+    Programm, damit Updates die Jira-Anmeldung nicht löschen. Für die
+    Jira-Domain wird integrierte Windows-Anmeldung (Kerberos/NTLM) erlaubt.
+  - Der Ordner `ui/` wird als virtueller Host **`https://app.dayboard/`**
+    eingebunden; geladen wird `https://app.dayboard/index.html`.
+  - Standard-Kontextmenü, Browser-Tastenkürzel (Strg+R, F5 …), Zoom, Pinch und
+    Statusleiste sind aus – das übernimmt die App selbst. DevTools nur im
+    Debug-Build.
+  - Jede Navigation weg von `app.dayboard` und jedes neue Fenster wird
+    abgefangen und im externen Browser geöffnet.
+- **Updates:** 8 s nach dem Start erster `Updater.Check()`, danach alle
+  **5 Minuten**. Ist ein Update bereit, geht das Ereignis `update.ready` an die
+  Oberfläche.
+
+#### Bridge ([Bridge.cs](windows/Dayboard/Host/Bridge.cs))
+
+Die einzige Verbindung zwischen Oberfläche und C#:
+
+```text
+UI  → C#   { id, method, args }            via chrome.webview.postMessage
+C#  → UI   { id, ok: true, result }        Antwort
+           { id, ok: false, error }        Fehler
+C#  → UI   { event, data }                 Ereignis ohne Anfrage
+```
+
+`Dispatch()` ist ein grosses `switch` über den Methodennamen (Liste in
+[3.5](#35-bridge-methoden-referenz)). Wichtig: `jira.fetch` und
+`calendar.fetch` werfen **keine** Ausnahme, sondern liefern
+`{ ok: false, error }` – so bricht ein defektes Panel die anderen nicht ab.
+Nach jedem Jira-Abruf werden die Benachrichtigungen aktualisiert.
+
+#### TicketWindow ([TicketWindow.cs](windows/Dayboard/Host/TicketWindow.cs))
+
+- **Ein einziges, wiederverwendetes Fenster** (`_instance`). Ein weiterer Klick
+  lädt das nächste Ticket darin.
+- Eigenes WebView2-Profil **„jira“**. Weil Jira/SSO die Anmeldung oft nur in
+  Sitzungs-Cookies ablegt, macht `PersistSessionCookies()` sie nach jeder
+  Navigation und beim Schliessen 30 Tage gültig.
+- Werkzeugleiste: Zurück, Neu laden, Im Browser öffnen, Link kopieren.
+  Rechtsklick bietet zusätzlich „Im Browser öffnen“. `Esc` schliesst.
+- Schlägt WebView2 fehl, wird das Ticket im Browser geöffnet.
+
+#### Native ([Native.cs](windows/Dayboard/Host/Native.cs))
+
+- Win32-P/Invoke: `WM_GETMINMAXINFO`, Monitor-Arbeitsbereich, DWM-Attribute,
+  `BeginSystemDrag` (schickt `WM_NCLBUTTONDOWN` mit Hit-Test-Code – so ändert
+  die Oberfläche über die unsichtbaren `.resize-edge`-Streifen die
+  Fenstergrösse).
+- `WebViewEnv`: gemeinsame `CoreWebView2Environment` (siehe oben).
+- `WindowBounds`: lesen/schreiben von `window.json` bzw. `ticket-window.json`
+  (versteht auch `"zoomed"` aus der Mac-Fassung).
+
+### 3.3 Core (Daten, Jira, Kalender, System, Updates)
+
+#### Store und Log ([Store.cs](windows/Dayboard/Core/Store.cs))
+
+- `Store.Directory`: `DAYBOARD_DATA_DIR` oder `%APPDATA%\Dayboard`.
+- `Read(name)`: versucht die Datei, dann `.bak`. Wird die Sicherung verwendet,
+  repariert sie die Hauptdatei. Jeder Lesefehler wird geloggt (ein still
+  verschluckter Fehler sähe sonst aus wie „nichts konfiguriert“). JSON darf
+  Kommentare und abschliessende Kommas enthalten.
+- `Write(name, value)`: tägliche Sicherung → `.tmp` schreiben → alte Datei
+  nach `.bak` kopieren → `.tmp` über die Datei verschieben. Alles unter einem
+  `lock`. Ausgabe eingerückt, Umlaute bleiben lesbar.
+- `DailyBackup`: vor dem ersten Schreiben eines Tages Kopie nach
+  `backup\<name>-JJJJ-MM-TT.json`, nur für config, todos, ticket-status; die
+  neuesten 30 bleiben.
+- `TryWrite`: wie `Write`, aber `{ ok, error }` statt Ausnahme – für die UI.
+- `Log.Line`: hängt an `debug.log` an (UTC-Zeitstempel). Über 128 KB werden
+  nur die letzten 32 KB behalten. Fehler im Log werden ignoriert.
+
+#### ConfigService und JsonExt ([ConfigService.cs](windows/Dayboard/Core/ConfigService.cs))
+
+- `Defaults()` enthält alle Standardwerte (Jira `https://jira.example.com`,
+  Projekt `SUP`, Queue `222`, `maxResults` 50, Kalender Outlook Mo–Mi,
+  Refresh 10 min, Autostart an, Tickets im Browser „brave“, zwei
+  Standard-Stati `todo`/`waiting`, zwei Antwortvorlagen).
+- `Load()`: Defaults + gespeicherte Werte (die Abschnitte `jira` und `calendar`
+  werden feldweise gemischt, alles andere ersetzt). `calendar.source` ≠ `ics`
+  wird zu `outlook` (eine Mac-Config mit `system` funktioniert also).
+- `Save(next)`: **ein leeres Token-Feld überschreibt nie einen gespeicherten
+  Token**; unbekannte Felder aus der Datei werden übernommen.
+- `JsonExt`: `At`, `Str`, `Int`, `Bool` – lesen verschachtelte Werte, ohne bei
+  falschen Typen zu werfen (`cfg.Str("jira", "token")`).
+
+#### JiraClient ([JiraClient.cs](windows/Dayboard/Core/JiraClient.cs))
+
+- Ein statischer `HttpClient` (Timeout 45 s, `UseDefaultCredentials` für
+  Proxy/SSO, Windows-Zertifikatsspeicher). Anmeldung per
+  `Authorization: Bearer <Personal Access Token>`.
+- Fehlermeldungen werden aus `errorMessages`/`errors` zusammengesetzt; bei
+  401/403 mit Hinweis auf den Token; Verbindungsfehler mit Hinweis auf VPN.
+- **Modus `queue`** (Standard):
+  1. `ResolveServiceDeskId`: blättert `/rest/servicedeskapi/servicedesk`
+     durch, bis das Projekt (z. B. SUP) gefunden ist.
+  2. `/rest/servicedeskapi/servicedesk/{id}/queue/{queueId}/issue?limit=…`
+  3. `EnrichFromSearch`: die Queue liefert nur ihre Spalten – Priorität,
+     Bearbeiter, Melder, Fälligkeit, Typ, Status, `updated` werden über
+     `/rest/api/2/search?jql=key in (…)` nachgeladen (nur leere Felder
+     gefüllt). Fehler hier sind nicht fatal.
+- **Modus `jql`**: direkt `/rest/api/2/search` mit der eigenen JQL.
+- `DropClosed`: Tickets mit `statusCategory == "done"` werden ausgeblendet.
+- Ein Ticket wird auf ein flaches Objekt abgebildet:
+  `key, summary, status, statusCategory, priority, type, assignee, reporter,
+  updated, due, url` (`url = <baseUrl>/browse/<key>`).
+- `FetchComments` (in Blöcken zu 40 Keys) und `CurrentUser` (`/myself`) für die
+  Benachrichtigungen. Maximal 100 Tickets pro Abruf.
+
+#### Notifications ([Notifications.cs](windows/Dayboard/Core/Notifications.cs))
+
+- Datei `notifications.json`: `{ initialized, seen: { KEY: { lastComment } }, items: [...] }`.
+- Nach jedem Jira-Abruf: Kommentare aller Tickets laden. Neues Ticket (Key
+  nicht in `seen`) → Meldung `ticket`. Kommentar mit höherer ID als
+  `lastComment` und **nicht vom aktuellen Benutzer** → Meldung `comment`
+  (Text von Jira-Markup bereinigt, max. 160 Zeichen).
+- Der **erste** Abgleich legt nur die Ausgangslage fest (keine Meldungsflut).
+- Höchstens 100 Meldungen; `MarkRead(id)` (leer = alle), `Clear()`.
+
+#### Calendar und Outlook ([Calendar.cs](windows/Dayboard/Core/Calendar.cs))
+
+- `Calendar.Range(calendar)` bestimmt den Zeitraum:
+  - `rangeMode = "week"`: feste Wochentage `weekFrom`–`weekTo` (1 = Mo … 7 = So).
+    Ist der letzte Tag vorbei, kommt schon die nächste Woche; Fr–Mo läuft übers
+    Wochenende.
+  - `rangeMode = "days"`: ab heute `daysAhead` Tage (1–14).
+  - `To` ist der letzte Moment des letzten Tages.
+- `Outlook.Read`: COM auf einem eigenen **STA-Thread** mit 90-s-Timeout.
+  `GetDefaultFolder(9)` (Kalender), `IncludeRecurrences = true`, `Restrict`
+  nur auf `[Start]` (ab 2 Tage vor dem Zeitraum, für mehrtägige Termine).
+  Das Datumsformat wird erst lokal, dann US versucht. Schutz: max. 600
+  Einträge, Dubletten über `GlobalAppointmentID|Start` entfernt. Der
+  Organisator wird bewusst **nicht** gelesen, weil das den
+  Outlook-Sicherheitsdialog auslöst. Alle COM-Objekte werden freigegeben.
+- ICS: `webcal://` → `https://`, Abruf mit 30 s Timeout, dann `IcsParser.Parse`.
+
+#### IcsParser ([IcsParser.cs](windows/Dayboard/Core/IcsParser.cs))
+
+Minimaler eigener Parser: `VEVENT`, gefaltete Zeilen, `DTSTART`/`DTEND`
+(UTC, lokal, nur Datum), `RRULE` mit `DAILY/WEEKLY/MONTHLY/YEARLY` und
+`INTERVAL/COUNT/UNTIL/BYDAY`, `EXDATE`, `RECURRENCE-ID`-Ausnahmen. Zeiten mit
+`TZID` werden als lokale Zeit gelesen. Schutz: max. 400 Wiederholungen.
+
+#### SystemServices ([SystemServices.cs](windows/Dayboard/Core/SystemServices.cs))
+
+- `Autostart`: Wert „Dayboard“ unter `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+  mit dem Pfad der laufenden exe (bei Velopack `…\Dayboard\current\Dayboard.exe`,
+  bleibt über Updates gleich).
+- `Browser.Open`: nur `http(s)`-URLs. Ist in der Config `browser = "brave"`
+  eingestellt und Brave installiert, damit öffnen, sonst Standardbrowser.
+  `OpenFolder` öffnet den Datenordner im Explorer.
+
+#### Updater ([Updater.cs](windows/Dayboard/Core/Updater.cs))
+
+- Update-Quelle (Repo + Lese-Token) steckt als `AssemblyMetadata` in der exe,
+  eingesetzt von `release.ps1`. Fehlt das Repo (Entwicklungs-Build), gibt es
+  keinen `UpdateManager`.
+- `Check()`: prüft GitHub; neue Version wird **im Hintergrund geladen** und
+  `UpdateReady` gefeuert. Ist dieselbe Version schon geladen, passiert nichts
+  (kein erneuter Download alle 5 Minuten).
+- `ApplyAndRestart()`: installiert erst nach Klick im Hinweis und startet neu.
+  Velopack ersetzt nur `%LOCALAPPDATA%\Dayboard\current` – die Daten in
+  `%APPDATA%\Dayboard` bleiben unberührt.
+
+### 3.4 Oberfläche (ui/)
+
+Reines HTML/CSS/JS mit **ES-Modulen**, ohne Framework und ohne Build-Schritt.
+Die CSP in `index.html` erlaubt nur Skripte/Styles aus demselben Ursprung.
+
+```text
+ui/
+  index.html          Grundgerüst: Titelleiste, drei Panels, Toasts, Resize-Kanten
+  css/app.css         alles Styling; Farben/Abstände als CSS-Variablen in :root
+  js/
+    main.js           Start, Laden/Aktualisieren, Uhr, Fensterknöpfe, Tastatur, Update-Hinweis
+    api.js            Bridge-Client (call/on) + api-Objekt mit allen Methoden
+    state.js          gemeinsamer Zustand, Speichern von Ticket-Status und Todos
+    layout.js         Panels: schliessen, Aufteilung, ziehen, Zoom, Vollbild; layout.json
+    tickets.js        Ticket-Karten, Sortierung + Sortier-Menü, Status-/Kommentar-Menü, Kontextmenü
+    meetings.js       Termine nach Tagen gruppiert
+    todos.js          Todo-Liste
+    notifications.js  Glocke mit Benachrichtigungen
+    settings.js       Einstellungs-Dialog (Seiten: Status, Vorlagen, Jira, Kalender, System, Info)
+    popover.js        ein schwebendes Menü zur Zeit (Positionierung, Schliessen)
+    panels.js         gemeinsame Zustände: Laden (Skeleton), Fehler mit „Erneut versuchen“, leer
+    util.js           DOM-Helfer, Icons, Datumsformate, stagger-Animation, startRowDrag
+```
+
+#### main.js – Lebenszyklus
+
+1. `initWindow()` – Fensterknöpfe, Resize-Kanten, Ereignis `window.state`.
+2. Config, Todos und Ticket-Status laden (`normalizeTicketStatus` hebt alte
+   Einträge, die nur ein String waren, auf `{ status, note }`).
+3. `initLayout`, `initTodos`, `initTicketSort`, `initNotifications`,
+   `initUpdates`, `initSettings`.
+4. Uhr: alle **30 s** `updateClock()` – aktualisiert Datum, „läuft jetzt“ bei
+   Meetings und „vor x Min.“ bei Tickets (nicht, solange das Status-Menü offen ist).
+5. Auto-Refresh alle `refreshMinutes` (Standard 10, min. 1) über `refreshAll()`,
+   das Tickets und Meetings parallel lädt (`Promise.allSettled`).
+6. Ohne Jira-Token: leere Tickets, Meetings laden, Einstellungen öffnen.
+
+Tastatur: `Strg+R` aktualisieren, `Strg+N` Todo-Feld, `Strg+,` Einstellungen,
+`Esc` schliesst Popover/Einstellungen/Vollbild-Panel, `Strg +/-/0` und
+`Strg`+Mausrad zoomen das Panel unter der Maus.
+
+#### api.js
+
+`call(method, ...args)` schickt eine Nachricht mit fortlaufender `id` und
+liefert ein Promise, das bei der Antwort mit derselben `id` aufgelöst wird.
+`on(event, fn)` abonniert Host-Ereignisse. Ausserhalb von WebView2 (Vorschau
+im normalen Browser) wird `window.__mockHost` verwendet, falls vorhanden.
+
+#### state.js
+
+Ein globales `state`-Objekt (`config, todos, ticketStatus, issues, events,
+range`). `saveTicketStatus()` entfernt leere Einträge vor dem Speichern;
+`setEntry(key, changes)` ändert einen Ticket-Eintrag und speichert.
+`reportSaveResult` zeigt einen fehlgeschlagenen Schreibvorgang rot in der
+Titelleiste („… NICHT gespeichert“).
+
+#### tickets.js – Sortierung
+
+Die Sortierung ist **konfigurierbar** (Knopf im Tickets-Kopf). Gespeichert in
+`config.ticketSort` als Liste `{ key, on, reverse }`; die Reihenfolge in der
+Liste ist die Wichtigkeit.
+
+| Kriterium | Wert („normal“ = kleiner zuerst) |
+| --- | --- |
+| `priority` | Rang aus der Jira-Priorität (Highest/Blocker 0 … Lowest/Trivial 4, unbekannt 5) |
+| `status` | Index des eigenen Status in den Einstellungen; ohne Status 1000; „hinten“-Stati +2000 |
+| `note` | Notiz aus einer Vorlage in Vorlagen-Reihenfolge, dann freie Notizen A–Z |
+| `updated` | letzte Aktivität, neueste zuerst |
+| `due` | Fälligkeit, früheste zuerst |
+| `key` | Ticket-Nummer, neueste zuerst |
+| `reporter` | Melder A–Z |
+
+Standard: Dringlichkeit → Status → letzte Aktivität. Werte `null` (kein Wert)
+landen immer unten, unabhängig von der Richtung; bei Gleichstand bleibt die
+Reihenfolge der Queue. `sortConfig()` ergänzt neu hinzugekommene Kriterien
+automatisch (ausgeschaltet). Im Sortier-Menü lassen sich die Kriterien als
+Boxen ziehen (`startRowDrag` aus util.js), ein-/ausschalten und umkehren;
+gespeichert wird entprellt (400 ms).
+
+Weitere Teile:
+
+- **Karte** (`card()`): Key, Status-Chip, Melder, Titel, Notiz (in
+  Vorlagenfarbe), Fälligkeit (rot wenn überfällig), Priorität, „vor x Min.“.
+  Klick öffnet das Ticket (Doppelklick-Schutz 800 ms), Rechtsklick öffnet das
+  Kontextmenü.
+- **Status-Menü** (`openStatusMenu`): Stati als Kacheln, Kommentarfeld
+  (Speichern entprellt 300 ms, sofort bei Blur/Schliessen über
+  `flushPendingNote`), Antwortvorlagen (setzen Text **und** Farbe).
+  `Enter` speichert und schliesst, `Shift+Enter` neue Zeile.
+- `renderTickets` animiert Umsortieren per **FLIP** (alte Position merken,
+  neu zeichnen, per `transform` hingleiten).
+
+#### layout.js
+
+- `layout = { order, hidden, split2, zoom, expanded }`, gespeichert in
+  `layout.json` (entprellt 300 ms). `normalizeLayout` repariert kaputte Werte
+  und behält unbekannte Felder.
+- Spalten: 3 sichtbar → 3 × ⅓; 2 sichtbar → `50-50`, `33-66` oder `66-33`;
+  1 sichtbar oder Vollbild → volle Breite. Das letzte Panel lässt sich nicht
+  schliessen.
+- **Ziehen** am Panel-Kopf (ab 5 px Bewegung): Panel folgt der Maus mit
+  leichter Neigung, die anderen gleiten per FLIP, `#drop-slot` zeigt den
+  Zielplatz. `Esc` bricht ab.
+- **Doppelklick** am Kopf: `toggleExpanded` animiert Grösse (nicht Skalierung,
+  damit Text scharf bleibt) vom Platz aufs ganze Board und zurück.
+- **Zoom** pro Panel 50–200 % in 10-%-Schritten über CSS `zoom` auf
+  `.panel-content` (der Kopf bleibt gleich gross).
+- Respektiert `prefers-reduced-motion`.
+
+#### Weitere Module
+
+- **meetings.js**: zeigt jeden Tag des Zeitraums (max. 14) mit Überschrift,
+  auch leere Tage („keine Termine“); vergangene Termine gedimmt, laufende mit
+  Badge „jetzt“.
+- **todos.js**: Todo `{ id, text, done, priority: low|mid|high, created }`.
+  Sortierung: offene vor erledigten, dann Dringlichkeit, sonst
+  Eingabereihenfolge. Klick auf den Farbbalken schaltet die Dringlichkeit
+  weiter, Klick auf den Text bearbeitet.
+- **notifications.js**: Glocke mit Zähler (max. „99+“), Liste, „Alle
+  gelesen“, „Alle löschen“; Klick öffnet das Ticket.
+- **settings.js**: Overlay mit Seitenleiste. Stati und Vorlagen werden in
+  Entwürfen (`statusDraft`, `templateDraft`) bearbeitet und erst mit
+  „Speichern“ übernommen. Status-IDs bleiben beim Bearbeiten unverändert,
+  weil die Ticket-Einträge auf sie verweisen. Nach dem Speichern werden
+  Refresh-Timer neu gestartet und alles neu geladen. Die Seite *Info* zeigt
+  Version, „Nach Updates suchen“ und den Datenordner.
+- **popover.js**: höchstens ein Popover gleichzeitig; positioniert sich unter
+  dem Anker oder am Mauspunkt und klappt am Fensterrand um; schliesst bei
+  Klick daneben oder `Esc`; `onClose`-Callback.
+
+#### CSS
+
+`app.css` definiert das Design über Variablen in `:root` (z. B. `--bg #0e0f13`,
+`--panel`, `--accent #5b8cff`, `--green`, `--amber`, `--red`, `--radius`,
+`--spring`, `--titlebar 44px`). Die Titelleiste nutzt `app-region: drag`
+(dafür ist `IsNonClientRegionSupportEnabled` im Host an).
+
+### 3.5 Bridge-Methoden (Referenz)
+
+| Methode | Argumente | Ergebnis |
+| --- | --- | --- |
+| `config.get` / `config.set` | – / config | Config (mit Defaults) |
+| `todos.get` / `todos.set` | – / Array | Array / `{ok}` |
+| `ticketStatus.get` / `ticketStatus.set` | – / Objekt | Objekt / `{ok}` |
+| `layout.get` / `layout.set` | – / Objekt | Objekt / `{ok}` |
+| `jira.fetch` | – | `{ ok, items | error }` |
+| `calendar.fetch` | – | `{ ok, items, range:{from,to} | error }` |
+| `notifications.get` / `.markRead` / `.clear` | – / id / – | Array |
+| `ticket.open` | url, key | öffnet je nach `openTicketsInBrowser` |
+| `ticket.openInBrowser` / `ticket.openInWindow` | url (, key) | – |
+| `clipboard.write` | text | – |
+| `data.openFolder` / `data.dir` | – | – / Pfad |
+| `autostart.get` / `autostart.set` | – / bool | bool |
+| `app.info` | – | `{ version, canUpdate, pendingUpdate }` |
+| `update.check` / `update.apply` | – | geladene Version / – |
+| `window.minimize` / `.toggleMaximize` / `.isMaximized` / `.close` | – | – / bool |
+| `window.startResize` | Kante (`left`, `top-right`, …) | – |
+| `log` | Text | schreibt `ui: …` ins debug.log |
+
+Ereignisse an die UI: `update.ready` (Version), `window.state`
+(`maximized`/`normal`).
+
+**Neue Funktion hinzufügen:** Fall in `Bridge.Dispatch` ergänzen → Eintrag im
+`api`-Objekt in `api.js` → in der UI aufrufen.
+
+### 3.6 Bauen, Testen, Release
+
+Entwickeln:
+
+```powershell
+dotnet build windows/Dayboard -c Debug
+$env:DAYBOARD_DATA_DIR = "C:\temp\dayboard-test"     # immer mit einer Kopie testen
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
+.\windows\Dayboard\bin\Debug\net10.0-windows\Dayboard.exe
+```
+
+Die `ui/`-Dateien werden beim Build ins Ausgabeverzeichnis kopiert
+(`CopyToOutputDirectory=PreserveNewest`). Ein Debug-Build ändert weder den
+Autostart noch sucht er nach Updates.
+
+Release ([release.ps1](windows/release.ps1)):
+
+1. Ohne `-Version`: letzte Version auf GitHub (`/releases/latest`) + 1 in der
+   letzten Stelle.
+2. `dotnet publish` (win-x64, self-contained, ReadyToRun) mit
+   `DayboardUpdateRepo` und `DayboardUpdateToken` (aus der Benutzervariable
+   `DAYBOARD_UPDATE_TOKEN`, nur Lesezugriff auf das Release-Repo).
+3. `vpk download github` (für Delta-Updates), `vpk pack`, `vpk upload github`
+   mit Tag `v<Version>`. Der Upload nutzt die normale Git-Anmeldung
+   (`git credential fill`) – sie kommt nie in die App.
+
+`Neues Release.cmd` ruft einfach `release.ps1 -Upload` auf (Doppelklick).
+Release-Repo: `https://github.com/SpatenBlut/DayboardWin` (änderbar über
+`DAYBOARD_REPO`).
+
+---
+
+## 4. macOS-Fassung (Swift/SwiftUI)
+
+Native SwiftUI-App ab **macOS 14**, gebaut als reines SwiftPM-Projekt (kein
+Xcode nötig, keine externen Abhängigkeiten). Gleiche Panels, gleiche Farben,
+gleiche Dateien wie unter Windows.
+
+```text
+mac/
+  Package.swift                 swift-tools 5.9, ein executableTarget "Dayboard"
+  build.sh                      Bundle bauen, Symbol, Info.plist, Ad-hoc-Signatur, DMG/ZIP
+  tools/make-icon.swift         zeichnet das App-Symbol (.icns)
+  Sources/Dayboard/
+    DayboardApp.swift           Einstieg, Fenster, Menübefehle, AppDelegate
+    Model/
+      AppState.swift            zentrale ObservableObject-Klasse: Laden, Timer, Sortierung, Speichern
+      Config.swift              Einstellungen, tolerant dekodiert
+      Models.swift              Issue, CalendarEvent, Todo, StatusDef, NoteTemplate, TicketStatus, BoardLayout, LoadState
+      Store.swift               JSON-Ablage atomar mit .bak, Log, Übernahme aus Windows
+    Service/
+      JiraClient.swift          Queue/JQL, Felder nachladen
+      CalendarService.swift     EventKit, Outlook-Widget-Speicher, ICS; Zeitraum
+      OutlookWidgetStore.swift  liest den Kalender-Widget-Speicher von Outlook
+      IcsParser.swift           eigener ICS-Parser
+      LoginItem.swift           Autostart über SMAppService
+    UI/
+      BoardView.swift           Kopfzeile, Panel-Anordnung, Zoom-Monitor
+      Theme.swift               Palette, Panel-Rahmen, ZoomLayout, Formatierer (Fmt)
+      TicketsPanel.swift        Karten, StatusChip, StatusMenu
+      MeetingsPanel.swift
+      TodosPanel.swift
+      SettingsSheet.swift
+      TicketWindow.swift        Ticket-Fenster mit WKWebView
+      TitlebarMetrics.swift     misst die Fensterknöpfe für die eigene Kopfzeile
+```
+
+### 4.1 Datenfluss
+
+1. `DayboardApp` erzeugt `AppState` als `@StateObject` und gibt es als
+   `environmentObject` an `BoardView`.
+2. `AppState.init()` liest synchron `config.json`, `todos.json`,
+   `ticket-status.json` (vorher ggf. einmalige Windows-Übernahme) und
+   `layout.json`, gleicht den Autostart ab und startet die Timer: Uhr alle
+   **30 s**, Refresh alle `refreshMinutes` (Standard 10, 1–120).
+3. Ohne Token: Tickets leer, Einstellungen öffnen, nur Meetings laden. Sonst
+   `refreshAll()` – Tickets und Meetings parallel mit `async let`.
+4. Ergebnisse liegen als `LoadState<T>` (`.loading`, `.loaded`, `.failed`) in
+   `@Published`-Properties; die Panels zeigen danach Skeleton, Fehler mit
+   „Erneut versuchen“, Leerzustand oder Liste.
+5. Änderungen (Status, Notiz, Todo, Layout) gehen über `persist()` →
+   `Store.write`. Notizen und Layout werden mit 300 ms gebündelt; ein
+   Schreibfehler setzt `saveProblem` (rot in der Kopfzeile).
+
+### 4.2 Model
+
+- **AppState**: hält alles (`config`, `todos`, `ticketStatus`, `tickets`,
+  `meetings`, `layout`, `hoveredPanel`, `now` …). Layout-API: `toggleExpanded`,
+  `closePanel` (letztes bleibt offen), `movePanel`, `setSplit`, `zoom`.
+  `save(config)` schützt wie unter Windows den gespeicherten Token vor einem
+  leeren Feld.
+- **Sortierung der Tickets** ist auf dem Mac **fest** (nicht konfigurierbar wie
+  unter Windows): Dringlichkeit → eigener Status (Reihenfolge der
+  Einstellungen, ohne Status 1000, „hinten“ +2000) → letzte Aktivität →
+  ursprüngliche Position. Todos: offen vor erledigt, dann high/mid/low, dann
+  Eingabereihenfolge.
+- **Config**: jedes `init(from:)` beginnt mit Standardwerten und liest jedes
+  Feld einzeln mit `try?` – fehlende oder falsch typisierte Felder brechen nie
+  die Datei. Abweichende Standards zum Windows-Teil: `calendar.source =
+  system`, `rangeMode = days`, `autostart = false`.
+- **Models**: `TicketStatus` liest das alte String-Format und das neue
+  Objekt-Format und wirft nie. `BoardLayout` bereinigt beim Dekodieren
+  (Dubletten, unbekannte Panels, alles versteckt, ungültiger Split).
+  `CalendarEvent.id = uid|start`, weil Serien dieselbe UID teilen.
+- **Store**: wie Windows – Hauptdatei, sonst `.bak` (repariert die
+  Hauptdatei); Schreiben über `.tmp` + `replaceItemAt`; `debug.log` wird über
+  128 KiB gekürzt. **Keine** tägliche `backup/`-Kopie wie unter Windows.
+  `importLegacyTicketStatusIfNeeded()` übernimmt beim ersten Start
+  `ticket-status.json` oder `ticket-status.txt` (Abschnitte `[rot]` → `todo`,
+  `[gruen]` → `waiting`) aus dem Bundle oder Ordnern neben der App.
+
+### 4.3 Services
+
+- **JiraClient**: gleiche Endpunkte und Logik wie in C# (Service Desk suchen,
+  Queue abrufen, Felder per `key in (…)` nachladen, `done` ausblenden),
+  Timeout 30 s.
+- **CalendarService** (`@MainActor`, Singleton): Zeitraum-Regeln wie unter
+  Windows (`days` hier 1–30). Quellen:
+  - `ics` → ICS-Feed.
+  - `outlook` → **Outlook-Widget-Speicher**
+    (`~/Library/Group Containers/UBF8T346G9.Office/…/Calendar Widget/store.json`,
+    rund 5 Tage rollierend), gelesen mit 6-s-Zeitschranke, weil macOS dabei
+    einen Freigabe-Dialog zeigen kann.
+  - `system` → zuerst der Widget-Speicher, sonst **EventKit** (braucht
+    „Vollzugriff“ auf Kalender; ohne Exchange-Konto erscheint ein Hinweis mit
+    Knopf „Internetkonten öffnen“).
+- **IcsParser**: gleicher Funktionsumfang wie in C# (RRULE, EXDATE,
+  RECURRENCE-ID, max. 400 Wiederholungen, `STATUS:CANCELLED` gefiltert).
+- **LoginItem**: `SMAppService.mainApp`, idempotent. Funktioniert nur aus
+  einem Bundle, nicht mit `swift run`.
+
+### 4.4 UI
+
+- **BoardView**: unter **900 pt** Breite stehen die Panels untereinander,
+  sonst nebeneinander nach `BoardLayout.fractions`. `PanelZoomMonitor` fängt
+  ⌘/Ctrl+Mausrad (gedrosselt 0,08 s), Pinch und ⌘+/−/0 für das Panel unter
+  der Maus ab.
+- **Theme**: `Palette` mit denselben Farben wie `app.css`. `ZoomLayout`
+  schlägt dem Inhalt die Fläche `/ zoom` vor und skaliert danach – der Text
+  bricht in der Zoomgrösse sauber um. Panels sind per
+  `.draggable`/`.dropDestination` verschiebbar.
+- **TicketsPanel / MeetingsPanel / TodosPanel**: entsprechen den
+  JS-Modulen (Karten, Status-Popover mit Kommentar und Vorlagen,
+  Tagesgruppen mit „jetzt“, Todos mit Farbbalken).
+- **SettingsSheet**: arbeitet auf einer Kopie (`draft`), begrenzt Werte beim
+  Speichern; beim Entfernen eines benutzten Status gibt es eine Rückfrage.
+- **TicketWindow**: ein wiederverwendetes `NSWindow` mit `WKWebView` und
+  dauerhaftem `websiteDataStore` (SSO übersteht Neustarts). Anmelde-Popups
+  bekommen ein eigenes Fenster mit derselben Konfiguration. Standard bleibt
+  der externe Browser, weil `WKWebView` keine FIDO-/YubiKey-Anmeldung kann.
+- **TitlebarMetrics**: misst die Ampel-Knöpfe, damit die eigene Kopfzeile
+  bündig daneben sitzt.
+
+### 4.5 Bauen
+
+```bash
+cd mac
+./build.sh              # dist/Dayboard.app für diesen Mac
+./build.sh --install    # nach /Applications
+./build.sh --dmg        # universelles DMG zum Weitergeben
+```
+
+`build.sh` baut mit `swift build -c release` (für `--universal` zweimal und
+`lipo`), legt das Bundle an, kopiert Migrationsdateien, erzeugt Symbol und
+`Info.plist` (inkl. Kalender-Berechtigungstexten) und signiert **ad hoc**
+(`codesign --sign -`), damit Kalender-Freigabe und Autostart an der App
+haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
+[mac/README.md](mac/README.md).
+
+---
+
+## 5. Datenformate
+
+### config.json
+
+```jsonc
+{
+  "jira": {
+    "baseUrl": "https://jira.example.com",
+    "token": "<Personal Access Token>",
+    "mode": "queue",            // "queue" | "jql"
+    "projectKey": "SUP",
+    "queueId": "222",
+    "jql": "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC",
+    "maxResults": 50
+  },
+  "calendar": {
+    "source": "outlook",        // Windows: "outlook" | "ics"; Mac: "system" | "ics"
+    "icsUrl": "",
+    "rangeMode": "week",        // "week" | "days"
+    "weekFrom": 1, "weekTo": 3, // 1 = Mo … 7 = So
+    "daysAhead": 7
+  },
+  "refreshMinutes": 10,
+  "autostart": true,
+  "openTicketsInBrowser": true,
+  "browser": "brave",           // "brave" | "" (Standardbrowser) | Pfad zu einer exe
+  "ownStatuses": [
+    { "id": "todo", "label": "Erledigen", "menu": "Muss ich erledigen", "color": "#e0655d", "sortLast": false },
+    { "id": "waiting", "label": "Warten", "menu": "Ich warte", "color": "#4cbf8c", "sortLast": true }
+  ],
+  "noteTemplates": [
+    { "text": "abholbereit", "color": "#4cbf8c" }
+  ],
+  "ticketSort": [
+    { "key": "priority", "on": true, "reverse": false }
+    // …
+  ]
+}
+```
+
+### ticket-status.json
+
+```json
+{
+  "SUP-1234": { "status": "waiting", "note": "warten auf NB rückgabe", "noteColor": "#d9a548" }
+}
+```
+
+`status` ist die **ID** eines Eintrags aus `ownStatuses`. Ist der Status in
+den Einstellungen gelöscht worden, bleibt die ID erhalten und die Karte zeigt
+„?“. Alte Dateien mit reinem String (`"SUP-1": "todo"`) werden beim Laden
+umgewandelt.
+
+### todos.json
+
+```json
+[ { "id": "1727000000000-123", "text": "…", "done": false, "priority": "low", "created": "2026-10-06T08:00:00.000Z" } ]
+```
+
+### layout.json
+
+```json
+{ "order": ["meetings", "tickets", "todos"], "hidden": [], "split2": "50-50", "zoom": { "tickets": 1.2 }, "expanded": "" }
+```
+
+---
+
+## 6. Typische Änderungen – wo anfassen?
+
+| Vorhaben | Windows | macOS |
+| --- | --- | --- |
+| Neues Feld aus Jira anzeigen | `JiraClient.MapIssue` (+ Feldliste in `EnrichFromSearch`/`FetchIssues`) → `tickets.js` `card()` | `JiraClient.swift`, `Models.swift` (Issue), `TicketsPanel.swift` |
+| Neues Sortierkriterium | `SORT_CRITERIA` + `DEFAULT_SORT` in `tickets.js` | `AppState.swift` (Sortierung) |
+| Neue Einstellung | `ConfigService.Defaults()` + `settings.js` (Feld in `build()`, Wert in `saveSettings()`) | `Config.swift` + `SettingsSheet.swift` |
+| Neue Host-Funktion für die UI | `Bridge.Dispatch` + `api.js` | – |
+| Farben/Design | `ui/css/app.css` (`:root`) | `Theme.swift` |
+| Neues Panel | `index.html` (section), `PANELS` in `layout.js`, eigenes Modul | `BoardView.swift`, `Models.swift` (BoardLayout) |
+| Kalender-Logik | `Calendar.cs` / `IcsParser.cs` | `CalendarService.swift` / `IcsParser.swift` |
+
+Bei Änderungen an Dateiformaten immer **beide Fassungen** im Blick behalten,
+damit die Dateien austauschbar bleiben – und nie Felder beim Speichern
+verwerfen.
+
+---
+
+## 7. Stolpersteine
+
+- **Nie mit echten Daten testen.** Immer `DAYBOARD_DATA_DIR` auf eine Kopie
+  setzen. Wird Dayboard aus einer paketierten Umgebung (z. B. MSIX-Container)
+  gestartet, kann Windows `%APPDATA%` umleiten – die App sähe dann leere Daten.
+- **Leeres Token-Feld** löscht den Token nicht (Absicht). Zum Entfernen
+  `config.json` löschen.
+- **Outlook-COM** braucht das *klassische* Outlook; das neue Outlook hat keine
+  COM-Schnittstelle. Felder wie Organisator lösen den Sicherheitsdialog aus.
+- **Velopack** muss in `Main` als Erstes laufen – keinen Code davor einfügen.
+- **Lese-Token in der exe** lässt sich auslesen: nur einen fine-grained Token
+  mit *Contents: Read-only* auf das eine Release-Repo verwenden.
+- Die Queue-API liefert nur konfigurierte Spalten – fehlende Felder kommen aus
+  `EnrichFromSearch`. Fällt diese Suche aus, fehlt nur die Dringlichkeit.
+- Erledigte Tickets werden über `statusCategory == "done"` ausgeblendet –
+  Tickets „Geschlossen“ ohne `resolution` tauchen sonst in Queue 222 auf.
+- Alle Diagnose steht in `debug.log` im Datenordner (Zeilen `START`,
+  `jira ok (…)`, `… FEHLER`, `update: …`).
