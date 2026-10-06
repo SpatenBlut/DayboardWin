@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.1.5',
+    date: '06.10.2026',
+    items: [
+      ['Status- und Notizen-Menü bleibt offen', 'Wer einen Status oder eine Notiz wählt, bleibt im Menü: Die Markierung wandert mit, ein „Gespeichert“ erscheint kurz, und du kannst gleich weiter ändern. Geschlossen wird mit „Fertig“, Enter im Kommentar, Esc oder einem Klick daneben.'],
+      ['Schöneres Menü', 'Das Menü hat mehr Luft, einen Kopf mit Schliessen-Knopf, eine eigene Fläche für die Notizen und eine Fusszeile mit „Fertig“.'],
+      ['Einstellungen schliessen nicht mehr beim Speichern', 'Nach „Speichern“ bleibt das Fenster offen, du kannst weiterarbeiten. „Schliessen“ beendet es.']
+    ]
+  },
+  {
     version: '3.1.4',
     date: '06.10.2026',
     items: [

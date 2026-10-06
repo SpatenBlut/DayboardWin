@@ -1,6 +1,6 @@
 // Einstellungen: Ticket-Stati, Notizen, Jira, Kalender, System, Info.
 // Links eine Seitenleiste, rechts die gewählte Seite. Alle Änderungen wirken
-// erst mit „Speichern“; „Abbrechen“ verwirft sie.
+// erst mit „Speichern“; das Fenster bleibt danach offen, „Schliessen“ verwirft Ungespeichertes.
 
 import { api } from './api.js'
 import { state, saveTicketStatus, ensureDefaults } from './state.js'
@@ -24,6 +24,7 @@ let statusDraft = []
 let templateDraft = []
 let currentPage = 'status'
 let onSaved = () => {}
+let savedTimer = null
 
 /* ---------------------------------------------------------- bausteine */
 
@@ -377,13 +378,18 @@ async function fillInfo () {
 
 /* ------------------------------------------------------- öffnen/sichern */
 
-export async function openSettings () {
-  const overlay = $('settings')
-  ensureDefaults(state.config)
+/** Entwürfe aus dem gespeicherten Stand neu aufsetzen (beim Öffnen und nach dem Speichern). */
+function loadDrafts () {
   statusDraft = (state.config.ownStatuses || []).map((s) => ({ ...s }))
   // _from merkt sich den gespeicherten Stand: Wird eine Vorlage umbenannt
   // oder umgefärbt, ziehen die Tickets mit diesem Kommentar beim Speichern mit.
   templateDraft = (state.config.noteTemplates || []).map((t) => ({ ...t, _from: { text: t.text || '', color: t.color } }))
+}
+
+export async function openSettings () {
+  const overlay = $('settings')
+  ensureDefaults(state.config)
+  loadDrafts()
 
   const modal = el('div', 'modal')
   modal.setAttribute('role', 'dialog')
@@ -402,7 +408,7 @@ export async function openSettings () {
   const foot = el('div', 'modal-foot')
   const saved = el('span', 'save-state')
   saved.id = 'save-state'
-  const cancel = el('button', 'btn btn-ghost', 'Abbrechen')
+  const cancel = el('button', 'btn btn-ghost', 'Schliessen')
   cancel.addEventListener('click', closeSettings)
   const save = el('button', 'btn btn-primary', 'Speichern')
   save.addEventListener('click', saveSettings)
@@ -476,8 +482,17 @@ async function saveSettings () {
 
   await carryTemplateChanges()
 
-  $('save-state').textContent = 'Gespeichert ✓'
-  setTimeout(closeSettings, 350)
+  // Das Fenster bleibt offen – weiter bearbeiten, mit „Schliessen“ oder Esc beenden.
+  loadDrafts()
+  renderStatusEditor()
+  renderTemplateEditor()
+  const saved = $('save-state')
+  saved.textContent = 'Gespeichert ✓'
+  saved.classList.remove('show')
+  void saved.offsetWidth // Animation neu starten
+  saved.classList.add('show')
+  clearTimeout(savedTimer)
+  savedTimer = setTimeout(() => saved.classList.remove('show'), 2500)
   onSaved()
 }
 

@@ -285,21 +285,45 @@ export function flushPendingNote () {
 function openStatusMenu (anchor, key) {
   const menu = el('div', 'status-menu')
   const entry = entryOf(key)
+  const syncers = []
+  let savedTimer = null
 
-  // Erst setzen, dann schliessen – das Schliessen zeichnet die Karten neu.
-  const choose = (status) => () => { setEntry(key, { status }); closePopover() }
+  // Das Menü bleibt offen: Auswahl setzen, Markierungen nachziehen, kurz „Gespeichert“ zeigen.
+  // Die Karten zeichnen sich erst beim Schliessen neu (onClose).
+  const saved = el('span', 'sm-saved')
+  saved.append(icon(ICONS.check), document.createTextNode('Gespeichert'))
+  const flashSaved = () => {
+    saved.classList.remove('show')
+    void saved.offsetWidth // Animation neu starten
+    saved.classList.add('show')
+    clearTimeout(savedTimer)
+    savedTimer = setTimeout(() => saved.classList.remove('show'), 1600)
+  }
+  const sync = () => syncers.forEach((fn) => fn())
+  const choose = (status) => () => {
+    setEntry(key, { status })
+    sync()
+    flashSaved()
+  }
 
   const head = el('div', 'sm-head')
-  head.appendChild(el('span', 'sm-title', key))
+  head.append(el('span', 'sm-title', key), saved)
+  const closeBtn = el('button', 'icon-btn sm-close')
+  closeBtn.type = 'button'
+  closeBtn.title = 'Schliessen (Esc)'
+  closeBtn.setAttribute('aria-label', 'Schliessen')
+  closeBtn.appendChild(icon(ICONS.x))
+  closeBtn.addEventListener('click', () => closePopover())
+  head.appendChild(closeBtn)
   menu.appendChild(head)
 
   // Stati als Kacheln: Farbe, Kürzel, Beschreibung; der aktive ist markiert.
+  menu.appendChild(el('div', 'sm-label first', 'Status'))
   const grid = el('div', 'sm-statuses')
   for (const s of ownStatuses()) {
     // Der Standard „Kein Status“ steht an der Stelle, die er in den Einstellungen hat.
     const isNone = !!s.default
-    const on = isNone ? !entry.status : entry.status === s.id
-    const tile = el('button', `sm-status${on ? ' on' : ''}`)
+    const tile = el('button', 'sm-status')
     tile.type = 'button'
     tile.style.setProperty('--st-color', validColor(s.color))
     const text = el('span', 'sm-status-text')
@@ -307,10 +331,15 @@ function openStatusMenu (anchor, key) {
     if (!isNone && s.menu && s.menu !== s.label) text.appendChild(el('span', 'sm-status-menu', s.menu))
     const dot = el('span', 'swatch')
     dot.style.setProperty('--st-color', validColor(s.color))
-    tile.append(dot, text)
-    if (on) tile.appendChild(icon(ICONS.check))
+    const tick = icon(ICONS.check)
+    tick.classList.add('tick')
+    tile.append(dot, text, tick)
     tile.title = isNone ? 'Eigenen Status entfernen' : s.menu || s.label
     tile.addEventListener('click', choose(isNone ? null : s.id))
+    syncers.push(() => {
+      const cur = entryOf(key).status
+      tile.classList.toggle('on', isNone ? !cur : cur === s.id)
+    })
     grid.appendChild(tile)
   }
   menu.appendChild(grid)
@@ -329,8 +358,10 @@ function openStatusMenu (anchor, key) {
     pendingNoteSave = () => {
       const text = note.value.trim()
       setEntry(key, text ? { note: text } : { note: '', noteColor: null })
+      flashSaved()
     }
     noteSaveTimer = setTimeout(flushPendingNote, 300)
+    sync()
   })
   note.addEventListener('blur', flushPendingNote)
   // Enter speichert und schliesst, Shift+Enter macht einen Zeilenumbruch.
@@ -341,30 +372,32 @@ function openStatusMenu (anchor, key) {
     }
   })
   menu.appendChild(note)
-  menu.appendChild(el('div', 'sm-keys', 'Enter speichert · Shift+Enter neue Zeile'))
 
   // Notizen: Klick ersetzt den Kommentar, übernimmt die Farbe. „Custom“ ist der
   // Standard (frei getippter Text). Als Liste mit vollem Text; bei vielen scrollt nur die Liste.
   const entries = noteTemplates().filter((t) => t && (t.custom || t.text))
-  const current = (entry.note || '').trim()
-  const isCustomNote = !!current && !entries.some((t) => !t.custom && t.text.trim() === current)
   if (entries.length) {
     menu.appendChild(el('div', 'sm-label', 'Notizen'))
     const list = el('div', 'templates')
     for (const t of entries) {
-      const active = t.custom ? isCustomNote : current === t.text.trim()
-      const item = el('button', `template${active ? ' on' : ''}`)
+      const item = el('button', 'template')
       item.type = 'button'
       item.title = t.custom ? 'Eigenen Text im Kommentarfeld schreiben' : t.text
       item.style.setProperty('--st-color', validColor(t.color))
       const dot = el('span', 'swatch')
       dot.style.setProperty('--st-color', validColor(t.color))
-      item.append(dot, el('span', 'template-text', t.custom ? t.text || 'Custom' : t.text))
-      if (active) item.appendChild(icon(ICONS.check))
+      const tick = icon(ICONS.check)
+      tick.classList.add('tick')
+      item.append(dot, el('span', 'template-text', t.custom ? t.text || 'Custom' : t.text), tick)
+      syncers.push(() => {
+        const current = note.value.trim()
+        const isCustomNote = !!current && !entries.some((x) => !x.custom && x.text.trim() === current)
+        item.classList.toggle('on', t.custom ? isCustomNote : current === t.text.trim())
+      })
       item.addEventListener('click', () => {
         if (t.custom) {
           // Eigener Text: Farbe des Standards übernehmen und ins Feld schreiben.
-          if (current) setEntry(key, { noteColor: validColor(t.color) })
+          if (note.value.trim()) setEntry(key, { noteColor: validColor(t.color) })
           note.focus()
           note.select()
           return
@@ -372,17 +405,28 @@ function openStatusMenu (anchor, key) {
         clearTimeout(noteSaveTimer)
         pendingNoteSave = null
         setEntry(key, { note: t.text, noteColor: validColor(t.color) })
-        closePopover()
+        note.value = t.text
+        sync()
+        flashSaved()
       })
       list.appendChild(item)
     }
     menu.appendChild(list)
   }
 
+  const foot = el('div', 'sm-foot')
+  const done = el('button', 'btn btn-primary sm-done', 'Fertig')
+  done.type = 'button'
+  done.addEventListener('click', () => closePopover())
+  foot.append(el('span', 'sm-keys', 'Enter schliesst · Shift+Enter neue Zeile'), done)
+  menu.appendChild(foot)
+  sync()
+
   openPopover(menu, {
     anchor,
     className: 'status-pop',
     onClose: () => {
+      clearTimeout(savedTimer)
       flushPendingNote() // erst sichern, dann wegräumen
       renderTickets(state.issues) // Status/Kommentar sofort auf der Karte zeigen
     }
