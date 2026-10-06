@@ -252,22 +252,60 @@ body.maximized .resize-edge { display: none; }
 .panel-tool:active { transform: scale(0.9); }
 .panel-tool + .panel-close { margin-left: 2px; }
 
-/* Sortier-Menü: Kriterien mit Rang, Ein/Aus, Richtung, nach oben/unten */
-.sort-pop { width: 380px; }
+/* Sortier-Menü: Kriterien als Boxen wie die Ticket-Karten, per Ziehen sortierbar */
+.sort-pop { width: 360px; }
+.sort-list { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 2px; }
 .sort-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 6px;
-  border-radius: 8px;
-  transition: background 0.12s, opacity 0.15s;
+  gap: 9px;
+  padding: 9px 10px 9px 8px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid rgba(44, 49, 61, 0.55);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  cursor: grab;
+  touch-action: none;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.2s var(--ease), opacity 0.15s;
 }
-.sort-row:hover { background: rgba(255, 255, 255, 0.04); }
+.sort-row:hover { background: #2a3040; border-color: rgba(91, 140, 255, 0.45); }
+.sort-row.off { background: rgba(38, 43, 55, 0.45); }
 .sort-row.off .sort-label { color: var(--faint); }
-.sort-rank {
+.sort-row.dragging {
+  z-index: 5;
+  cursor: grabbing;
+  border-color: rgba(91, 140, 255, 0.6);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+.sort-row.settling { z-index: 5; transition: transform 0.28s var(--spring), box-shadow 0.28s var(--ease); }
+.sort-grip { color: var(--faint); flex: 0 0 8px; opacity: 0.7; }
+.sort-row:hover .sort-grip { opacity: 1; color: var(--muted); }
+
+/* Eigene Checkbox: abgerundetes Quadrat, gefüllt mit Haken, wenn aktiv */
+.sort-check {
   width: 18px;
   height: 18px;
   flex: 0 0 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1.5px solid var(--faint);
+  border-radius: 6px;
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.2s var(--spring);
+}
+.sort-check svg { transform: scale(0.5); transition: transform 0.25s var(--spring); }
+.sort-check:hover { border-color: var(--muted); }
+.sort-check:active { transform: scale(0.88); }
+.sort-check.on { background: var(--accent); border-color: var(--accent); color: #0b1020; }
+.sort-check.on svg { transform: none; }
+
+.sort-rank {
+  min-width: 18px;
+  height: 18px;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -276,14 +314,13 @@ body.maximized .resize-edge { display: none; }
   color: var(--accent);
   background: var(--accent-soft);
 }
-.sort-row.off .sort-rank { background: none; }
-.sort-row input { margin: 0; accent-color: var(--accent); cursor: pointer; }
-.sort-label { flex: 1; font-size: 12.5px; cursor: pointer; }
+.sort-rank:empty { visibility: hidden; }
+.sort-label { flex: 1; font-size: 12.5px; font-weight: 500; }
 .sort-dir {
   padding: 2px 9px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: none;
+  background: var(--panel);
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
@@ -292,21 +329,7 @@ body.maximized .resize-edge { display: none; }
 }
 .sort-dir:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
 .sort-dir:disabled { opacity: 0.35; cursor: default; }
-.sort-move {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.sort-move:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
-.sort-move:disabled { opacity: 0.25; cursor: default; }
-.sort-note { padding: 6px 8px 2px; font-size: 11px; color: var(--faint); line-height: 1.4; }
-.sort-foot { padding: 4px 8px 4px; }
+.sort-foot { padding: 8px 8px 4px; }
 .panel-close:hover:not(:disabled) { color: #fff; background: #c42b1c; }
 .panel-close:active:not(:disabled) { transform: scale(0.9); }
 .panel-close:disabled { opacity: 0 !important; cursor: default; }

@@ -136,15 +136,22 @@ function sortRow (list, index, rerender) {
   const def = SORT_CRITERIA[c.key]
   const row = el('div', `sort-row${c.on ? '' : ' off'}`)
 
-  const rank = el('span', 'sort-rank', c.on ? String(list.filter((x, i) => x.on && i <= index).length) : '')
-  const check = el('input')
-  check.type = 'checkbox'
-  check.checked = c.on
-  check.title = c.on ? 'Ausschalten' : 'Einschalten'
-  check.addEventListener('change', () => { c.on = check.checked; saveSort(list); rerender() })
+  row.dataset.key = c.key
+  row.title = 'Ziehen, um die Wichtigkeit zu ändern'
 
+  const grip = icon(ICONS.grip)
+  grip.classList.add('sort-grip')
+
+  const check = el('button', `sort-check${c.on ? ' on' : ''}`)
+  check.type = 'button'
+  check.title = c.on ? 'Ausschalten' : 'Einschalten'
+  check.setAttribute('role', 'checkbox')
+  check.setAttribute('aria-checked', String(c.on))
+  check.appendChild(icon(ICONS.check))
+  check.addEventListener('click', () => { c.on = !c.on; saveSort(list); rerender() })
+
+  const rank = el('span', 'sort-rank', c.on ? String(list.filter((x, i) => x.on && i <= index).length) : '')
   const label = el('span', 'sort-label', def.label)
-  label.addEventListener('click', () => { c.on = !c.on; saveSort(list); rerender() })
 
   const dir = el('button', 'sort-dir', c.reverse ? def.reverse : def.normal)
   dir.type = 'button'
@@ -152,28 +159,70 @@ function sortRow (list, index, rerender) {
   dir.disabled = !c.on
   dir.addEventListener('click', () => { c.reverse = !c.reverse; saveSort(list); rerender() })
 
-  const move = (delta) => {
-    const target = index + delta
-    if (target < 0 || target >= list.length) return
-    ;[list[index], list[target]] = [list[target], list[index]]
-    saveSort(list)
-    rerender()
-  }
-  const up = el('button', 'sort-move')
-  up.type = 'button'
-  up.title = 'Wichtiger (nach oben)'
-  up.disabled = index === 0
-  up.appendChild(icon(ICONS.up))
-  up.addEventListener('click', () => move(-1))
-  const down = el('button', 'sort-move')
-  down.type = 'button'
-  down.title = 'Weniger wichtig (nach unten)'
-  down.disabled = index === list.length - 1
-  down.appendChild(icon(ICONS.down))
-  down.addEventListener('click', () => move(1))
-
-  row.append(rank, check, label, dir, up, down)
+  row.append(grip, check, rank, label, dir)
   return row
+}
+
+/**
+ * Kriterium an die richtige Stelle ziehen: die Box hängt am Mauszeiger, die
+ * anderen gleiten zur Seite. Beim Loslassen gilt die neue Reihenfolge.
+ */
+function startRowDrag (e, row, container, onDrop) {
+  if (e.button !== 0 || e.target.closest('button')) return
+  e.preventDefault()
+  const startY = e.clientY
+  const homeTop = row.offsetTop
+  let active = false
+
+  const follow = (y) => {
+    row.style.transform = `translateY(${homeTop + (y - startY) - row.offsetTop}px) scale(1.02)`
+  }
+
+  const onMove = (ev) => {
+    const dy = ev.clientY - startY
+    if (!active) {
+      if (Math.abs(dy) < 4) return
+      active = true
+      row.classList.add('dragging')
+    }
+    follow(ev.clientY)
+
+    // Neue Stelle = Anzahl anderer Boxen, deren Mitte über der gezogenen liegt.
+    const rows = [...container.querySelectorAll('.sort-row')]
+    const others = rows.filter((r) => r !== row)
+    const center = homeTop + dy + row.offsetHeight / 2
+    const index = others.filter((r) => r.offsetTop + r.offsetHeight / 2 < center).length
+    if (index === rows.indexOf(row)) return
+
+    const before = new Map(others.map((r) => [r, r.getBoundingClientRect().top]))
+    container.insertBefore(row, others[index] || null)
+    for (const r of others) {
+      const shift = before.get(r) - r.getBoundingClientRect().top
+      if (!shift) continue
+      r.style.transition = 'none'
+      r.style.transform = `translateY(${shift}px)`
+      r.getBoundingClientRect()
+      r.style.transition = 'transform 0.3s var(--spring)'
+      r.style.transform = ''
+    }
+    follow(ev.clientY)
+  }
+
+  const onUp = () => {
+    row.removeEventListener('pointermove', onMove)
+    row.removeEventListener('pointerup', onUp)
+    row.removeEventListener('pointercancel', onUp)
+    if (!active) return
+    row.classList.remove('dragging')
+    row.classList.add('settling')
+    row.style.transform = ''
+    setTimeout(() => onDrop([...container.querySelectorAll('.sort-row')].map((r) => r.dataset.key)), 280)
+  }
+
+  try { row.setPointerCapture(e.pointerId) } catch { /* ohne Capture geht es auch */ }
+  row.addEventListener('pointermove', onMove)
+  row.addEventListener('pointerup', onUp)
+  row.addEventListener('pointercancel', onUp)
 }
 
 function openSortMenu (anchor) {
@@ -182,8 +231,16 @@ function openSortMenu (anchor) {
 
   const render = () => {
     const head = el('div', 'menu-head', 'Tickets sortieren nach')
-    const rows = list.map((_, i) => sortRow(list, i, render))
-    const note = el('div', 'sort-note', 'Oben = wichtigstes Kriterium. Bei Gleichstand entscheidet das nächste.')
+    const rows = el('div', 'sort-list')
+    list.forEach((_, i) => {
+      const row = sortRow(list, i, render)
+      row.addEventListener('pointerdown', (e) => startRowDrag(e, row, rows, (order) => {
+        list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+        saveSort(list)
+        render()
+      }))
+      rows.appendChild(row)
+    })
     const reset = el('button', 'link-btn', 'Standard wiederherstellen')
     reset.type = 'button'
     reset.addEventListener('click', () => {
@@ -193,7 +250,7 @@ function openSortMenu (anchor) {
     })
     const foot = el('div', 'sort-foot')
     foot.appendChild(reset)
-    box.replaceChildren(head, ...rows, note, foot)
+    box.replaceChildren(head, rows, foot)
   }
 
   render()
