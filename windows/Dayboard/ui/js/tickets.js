@@ -1,4 +1,4 @@
-// Tickets: Karten, Sortierung, eigener Status, Kommentar mit Antwortvorlagen,
+// Tickets: Karten, Sortierung, eigener Status, Kommentar mit Notizen,
 // Rechtsklick-Menü.
 
 import { api } from './api.js'
@@ -34,9 +34,14 @@ function prioRank (priority) {
 // Einstellungen), dann Unmarkiertes, zuletzt Stati mit „hinten“ (wie Warten).
 function statusRank (key) {
   const list = ownStatuses()
-  const index = list.findIndex((s) => s.id === entryOf(key).status)
-  if (index < 0) return 1000
-  return (list[index].sortLast ? 2000 : 0) + index
+  const own = entryOf(key).status
+  // Ohne Status gilt die Stelle von „Kein Status“ in den Einstellungen.
+  if (!own) {
+    const none = list.findIndex((s) => s.default)
+    return none >= 0 ? none : 1000
+  }
+  const index = list.findIndex((s) => s.id === own)
+  return index < 0 ? 1000 : index
 }
 
 const time = (value) => {
@@ -45,14 +50,19 @@ const time = (value) => {
 }
 
 /**
- * Notiz als Sortierwert: Notizen aus einer Antwortvorlage in der Reihenfolge
- * der Vorlagen, danach freie Notizen alphabetisch, Tickets ohne Notiz zuletzt.
+ * Notiz als Sortierwert: Notizen aus der Notizliste in der Reihenfolge
+ * der Liste, danach freie Notizen alphabetisch, Tickets ohne Notiz zuletzt.
  */
 function noteRank (key) {
   const note = (entryOf(key).note || '').trim().toLocaleLowerCase('de-CH')
   if (!note) return null
-  const index = noteTemplates().findIndex((t) => (t.text || '').trim().toLocaleLowerCase('de-CH') === note)
-  return index >= 0 ? `0${String(index).padStart(4, '0')}` : `1${note}`
+  const list = noteTemplates()
+  const pad = (n) => String(n).padStart(4, '0')
+  const index = list.findIndex((t) => !t.custom && (t.text || '').trim().toLocaleLowerCase('de-CH') === note)
+  if (index >= 0) return `0${pad(index)}`
+  // Freie Notizen an der Stelle von „Custom“, dort alphabetisch.
+  const custom = list.findIndex((t) => t.custom)
+  return `0${pad(custom >= 0 ? custom : list.length)}~${note}`
 }
 
 const keyNumber = (key) => {
@@ -68,7 +78,7 @@ const keyNumber = (key) => {
 const SORT_CRITERIA = {
   priority: { label: 'Jira-Dringlichkeit', normal: 'höchste zuerst', reverse: 'niedrigste zuerst', value: (i) => prioRank(i.priority) },
   status: { label: 'Eigener Status', normal: 'wie in den Einstellungen', reverse: 'umgekehrt', value: (i) => statusRank(i.key) },
-  note: { label: 'Notiz', normal: 'Vorlagen zuerst, dann A–Z', reverse: 'umgekehrt', value: (i) => noteRank(i.key) },
+  note: { label: 'Notiz', normal: 'Notizen aus der Liste zuerst, dann A–Z', reverse: 'umgekehrt', value: (i) => noteRank(i.key) },
   updated: { label: 'Letzte Aktivität', normal: 'neueste zuerst', reverse: 'älteste zuerst', value: (i) => { const t = time(i.updated); return t === null ? null : -t } },
   due: { label: 'Fälligkeit', normal: 'früheste zuerst', reverse: 'späteste zuerst', value: (i) => time(i.due) },
   key: { label: 'Ticket-Nummer', normal: 'neueste zuerst', reverse: 'älteste zuerst', value: (i) => { const n = keyNumber(i.key); return n === null ? null : -n } },
@@ -281,32 +291,29 @@ function openStatusMenu (anchor, key) {
 
   const head = el('div', 'sm-head')
   head.appendChild(el('span', 'sm-title', key))
-  if (entry.status) {
-    const clear = el('button', 'sm-clear', 'Status entfernen')
-    clear.type = 'button'
-    clear.addEventListener('click', choose(null))
-    head.appendChild(clear)
-  }
   menu.appendChild(head)
 
   // Stati als Kacheln: Farbe, Kürzel, Beschreibung; der aktive ist markiert.
   const grid = el('div', 'sm-statuses')
   for (const s of ownStatuses()) {
-    const tile = el('button', `sm-status${entry.status === s.id ? ' on' : ''}`)
+    // Der Standard „Kein Status“ steht an der Stelle, die er in den Einstellungen hat.
+    const isNone = !!s.default
+    const on = isNone ? !entry.status : entry.status === s.id
+    const tile = el('button', `sm-status${on ? ' on' : ''}`)
     tile.type = 'button'
     tile.style.setProperty('--st-color', validColor(s.color))
     const text = el('span', 'sm-status-text')
     text.appendChild(el('span', 'sm-status-label', s.label || s.menu))
-    if (s.menu && s.menu !== s.label) text.appendChild(el('span', 'sm-status-menu', s.menu))
+    if (!isNone && s.menu && s.menu !== s.label) text.appendChild(el('span', 'sm-status-menu', s.menu))
     const dot = el('span', 'swatch')
     dot.style.setProperty('--st-color', validColor(s.color))
     tile.append(dot, text)
-    if (entry.status === s.id) tile.appendChild(icon(ICONS.check))
-    tile.title = s.menu || s.label
-    tile.addEventListener('click', choose(s.id))
+    if (on) tile.appendChild(icon(ICONS.check))
+    tile.title = isNone ? 'Eigenen Status entfernen' : s.menu || s.label
+    tile.addEventListener('click', choose(isNone ? null : s.id))
     grid.appendChild(tile)
   }
-  if (grid.childElementCount) menu.appendChild(grid)
+  menu.appendChild(grid)
 
   menu.appendChild(el('div', 'sm-label', 'Kommentar'))
   const note = el('textarea', 'status-note')
@@ -336,24 +343,32 @@ function openStatusMenu (anchor, key) {
   menu.appendChild(note)
   menu.appendChild(el('div', 'sm-keys', 'Enter speichert · Shift+Enter neue Zeile'))
 
-  // Vordefinierte Antworten: Klick ersetzt den Kommentar, übernimmt die Farbe.
-  // Als Liste mit vollem Text; bei vielen Vorlagen scrollt nur die Liste.
-  const templates = noteTemplates().filter((t) => t && t.text)
-  if (templates.length) {
-    menu.appendChild(el('div', 'sm-label', 'Vorlagen'))
+  // Notizen: Klick ersetzt den Kommentar, übernimmt die Farbe. „Custom“ ist der
+  // Standard (frei getippter Text). Als Liste mit vollem Text; bei vielen scrollt nur die Liste.
+  const entries = noteTemplates().filter((t) => t && (t.custom || t.text))
+  const current = (entry.note || '').trim()
+  const isCustomNote = !!current && !entries.some((t) => !t.custom && t.text.trim() === current)
+  if (entries.length) {
+    menu.appendChild(el('div', 'sm-label', 'Notizen'))
     const list = el('div', 'templates')
-    const current = (entry.note || '').trim()
-    for (const t of templates) {
-      const active = current === t.text.trim()
+    for (const t of entries) {
+      const active = t.custom ? isCustomNote : current === t.text.trim()
       const item = el('button', `template${active ? ' on' : ''}`)
       item.type = 'button'
-      item.title = t.text
+      item.title = t.custom ? 'Eigenen Text im Kommentarfeld schreiben' : t.text
       item.style.setProperty('--st-color', validColor(t.color))
       const dot = el('span', 'swatch')
       dot.style.setProperty('--st-color', validColor(t.color))
-      item.append(dot, el('span', 'template-text', t.text))
+      item.append(dot, el('span', 'template-text', t.custom ? t.text || 'Custom' : t.text))
       if (active) item.appendChild(icon(ICONS.check))
       item.addEventListener('click', () => {
+        if (t.custom) {
+          // Eigener Text: Farbe des Standards übernehmen und ins Feld schreiben.
+          if (current) setEntry(key, { noteColor: validColor(t.color) })
+          note.focus()
+          note.select()
+          return
+        }
         clearTimeout(noteSaveTimer)
         pendingNoteSave = null
         setEntry(key, { note: t.text, noteColor: validColor(t.color) })
@@ -436,7 +451,9 @@ function card (issue, index, today, animate) {
     const note = el('div', 'card-note')
     note.appendChild(el('span', null, entry.note))
     note.title = entry.note
-    if (HEX_COLOR.test(entry.noteColor || '')) note.style.color = entry.noteColor
+    const customColor = noteTemplates().find((t) => t.custom)?.color
+    const noteColor = HEX_COLOR.test(entry.noteColor || '') ? entry.noteColor : customColor
+    if (HEX_COLOR.test(noteColor || '')) note.style.color = noteColor
     main.appendChild(note)
   }
 

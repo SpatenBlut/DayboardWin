@@ -1,7 +1,7 @@
 // Start der Oberfläche: Daten laden, Panels füllen, Fenster und Tastatur.
 
 import { api, on } from './api.js'
-import { state, normalizeTicketStatus } from './state.js'
+import { state, normalizeTicketStatus, ensureDefaults } from './state.js'
 import { $, fmtTime, icon, ICONS } from './util.js'
 import { initLayout, handleZoomKey, layout, toggleExpanded } from './layout.js'
 import { renderTickets, flushPendingNote, isStatusMenuOpen, initTicketSort } from './tickets.js'
@@ -11,6 +11,7 @@ import { initSettings, openSettings, closeSettings, isSettingsOpen } from './set
 import { initNotifications, loadNotifications } from './notifications.js'
 import { closePopover } from './popover.js'
 import { renderState } from './panels.js'
+import { showPatchNotes } from './patchnotes.js'
 
 let refreshTimer = null
 let firstLoad = true
@@ -101,13 +102,16 @@ function initUpdates () {
   on('update.ready', show)
   api.appInfo().then((info) => { if (info.pendingUpdate) show(info.pendingUpdate) }).catch(() => {})
 
-  $('update-apply').addEventListener('click', () => {
+  const install = () => {
     // Offenen Kommentar zuerst sichern – danach startet die App neu.
     flushPendingNote()
     $('update-apply').disabled = true
     $('update-apply').textContent = 'Wird installiert …'
     setTimeout(() => api.applyUpdate(), 400)
-  })
+  }
+  $('update-apply').addEventListener('click', install)
+  // Beim Start gefundenes Update ohne Klick installieren (Einstellung „Updates automatisch installieren“).
+  on('update.auto', (version) => { show(version); install() })
   $('update-later').addEventListener('click', () => { toast.hidden = true })
 }
 
@@ -132,7 +136,7 @@ function onKey (e) {
 async function init () {
   initWindow()
 
-  state.config = await api.getConfig()
+  state.config = ensureDefaults(await api.getConfig())
   state.todos = await api.getTodos()
   state.ticketStatus = normalizeTicketStatus(await api.getTicketStatus())
 
@@ -141,8 +145,9 @@ async function init () {
   initTicketSort()
   initNotifications()
   initUpdates()
+  showPatchNotes().catch(() => {})
   initSettings(() => {
-    // Geänderte Stati und Vorlagen sofort auf den Karten zeigen – nicht erst,
+    // Geänderte Stati und Notizen sofort auf den Karten zeigen – nicht erst,
     // wenn Jira wieder geantwortet hat.
     if (state.issues.length) renderTickets(state.issues)
     scheduleRefresh()

@@ -1,0 +1,156 @@
+// Patchnotes: nach einem Update einmal auflisten, was seit der zuletzt gesehenen Version neu ist.
+// Neue Einträge oben anfügen – die Versionsnummer ist die des Releases.
+// Ein Punkt ist [Titel, Erklärung].
+
+import { api } from './api.js'
+import { $, el } from './util.js'
+
+const PATCHNOTES = [
+  {
+    version: '3.1.3',
+    date: '06.10.2026',
+    items: [
+      ['Flüssigeres Hover bei den Tickets', 'Karten reagieren beim schnellen Darüberfahren mit der Maus ohne Nachlaufen oder Springen. Das Anheben ist kürzer, und der Schatten blendet nur ein, statt bei jedem Bild neu gezeichnet zu werden.'],
+      ['Automatische Updates', 'Dayboard sucht beim Start nach einem Update und installiert es gleich. Ein offener Kommentar wird vorher gespeichert. Unter Einstellungen › System lässt sich „Updates automatisch installieren“ ausschalten, dann erscheint wie bisher nur ein Hinweis.'],
+      ['Patchnotes', 'Nach einem Update zeigt Dayboard, was in allen Versionen seit deiner letzten dazugekommen ist. Unter Einstellungen › Info öffnet der Knopf „Patchnotes“ die ganze Liste.'],
+      ['Sortieren in den Einstellungen', 'Stati und Notizen lassen sich zuverlässiger verschieben: Der Griff links ist grösser, Zeilen bleiben nicht mehr hängen, und in einem Zug sind mehrere Sprünge möglich.'],
+      ['Standard-Einträge', 'Bei den Stati gibt es „Kein Status“, bei den Notizen „Custom“ (frei getippter Text). Beide lassen sich wie die anderen Einträge verschieben und umfärben, nur der Name ist fest. Die Stelle von „Kein Status“ bestimmt, wo Tickets ohne Status beim Sortieren landen. Der Link „Status entfernen“ im Menü ist durch die Kachel „Kein Status“ ersetzt.'],
+      ['Antwortvorlagen heissen jetzt Notizen', 'Der Name ist in den Einstellungen, im Status-Menü und in der Sortierung angepasst.'],
+      ['Zahnrad ohne Drehung', 'Das Zahnrad für die Einstellungen dreht sich beim Darüberfahren nicht mehr.']
+    ]
+  },
+  {
+    version: '3.1.2',
+    date: '06.10.2026',
+    items: [
+      ['Umbenannte Vorlagen und Stati', 'Wenn du eine Antwortvorlage umbenennst oder umfärbst, übernehmen Tickets mit dem alten Kommentar Text und Farbe beim Speichern.'],
+      ['Sofort sichtbar', 'Die Ticket-Karten werden nach dem Speichern der Einstellungen gleich neu gezeichnet und nicht erst nach der nächsten Antwort von Jira.']
+    ]
+  },
+  {
+    version: '3.1.1',
+    date: '06.10.2026',
+    items: [
+      ['Taskleisten-Symbol nach Updates', 'Windows merkt sich das Symbol von Dayboard.exe und zeigte nach einem Update in Taskleiste und Startmenü noch das alte. Einmal pro neuer Version wird dieser Zwischenspeicher jetzt aufgefrischt.']
+    ]
+  },
+  {
+    version: '3.1.0',
+    date: '06.10.2026',
+    items: [
+      ['Neues App-Symbol', 'Ein Kalender mit drei Board-Spalten im Blau-Violett-Verlauf, auch als Logo in der Titelleiste. Das Zahnrad für die Einstellungen ist ebenfalls neu.'],
+      ['Einstellungen mit Seitenleiste', 'Die Einstellungen sind in Seiten mit Karten aufgeteilt, und Schalter ersetzen die Checkboxen. Stati und Antwortvorlagen lassen sich per Ziehen sortieren.'],
+      ['Neues Status-Menü', 'Die Stati erscheinen als Kacheln, die Vorlagen als Liste mit vollem Text. Das Menü wird nie höher als das Fenster und scrollt bei vielen Vorlagen.'],
+      ['Sortieren nach Notiz', 'Tickets lassen sich auch nach ihrer Notiz sortieren.']
+    ]
+  },
+  {
+    version: '3.0.5',
+    date: '06.10.2026',
+    items: [
+      ['Updates alle 5 Minuten', 'Dayboard prüft häufiger auf neue Versionen. Ein schon geladenes Update wird nicht noch einmal heruntergeladen.']
+    ]
+  },
+  {
+    version: '3.0.4',
+    date: '06.10.2026',
+    items: [
+      ['Sortier-Menü', 'Die Kriterien sind Boxen, die du an die richtige Stelle ziehst. Die Checkboxen sehen besser aus.']
+    ]
+  },
+  {
+    version: '3.0.3',
+    date: '06.10.2026',
+    items: [
+      ['Sortierung selbst wählen', 'Bei den Tickets bestimmst du Kriterien, deren Reihenfolge und die Richtung selbst.'],
+      ['Maximieren animiert wieder', 'Das Fenster wächst beim Maximieren wieder sanft.'],
+      ['Nur noch eine Fassung', 'Die alte Electron-Variante ist entfernt. Dayboard läuft nur noch als Windows-App.']
+    ]
+  },
+  {
+    version: '3.0.2',
+    date: '06.10.2026',
+    items: [
+      ['Eigene Windows-App', 'Dayboard ist jetzt in C# mit WebView2 geschrieben und braucht kein mitgeliefertes Chromium mehr. Updates kommen über GitHub.'],
+      ['Ruhigeres Blau', 'Ticket-Nummern und das „Lowest“-Kennzeichen sind in gedämpfterem Blau gehalten.']
+    ]
+  }
+]
+
+const parse = (v) => String(v).split('.').map((n) => parseInt(n, 10) || 0)
+
+function compare (a, b) {
+  const x = parse(a)
+  const y = parse(b)
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0)
+  return 0
+}
+
+export async function showPatchNotes () {
+  const { version } = await api.appInfo()
+  const seen = await api.getSeenVersion()
+  if (seen === version) return
+  await api.setSeenVersion(version)
+  // Erster Start nach der Installation: nichts „Neues“ zu zeigen.
+  if (!seen) return
+
+  const news = PATCHNOTES.filter((n) => compare(n.version, seen) > 0 && compare(n.version, version) <= 0)
+  if (news.length) {
+    newSince = seen
+    present()
+  }
+}
+
+/** Alle Versionen auflisten (Knopf unter Einstellungen › Info). */
+export function showAllPatchNotes () {
+  present()
+}
+
+// Letzte gesehene Version vor diesem Start: neuere Einträge bekommen „Neu“.
+let newSince = null
+
+function present () {
+  const overlay = $('patchnotes')
+  const close = () => {
+    overlay.hidden = true
+    overlay.replaceChildren()
+    document.removeEventListener('keydown', onKey, true)
+  }
+  const onKey = (e) => {
+    if (e.key === 'Escape' || e.key === 'Enter') { e.stopPropagation(); close() }
+  }
+
+  const body = el('div', 'patchnotes-body')
+  let i = 0
+  for (const n of PATCHNOTES) {
+    const head = el('div', 'patchnotes-version', `Version ${n.version}`)
+    if (newSince && compare(n.version, newSince) > 0) head.appendChild(el('em', 'pn-new', 'Neu'))
+    head.appendChild(el('span', '', n.date))
+    const list = el('ul')
+    for (const [title, text] of n.items) {
+      const li = el('li')
+      li.style.setProperty('--i', String(Math.min(i++, 12)))
+      li.append(el('b', '', title), el('span', 'pn-text', text))
+      list.appendChild(li)
+    }
+    body.append(head, list)
+  }
+
+  const modal = el('div', 'modal patchnotes')
+  modal.setAttribute('role', 'dialog')
+  modal.setAttribute('aria-label', 'Neuerungen')
+  const headBar = el('div', 'modal-head')
+  headBar.appendChild(el('h2', '', 'Patchnotes'))
+  const ok = el('button', 'btn btn-primary', 'Los geht’s')
+  ok.style.marginLeft = 'auto'
+  ok.addEventListener('click', close)
+  const foot = el('div', 'modal-foot')
+  foot.appendChild(ok)
+  modal.append(headBar, body, foot)
+  overlay.replaceChildren(modal)
+
+  overlay.addEventListener('pointerdown', (e) => { if (e.target === overlay) close() }, { once: true })
+  document.addEventListener('keydown', onKey, true)
+  overlay.hidden = false
+  ok.focus()
+}

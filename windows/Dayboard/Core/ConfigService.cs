@@ -32,6 +32,7 @@ public static class ConfigService
         },
         ["refreshMinutes"] = 10,
         ["autostart"] = true,
+        ["autoUpdate"] = true,
         ["openTicketsInBrowser"] = true,
         ["browser"] = "brave",
         // Eigene Ticket-Stati. Die IDs „todo“ und „waiting“ sind die der

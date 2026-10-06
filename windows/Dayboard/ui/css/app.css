@@ -88,8 +88,6 @@ input, textarea, select { font: inherit; user-select: text; }
 }
 
 /* Zahnrad dreht sich beim Darüberfahren eine Achtel-Umdrehung */
-.icon-btn.gear svg { transition: transform 0.5s var(--spring); }
-.icon-btn.gear:hover svg { transform: rotate(45deg); }
 
 .today { color: var(--muted); font-size: 12px; }
 
@@ -428,15 +426,32 @@ body.drag-active .panel-body { pointer-events: none; }
   border: 1px solid rgba(44, 49, 61, 0.55);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
   cursor: pointer;
-  transition: background 0.18s, border-color 0.18s, box-shadow 0.25s var(--ease), transform 0.25s var(--spring);
+  isolation: isolate;
+  /* Kurz und ohne Überschwingen: bei schnellem Darüberfahren darf nichts nachlaufen. */
+  transition: background 0.12s ease-out, border-color 0.12s ease-out, transform 0.16s var(--ease);
+}
+
+/* Der grosse Schatten liegt auf einer eigenen Ebene und blendet nur ein –
+   box-shadow selbst zu animieren zwingt bei jedem Bild zum Neuzeichnen. */
+.card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease-out;
 }
 
 .card:hover {
   background: #2a3040;
   border-color: rgba(91, 140, 255, 0.5);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
   transform: translateY(-1px);
 }
+
+.card:hover::after { opacity: 1; }
 
 .card:active { transform: scale(0.995); }
 
@@ -1159,6 +1174,8 @@ body.drag-active .panel-body { pointer-events: none; }
 }
 
 .edit-row:hover { border-color: rgba(91, 140, 255, 0.35); }
+.edit-row { user-select: none; }
+.edit-row input[type="text"] { user-select: text; }
 .edit-row.dragging { z-index: 5; cursor: grabbing; animation: none; border-color: rgba(91, 140, 255, 0.6); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); }
 .edit-row.settling { z-index: 5; animation: none; transition: transform 0.28s var(--spring), box-shadow 0.28s var(--ease); }
 
@@ -1267,7 +1284,8 @@ body.drag-active .panel-body { pointer-events: none; }
 .about .brand-icon { flex: 0 0 44px; filter: drop-shadow(0 6px 14px rgba(91, 140, 255, 0.35)); }
 .about-text { display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; }
 .about-text strong { font-size: 14px; font-weight: 650; }
-.about-actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.about-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
+.about-actions .btn { padding: 6px 14px; margin-left: auto; }
 .about-text .muted { color: var(--muted); }
 .set-card > #data-dir { margin-top: 10px; }
 
@@ -1284,3 +1302,26 @@ body.drag-active .panel-body { pointer-events: none; }
   .settings-nav { flex-basis: 52px; }
   .settings-nav button span { display: none; }
 }
+
+/* ----------------------------------------------------------- patchnotes */
+
+.patchnotes { width: min(640px, calc(100vw - 40px)); height: auto; max-height: min(720px, calc(100vh - 60px)); }
+.patchnotes-body { flex: 1; min-height: 0; padding: 4px 22px 16px; overflow-y: auto; }
+.patchnotes-version { margin: 14px 0 6px; font-size: 12.5px; font-weight: 650; color: var(--accent); }
+.patchnotes-version span { margin-left: 8px; font-weight: 400; color: var(--faint); font-size: 11px; }
+.patchnotes-body ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.patchnotes-body li { position: relative; padding-left: 16px; line-height: 1.45; animation: appear 0.4s var(--spring) backwards; animation-delay: calc(var(--i, 0) * 45ms + 120ms); }
+.patchnotes-body li::before { content: ""; position: absolute; left: 3px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.patchnotes-body li b { display: block; font-weight: 600; }
+.patchnotes-body .pn-text { display: block; color: var(--muted); font-size: 12px; }
+.patchnotes-body li::before { top: 8px; }
+.pn-new { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: #0b1020; font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.patchnotes-version span { margin-left: 8px; }
+
+/* Standardzeile (Kein Status / Custom): ziehbar, nur die Farbe änderbar */
+.edit-row.fixed { border-style: dashed; }
+.edit-fixed { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 0 6px; cursor: inherit; }
+.edit-fixed-label { font-weight: 600; white-space: nowrap; }
+.edit-fixed-desc { color: var(--faint); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Größerer Griff: ziehen klappt auch bei vollen Zeilen zuverlässig */
+.edit-grip { width: 26px; flex: 0 0 26px; align-self: stretch; cursor: grab; }

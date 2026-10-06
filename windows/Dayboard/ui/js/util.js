@@ -24,6 +24,7 @@ export const ICONS = {
   bubble: '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2.5h8a1 1 0 0 1 1 1v4.2a1 1 0 0 1-1 1H6l-2.6 2V8.7H2a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>',
   bang: '<svg width="8" height="9" viewBox="0 0 8 9" aria-hidden="true"><path d="M4 1v4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="4" cy="7.8" r="0.95" fill="currentColor"/></svg>',
   hourglass: '<svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true"><path d="M1.5 1h6M1.5 9h6M2.2 1c0 2.4 4.6 2.6 4.6 4s-4.6 1.6-4.6 4M6.8 1c0 2.4-4.6 2.6-4.6 4s4.6 1.6 4.6 4" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>',
+  lock: '<svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><rect x="1" y="5" width="8" height="6" rx="1.5" fill="currentColor"/><path d="M3 5V3.5a2 2 0 0 1 4 0V5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
   grip: '<svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.1"/><circle cx="6" cy="2" r="1.1"/><circle cx="2" cy="6" r="1.1"/><circle cx="6" cy="6" r="1.1"/><circle cx="2" cy="10" r="1.1"/><circle cx="6" cy="10" r="1.1"/></g></svg>',
   up: '<svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1.5 6l3-3 3 3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   down: '<svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1.5 3l3 3 3-3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -91,30 +92,34 @@ export function stagger (node, index) {
  * gleiten zur Seite. Beim Loslassen erhält onDrop die Boxen in neuer Reihenfolge.
  * Gezogen wird nur ausserhalb von Knöpfen und Eingabefeldern.
  */
+let dragBusy = false
+
 export function startRowDrag (e, row, container, onDrop) {
   if (e.button !== 0 || e.target.closest('button, input, select, textarea, label')) return
+  // Noch ein Zug unterwegs (Loslassen läuft aus)? Dann nicht doppelt starten.
+  if (dragBusy) return
+  dragBusy = true
   e.preventDefault()
+  const pointerId = e.pointerId
   const startY = e.clientY
   const homeTop = row.offsetTop
   let active = false
+  let frame = 0
+  let lastY = startY
+  let done = false
 
   const follow = (y) => {
     row.style.transform = `translateY(${homeTop + (y - startY) - row.offsetTop}px) scale(1.02)`
   }
 
-  const onMove = (ev) => {
-    const dy = ev.clientY - startY
-    if (!active) {
-      if (Math.abs(dy) < 4) return
-      active = true
-      row.classList.add('dragging')
-    }
-    follow(ev.clientY)
+  const update = () => {
+    frame = 0
+    follow(lastY)
 
     // Neue Stelle = Anzahl anderer Boxen, deren Mitte über der gezogenen liegt.
     const rows = [...container.children]
     const others = rows.filter((r) => r !== row)
-    const center = homeTop + dy + row.offsetHeight / 2
+    const center = homeTop + (lastY - startY) + row.offsetHeight / 2
     const index = others.filter((r) => r.offsetTop + r.offsetHeight / 2 < center).length
     if (index === rows.indexOf(row)) return
 
@@ -129,22 +134,53 @@ export function startRowDrag (e, row, container, onDrop) {
       r.style.transition = 'transform 0.3s var(--spring)'
       r.style.transform = ''
     }
-    follow(ev.clientY)
+    follow(lastY)
   }
 
-  const onUp = () => {
-    row.removeEventListener('pointermove', onMove)
-    row.removeEventListener('pointerup', onUp)
-    row.removeEventListener('pointercancel', onUp)
-    if (!active) return
+  const onMove = (ev) => {
+    if (ev.pointerId !== pointerId) return
+    lastY = ev.clientY
+    if (!active) {
+      if (Math.abs(lastY - startY) < 4) return
+      active = true
+      row.classList.add('dragging')
+    }
+    // Pro Bild einmal rechnen, auch wenn die Maus schneller Ereignisse schickt.
+    if (!frame) frame = requestAnimationFrame(update)
+  }
+
+  // Loslassen, Abbruch, verlorener Zeiger oder Fensterwechsel beenden den Zug – egal wo.
+  const finish = () => {
+    window.removeEventListener('pointermove', onMove, true)
+    window.removeEventListener('pointerup', onUp, true)
+    window.removeEventListener('pointercancel', onUp, true)
+    window.removeEventListener('blur', onUp)
+    container.removeEventListener('lostpointercapture', onUp)
+    cancelAnimationFrame(frame)
+    try { container.releasePointerCapture(pointerId) } catch { /* war nicht gesetzt */ }
+  }
+
+  function onUp () {
+    if (done) return
+    done = true
+    finish()
+    if (!active) { dragBusy = false; return }
+    update()
     row.classList.remove('dragging')
     row.classList.add('settling')
     row.style.transform = ''
-    setTimeout(() => onDrop([...container.children]), 280)
+    setTimeout(() => {
+      dragBusy = false
+      onDrop([...container.children])
+    }, 280)
   }
 
-  try { row.setPointerCapture(e.pointerId) } catch { /* ohne Capture geht es auch */ }
-  row.addEventListener('pointermove', onMove)
-  row.addEventListener('pointerup', onUp)
-  row.addEventListener('pointercancel', onUp)
+  // Der Zeiger hängt am Container, nicht an der Zeile: Beim Umsortieren wandert die
+  // Zeile im DOM, und der Zeiger würde sonst mitten im Zug losgelassen.
+  try { container.setPointerCapture(pointerId) } catch { /* ohne Capture geht es auch */ }
+  window.addEventListener('pointermove', onMove, true)
+  window.addEventListener('pointerup', onUp, true)
+  window.addEventListener('pointercancel', onUp, true)
+  window.addEventListener('blur', onUp)
+  container.addEventListener('lostpointercapture', onUp)
 }

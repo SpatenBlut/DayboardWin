@@ -74,3 +74,20 @@ export const saveTodos = () => guarded('Todos', () => api.setTodos(state.todos))
 export const ownStatuses = () => (Array.isArray(state.config?.ownStatuses) ? state.config.ownStatuses : [])
 export const statusDef = (id) => ownStatuses().find((s) => s.id === id) || null
 export const noteTemplates = () => (Array.isArray(state.config?.noteTemplates) ? state.config.noteTemplates : [])
+
+/**
+ * „Kein Status“ und „Custom“ sind feste Einträge in den Listen, damit ihre
+ * Stelle und Farbe einstellbar sind. Ältere Configs bekommen sie hier dazu –
+ * „Kein Status“ dort, wo früher Tickets ohne Status einsortiert wurden.
+ */
+export function ensureDefaults (cfg) {
+  if (!cfg) return cfg
+  const statuses = Array.isArray(cfg.ownStatuses) ? cfg.ownStatuses : []
+  if (!statuses.some((s) => s.default)) {
+    const none = { id: 'none', default: true, label: 'Kein Status', menu: '', color: '#5c626d', sortLast: false }
+    cfg.ownStatuses = [...statuses.filter((s) => !s.sortLast), none, ...statuses.filter((s) => s.sortLast)]
+  }
+  const notes = Array.isArray(cfg.noteTemplates) ? cfg.noteTemplates : []
+  if (!notes.some((t) => t.custom)) cfg.noteTemplates = [...notes, { custom: true, text: 'Custom', color: '#8b909b' }]
+  return cfg
+}

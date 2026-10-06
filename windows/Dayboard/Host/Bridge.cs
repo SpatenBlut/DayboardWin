@@ -149,6 +149,14 @@ public sealed class Bridge
                     ["canUpdate"] = _updater.CanUpdate,
                     ["pendingUpdate"] = _updater.PendingVersion
                 };
+            case "app.seenVersion.get":
+            {
+                var file = Store.PathOf("seen-version.txt");
+                return File.Exists(file) ? File.ReadAllText(file).Trim() : "";
+            }
+            case "app.seenVersion.set":
+                File.WriteAllText(Store.PathOf("seen-version.txt"), ArgStr(args, 0));
+                return null;
             case "update.check":
                 await _updater.Check();
                 return _updater.PendingVersion;

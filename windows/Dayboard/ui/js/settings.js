@@ -1,10 +1,11 @@
-// Einstellungen: Ticket-Stati, Antwortvorlagen, Jira, Kalender, System, Info.
+// Einstellungen: Ticket-Stati, Notizen, Jira, Kalender, System, Info.
 // Links eine Seitenleiste, rechts die gewählte Seite. Alle Änderungen wirken
 // erst mit „Speichern“; „Abbrechen“ verwirft sie.
 
 import { api } from './api.js'
-import { state, saveTicketStatus } from './state.js'
+import { state, saveTicketStatus, ensureDefaults } from './state.js'
 import { $, el, icon, ICONS, clamp, validColor, startRowDrag } from './util.js'
+import { showAllPatchNotes } from './patchnotes.js'
 
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 
@@ -12,7 +13,7 @@ const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hid
 
 const PAGES = [
   { id: 'status', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
-  { id: 'templates', label: 'Antwortvorlagen', desc: 'Kurze Kommentare, die du mit einem Klick auf ein Ticket setzt.', icon: svg('<path d="M3 2.8h10a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H8.2L5 13.6v-2.4H3A1.2 1.2 0 0 1 1.8 10V4A1.2 1.2 0 0 1 3 2.8z"/><path d="M4.8 5.8h6.4M4.8 8.2h4"/>') },
+  { id: 'templates', label: 'Notizen', desc: 'Kurze Notizen, die du mit einem Klick auf ein Ticket setzt.', icon: svg('<path d="M3 2.8h10a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H8.2L5 13.6v-2.4H3A1.2 1.2 0 0 1 1.8 10V4A1.2 1.2 0 0 1 3 2.8z"/><path d="M4.8 5.8h6.4M4.8 8.2h4"/>') },
   { id: 'jira', label: 'Jira', desc: 'Verbindung und Quelle der Tickets.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
   { id: 'calendar', label: 'Kalender', desc: 'Woher die Meetings kommen und welche Tage angezeigt werden.', icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') },
   { id: 'system', label: 'System', desc: 'Start mit Windows und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
@@ -106,6 +107,8 @@ function textInput (value, placeholder, className, onChange) {
 function editRow (list, index, box, rerender) {
   const row = el('div', 'edit-row')
   row.dataset.index = String(index)
+  // Nach dem ersten Aufbau nicht erneut einblenden (Ziehen, Hinzufügen, Entfernen).
+  if (box.dataset.rendered) row.style.animation = 'none'
   const grip = el('span', 'edit-grip')
   grip.title = 'Ziehen zum Sortieren'
   grip.appendChild(icon(ICONS.grip))
@@ -120,25 +123,28 @@ function editRow (list, index, box, rerender) {
 
 /* ------------------------------------------------------- stati/vorlagen */
 
+/** Name und Beschreibung des festen Standards – nur die Farbe lässt sich ändern. */
+function fixedLabel (label, description) {
+  const wrap = el('span', 'edit-fixed')
+  wrap.append(el('strong', 'edit-fixed-label', label), el('span', 'edit-fixed-desc', description))
+  return wrap
+}
+
 function renderStatusEditor () {
   const box = $('status-editor')
   box.replaceChildren()
-  if (!statusDraft.length) box.appendChild(hint('Keine eigenen Stati.'))
 
   statusDraft.forEach((s, i) => {
     const row = editRow(statusDraft, i, box, renderStatusEditor)
     row.appendChild(colorInput(s.color, (v) => { s.color = v }))
+    if (s.default) {
+      row.classList.add('fixed')
+      row.appendChild(fixedLabel('Kein Status', 'Standard – Tickets ohne eigenen Status'))
+      box.appendChild(row)
+      return
+    }
     row.appendChild(textInput(s.label, 'Kürzel', 'short', (v) => { s.label = v }))
     row.appendChild(textInput(s.menu, 'Beschreibung im Menü', 'grow', (v) => { s.menu = v }))
-
-    const last = el('label', 'edit-check')
-    last.title = 'Nach den Tickets ohne Status einsortieren'
-    const check = el('input')
-    check.type = 'checkbox'
-    check.checked = !!s.sortLast
-    check.addEventListener('change', () => { s.sortLast = check.checked })
-    last.append(check, el('span', null, 'hinten'))
-    row.appendChild(last)
 
     row.appendChild(smallButton(ICONS.x, 'Status entfernen', () => {
       // Tickets mit diesem Status behalten ihren Eintrag; die Karte zeigt „?“.
@@ -150,23 +156,30 @@ function renderStatusEditor () {
     }, { danger: true }))
     box.appendChild(row)
   })
+  box.dataset.rendered = '1'
 }
 
 function renderTemplateEditor () {
   const box = $('template-editor')
   box.replaceChildren()
-  if (!templateDraft.length) box.appendChild(hint('Keine Vorlagen.'))
 
   templateDraft.forEach((t, i) => {
     const row = editRow(templateDraft, i, box, renderTemplateEditor)
     row.appendChild(colorInput(t.color, (v) => { t.color = v }))
-    row.appendChild(textInput(t.text, 'Antworttext', 'grow', (v) => { t.text = v }))
-    row.appendChild(smallButton(ICONS.x, 'Vorlage entfernen', () => {
+    if (t.custom) {
+      row.classList.add('fixed')
+      row.appendChild(fixedLabel('Custom', 'Standard – frei getippter Text im Kommentarfeld'))
+      box.appendChild(row)
+      return
+    }
+    row.appendChild(textInput(t.text, 'Notiztext', 'grow', (v) => { t.text = v }))
+    row.appendChild(smallButton(ICONS.x, 'Notiz entfernen', () => {
       templateDraft.splice(i, 1)
       renderTemplateEditor()
     }, { danger: true }))
     box.appendChild(row)
   })
+  box.dataset.rendered = '1'
 }
 
 function addButton (label, onClick) {
@@ -222,18 +235,18 @@ function build () {
       renderStatusEditor()
       $('status-editor').querySelector('.edit-row:last-child .short')?.focus()
     })),
-    hint('Reihenfolge (ziehen) = Reihenfolge im Menü und beim Sortieren. „hinten“ sortiert Tickets mit diesem Status nach denen ohne Status ein.'))
+    hint('Reihenfolge (ziehen) = Reihenfolge im Menü und beim Sortieren. „Kein Status“ ist fest, steht aber an der Stelle, die du ihm gibst: Tickets ohne Status werden dort einsortiert. Nur die Farbe ist änderbar.'))
 
-  // Vorlagen
+  // Notizen
   const templateList = el('div', 'edit-list')
   templateList.id = 'template-editor'
   page.templates.append(
-    card(templateList, addButton('Vorlage hinzufügen', () => {
+    card(templateList, addButton('Notiz hinzufügen', () => {
       templateDraft.push({ text: '', color: '#8b909b' })
       renderTemplateEditor()
       $('template-editor').querySelector('.edit-row:last-child .grow')?.focus()
     })),
-    hint('Erscheinen im Status-Menü unter dem Kommentarfeld. Ein Klick setzt den Text als Kommentar und färbt ihn.'))
+    hint('Erscheinen im Status-Menü unter dem Kommentarfeld. Ein Klick setzt den Text als Kommentar und färbt ihn. „Custom“ ist fest (frei getippter Text) und lässt sich ziehen. Die Reihenfolge gilt auch beim Sortieren nach Notiz.'))
 
   // Jira
   const queueRow = el('div', 'row')
@@ -278,7 +291,9 @@ function build () {
 
   // System
   page.system.append(
-    card(switchRow('cfg-autostart', 'Mit Windows starten', 'Dayboard öffnet sich nach der Anmeldung.', cfg.autostart !== false)),
+    card(
+      switchRow('cfg-autostart', 'Mit Windows starten', 'Dayboard öffnet sich nach der Anmeldung.', cfg.autostart !== false),
+      switchRow('cfg-auto-update', 'Updates automatisch installieren', 'Beim Start nach Updates suchen und sie gleich installieren. Ohne Schalter erscheint nur ein Hinweis.', cfg.autoUpdate !== false)),
     card(
       switchRow('cfg-open-browser', 'Tickets im Browser öffnen', 'Ohne Schalter öffnen Tickets im eigenen App-Fenster mit dauerhafter Anmeldung.', cfg.openTicketsInBrowser !== false),
       field('Browser', select('cfg-browser', [['brave', 'Brave'], ['', 'Standardbrowser']], cfg.browser === 'brave' ? 'brave' : ''))),
@@ -327,6 +342,9 @@ async function fillInfo () {
   try {
     const info = await api.appInfo()
     const actions = el('div', 'about-actions')
+    const notes = el('button', 'btn btn-ghost', 'Patchnotes')
+    notes.type = 'button'
+    notes.addEventListener('click', showAllPatchNotes)
     row.replaceChildren(el('strong', null, 'Dayboard'), el('span', 'muted', `Version ${info.version}`), actions)
     if (info.canUpdate) {
       const status = el('span', 'muted', info.pendingUpdate ? `Version ${info.pendingUpdate} bereit` : '')
@@ -337,9 +355,9 @@ async function fillInfo () {
         const pending = await api.checkUpdate()
         status.textContent = pending ? `Version ${pending} bereit – Hinweis unten rechts` : 'Aktuell'
       })
-      actions.append(check, status)
+      actions.append(check, status, notes)
     } else {
-      actions.appendChild(el('span', 'muted', 'Entwicklungs-Build – Updates nur in der installierten App'))
+      actions.append(el('span', 'muted', 'Entwicklungs-Build – Updates nur in der installierten App'), notes)
     }
   } catch {
     row.textContent = 'Dayboard'
@@ -361,6 +379,7 @@ async function fillInfo () {
 
 export async function openSettings () {
   const overlay = $('settings')
+  ensureDefaults(state.config)
   statusDraft = (state.config.ownStatuses || []).map((s) => ({ ...s }))
   // _from merkt sich den gespeicherten Stand: Wird eine Vorlage umbenannt
   // oder umgefärbt, ziehen die Tickets mit diesem Kommentar beim Speichern mit.
@@ -417,9 +436,10 @@ async function saveSettings () {
   const autostart = $('cfg-autostart').checked
   await api.setAutostart(autostart)
 
-  state.config = await api.setConfig({
+  state.config = ensureDefaults(await api.setConfig({
     ...cfg,
     autostart, // nach dem Spread, sonst gewinnt der alte Wert
+    autoUpdate: $('cfg-auto-update').checked,
     openTicketsInBrowser: $('cfg-open-browser').checked,
     browser: $('cfg-browser').value,
     jira: {
@@ -447,12 +467,12 @@ async function saveSettings () {
       label: (s.label || '').trim() || (s.menu || '').trim() || 'Status',
       menu: (s.menu || '').trim(),
       color: validColor(s.color),
-      sortLast: !!s.sortLast
+      sortLast: false
     })),
     noteTemplates: templateDraft
       .map(({ _from, ...t }) => ({ ...t, text: (t.text || '').trim(), color: validColor(t.color) }))
       .filter((t) => t.text)
-  })
+  }))
 
   await carryTemplateChanges()
 
@@ -472,7 +492,7 @@ async function carryTemplateChanges () {
   const changes = new Map()
   for (const t of templateDraft) {
     const text = (t.text || '').trim()
-    if (!t._from || !norm(t._from.text) || !text) continue
+    if (t.custom || !t._from || !norm(t._from.text) || !text) continue
     const color = validColor(t.color)
     if (t._from.text.trim() === text && validColor(t._from.color) === color) continue
     changes.set(norm(t._from.text), { note: text, noteColor: color })

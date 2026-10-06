@@ -174,8 +174,11 @@ public sealed class MainWindow : Window
         // Erst nach dem Start nach Updates sehen – der Start soll nicht warten.
         _ = Dispatcher.InvokeAsync(async () =>
         {
-            await Task.Delay(TimeSpan.FromSeconds(8));
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            var auto = ConfigService.Load().Bool(true, "autoUpdate");
             await _updater.Check();
+            // Beim Start gleich installieren; die Oberfläche sichert vorher offene Kommentare.
+            if (auto && _updater.PendingVersion is { } pending) _bridge?.Emit("update.auto", pending);
             _updateTimer.Start();
         });
     }
