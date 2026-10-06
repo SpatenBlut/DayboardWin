@@ -353,10 +353,45 @@ final class AppState: ObservableObject {
 
     if let problem = LoginItem.set(next.autostart) { saveProblem = problem }
 
+    carryTemplateChanges(from: config.noteTemplates, to: next.noteTemplates)
     config = next
     persist(Store.configFile, next, label: "Einstellungen")
     scheduleRefresh()
     await refreshAll()
+  }
+
+  /// Tickets speichern den Text einer Vorlage, nicht ihre ID. Wird eine
+  /// Vorlage umbenannt („Mac“ → „Mac 16"“) oder umgefärbt, übernehmen alle
+  /// Tickets, deren Kommentar noch dem alten Text entspricht, Text und Farbe.
+  /// Entfernte Vorlagen lassen die Kommentare stehen.
+  private func carryTemplateChanges(from old: [NoteTemplate], to new: [NoteTemplate]) {
+    func norm(_ text: String) -> String {
+      text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    var changes: [String: NoteTemplate] = [:]
+    for template in new {
+      guard let before = old.first(where: { $0.id == template.id }),
+            !norm(before.text).isEmpty,
+            before.text != template.text || before.color != template.color
+      else { continue }
+      changes[norm(before.text)] = template
+    }
+    guard !changes.isEmpty else { return }
+
+    var touched = 0
+    for (key, entry) in ticketStatus {
+      guard let template = changes[norm(entry.note)] else { continue }
+      var updated = entry
+      updated.note = template.text
+      updated.noteColor = template.color
+      ticketStatus[key] = updated
+      touched += 1
+    }
+    if touched > 0 {
+      Store.log("vorlagen geändert: \(touched) Ticket-Kommentar(e) nachgezogen")
+      saveTicketStatus()
+    }
   }
 
   /* ------------------------------------------------------------ speichern */

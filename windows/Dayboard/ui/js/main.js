@@ -141,7 +141,13 @@ async function init () {
   initTicketSort()
   initNotifications()
   initUpdates()
-  initSettings(() => { scheduleRefresh(); refreshAll() })
+  initSettings(() => {
+    // Geänderte Stati und Vorlagen sofort auf den Karten zeigen – nicht erst,
+    // wenn Jira wieder geantwortet hat.
+    if (state.issues.length) renderTickets(state.issues)
+    scheduleRefresh()
+    refreshAll()
+  })
 
   renderTodos({ animate: true })
   updateClock()

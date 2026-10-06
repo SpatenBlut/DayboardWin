@@ -3,7 +3,7 @@
 // erst mit „Speichern“; „Abbrechen“ verwirft sie.
 
 import { api } from './api.js'
-import { state } from './state.js'
+import { state, saveTicketStatus } from './state.js'
 import { $, el, icon, ICONS, clamp, validColor, startRowDrag } from './util.js'
 
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
@@ -362,7 +362,9 @@ async function fillInfo () {
 export async function openSettings () {
   const overlay = $('settings')
   statusDraft = (state.config.ownStatuses || []).map((s) => ({ ...s }))
-  templateDraft = (state.config.noteTemplates || []).map((t) => ({ ...t }))
+  // _from merkt sich den gespeicherten Stand: Wird eine Vorlage umbenannt
+  // oder umgefärbt, ziehen die Tickets mit diesem Kommentar beim Speichern mit.
+  templateDraft = (state.config.noteTemplates || []).map((t) => ({ ...t, _from: { text: t.text || '', color: t.color } }))
 
   const modal = el('div', 'modal')
   modal.setAttribute('role', 'dialog')
@@ -448,13 +450,46 @@ async function saveSettings () {
       sortLast: !!s.sortLast
     })),
     noteTemplates: templateDraft
-      .map((t) => ({ ...t, text: (t.text || '').trim(), color: validColor(t.color) }))
+      .map(({ _from, ...t }) => ({ ...t, text: (t.text || '').trim(), color: validColor(t.color) }))
       .filter((t) => t.text)
   })
+
+  await carryTemplateChanges()
 
   $('save-state').textContent = 'Gespeichert ✓'
   setTimeout(closeSettings, 350)
   onSaved()
+}
+
+/**
+ * Tickets speichern den Text einer Vorlage, nicht ihre ID. Wird eine Vorlage
+ * umbenannt („Mac“ → „Mac 16"“) oder umgefärbt, übernehmen alle Tickets, deren
+ * Kommentar noch dem alten Text entspricht, den neuen Text und die neue Farbe.
+ * Entfernte Vorlagen lassen die Kommentare stehen.
+ */
+async function carryTemplateChanges () {
+  const norm = (text) => (text || '').trim().toLocaleLowerCase('de-CH')
+  const changes = new Map()
+  for (const t of templateDraft) {
+    const text = (t.text || '').trim()
+    if (!t._from || !norm(t._from.text) || !text) continue
+    const color = validColor(t.color)
+    if (t._from.text.trim() === text && validColor(t._from.color) === color) continue
+    changes.set(norm(t._from.text), { note: text, noteColor: color })
+  }
+  if (!changes.size) return
+
+  let touched = 0
+  for (const entry of Object.values(state.ticketStatus)) {
+    const change = changes.get(norm(entry.note))
+    if (!change) continue
+    Object.assign(entry, change)
+    touched++
+  }
+  if (touched) {
+    api.log(`vorlagen geändert: ${touched} Ticket-Kommentar(e) nachgezogen`)
+    await saveTicketStatus()
+  }
 }
 
 export function initSettings (afterSave) {
