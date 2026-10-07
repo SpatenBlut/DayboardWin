@@ -7,7 +7,7 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
-    version: '3.1.6',
+    version: '3.1.7',
     date: '07.10.2026',
     items: [
       ['Notiz-Farbe passt zum Text', 'Wer den Text einer Notiz aus der Liste abändert, bekommt jetzt auch die Farbe von „Custom“ – so wie das Sortieren die Notiz schon als eigenen Text behandelt hat. Bereits geänderte Notizen werden automatisch richtig eingefärbt.']
