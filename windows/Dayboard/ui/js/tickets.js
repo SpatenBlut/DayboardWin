@@ -53,12 +53,24 @@ const time = (value) => {
  * Notiz als Sortierwert: Notizen aus der Notizliste in der Reihenfolge
  * der Liste, danach freie Notizen alphabetisch, Tickets ohne Notiz zuletzt.
  */
+const normNote = (text) => (text || '').trim().toLocaleLowerCase('de-CH')
+
+/**
+ * Passender Eintrag der Notizliste zu einem Text: die Notiz mit gleichem Text,
+ * sonst „Custom“. So folgen Farbe und Sortierung immer demselben Eintrag.
+ */
+function noteTemplateFor (text) {
+  const list = noteTemplates()
+  const note = normNote(text)
+  return list.find((t) => !t.custom && normNote(t.text) === note) || list.find((t) => t.custom) || null
+}
+
 function noteRank (key) {
-  const note = (entryOf(key).note || '').trim().toLocaleLowerCase('de-CH')
+  const note = normNote(entryOf(key).note)
   if (!note) return null
   const list = noteTemplates()
   const pad = (n) => String(n).padStart(4, '0')
-  const index = list.findIndex((t) => !t.custom && (t.text || '').trim().toLocaleLowerCase('de-CH') === note)
+  const index = list.findIndex((t) => !t.custom && normNote(t.text) === note)
   if (index >= 0) return `0${pad(index)}`
   // Freie Notizen an der Stelle von „Custom“, dort alphabetisch.
   const custom = list.findIndex((t) => t.custom)
@@ -351,13 +363,14 @@ function openStatusMenu (anchor, key) {
   note.value = entry.note || ''
   note.setAttribute('aria-label', `Kommentar zu ${key}`)
 
-  // Beim Tippen gebündelt sichern, beim Schliessen sofort. Die Farbe bleibt
-  // beim Weitertippen; nur ein geleertes Feld verliert sie.
+  // Beim Tippen gebündelt sichern, beim Schliessen sofort. Die Farbe folgt dem
+  // Text: passt er zu keiner Notiz mehr, gilt die Farbe von „Custom“.
   note.addEventListener('input', () => {
     clearTimeout(noteSaveTimer)
     pendingNoteSave = () => {
       const text = note.value.trim()
-      setEntry(key, text ? { note: text } : { note: '', noteColor: null })
+      const color = text ? noteTemplateFor(text)?.color : null
+      setEntry(key, text ? { note: text, noteColor: color ? validColor(color) : null } : { note: '', noteColor: null })
       flashSaved()
     }
     noteSaveTimer = setTimeout(flushPendingNote, 300)
@@ -495,8 +508,8 @@ function card (issue, index, today, animate) {
     const note = el('div', 'card-note')
     note.appendChild(el('span', null, entry.note))
     note.title = entry.note
-    const customColor = noteTemplates().find((t) => t.custom)?.color
-    const noteColor = HEX_COLOR.test(entry.noteColor || '') ? entry.noteColor : customColor
+    // Farbe aus dem Text ableiten: weggetippte Notizen werden zu „Custom“.
+    const noteColor = noteTemplateFor(entry.note)?.color
     if (HEX_COLOR.test(noteColor || '')) note.style.color = noteColor
     main.appendChild(note)
   }
