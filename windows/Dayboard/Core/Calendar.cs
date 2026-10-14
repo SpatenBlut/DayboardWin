@@ -92,7 +92,33 @@ public static class Calendar
 /// </summary>
 public static class Outlook
 {
+    private static readonly object InflightGate = new();
+    private static Task<List<CalendarEvent>>? inflight;
+    private static (DateTime From, DateTime To) inflightRange;
+
+    /// <summary>
+    /// Es läuft immer nur ein Abruf: Mehrere gleichzeitige COM-Starts würden sich gegenseitig
+    /// blockieren (Outlook ist ein einziger Prozess). Wer währenddessen fragt, wartet auf dasselbe Ergebnis.
+    /// </summary>
     public static Task<List<CalendarEvent>> Read(DateTime from, DateTime to)
+    {
+        lock (InflightGate)
+        {
+            if (inflight is { IsCompleted: false } && inflightRange == (from, to)) return inflight;
+            // Anderer Zeitraum: erst den laufenden Abruf zu Ende kommen lassen.
+            var previous = inflight is { IsCompleted: false } ? inflight : null;
+            inflightRange = (from, to);
+            return inflight = previous is null ? ReadOnThread(from, to) : AfterPrevious(previous, from, to);
+        }
+    }
+
+    private static async Task<List<CalendarEvent>> AfterPrevious(Task previous, DateTime from, DateTime to)
+    {
+        try { await previous; } catch { /* Fehler gehört dem anderen Aufrufer */ }
+        return await ReadOnThread(from, to);
+    }
+
+    private static Task<List<CalendarEvent>> ReadOnThread(DateTime from, DateTime to)
     {
         // COM braucht einen STA-Thread; die Oberfläche soll dabei nicht hängen.
         var tcs = new TaskCompletionSource<List<CalendarEvent>>();
@@ -119,11 +145,12 @@ public static class Outlook
 
     // Outlook startet oder ist kurz beschäftigt (z. B. nach dem Aufwachen, beim Synchronisieren):
     // Dann scheitert der COM-Zugriff für etwa eine Minute. Statt sofort zu melden, kurz neu versuchen.
-    private const int RetryCount = 8;
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(75); // unter dem 90-s-Timeout von Read
 
     private static List<CalendarEvent> ReadSta(DateTime start, DateTime end)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -132,9 +159,40 @@ public static class Outlook
             }
             catch (COMException err) when (IsTransient(err))
             {
-                if (attempt >= RetryCount) throw new Exception($"Outlook nicht erreichbar: {err.Message}");
-                Log.Line($"kalender: Outlook noch nicht bereit (Versuch {attempt}/{RetryCount}): {err.Message}");
+                if (clock.Elapsed + RetryDelay > Deadline) throw new Exception($"Outlook nicht erreichbar: {err.Message}");
+                Log.Line($"kalender: Outlook noch nicht bereit (Versuch {attempt}, {clock.Elapsed.TotalSeconds:0} s): {err.Message}");
+                // Ab dem zweiten Fehlschlag: ein hängender, unsichtbarer Outlook-Start blockiert sonst alles.
+                if (attempt >= 2) KillStuckHeadlessOutlook();
                 Thread.Sleep(RetryDelay);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ein per COM gestartetes Outlook (ohne Fenster) kann hängen bleiben und nimmt dann keine
+    /// Verbindungen mehr an – jeder weitere Zugriff scheitert mit 80080005, bis es beendet wird.
+    /// Beendet wird nur ein Outlook ohne Fenster, das schon eine Weile läuft; ein Outlook, das der
+    /// Benutzer geöffnet hat, hat ein Fenster und bleibt unberührt.
+    /// </summary>
+    private static void KillStuckHeadlessOutlook()
+    {
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName("OUTLOOK"))
+        {
+            try
+            {
+                if (p.MainWindowHandle != IntPtr.Zero) continue;
+                if (DateTime.Now - p.StartTime < TimeSpan.FromSeconds(40)) continue;
+                Log.Line($"kalender: beende hängendes Outlook ohne Fenster (PID {p.Id}, gestartet {p.StartTime:HH:mm:ss})");
+                p.Kill();
+                p.WaitForExit(5000);
+            }
+            catch
+            {
+                // Prozess weg oder kein Zugriff – dann eben nicht.
+            }
+            finally
+            {
+                p.Dispose();
             }
         }
     }

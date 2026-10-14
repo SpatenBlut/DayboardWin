@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.1.8',
+    date: '14.10.2026',
+    items: [
+      ['Meetings laden wieder zuverlässig', 'In 3.1.7 konnte der Outlook-Abruf ganz hängen bleiben („Outlook hat nicht rechtzeitig geantwortet“). Ursache war ein unsichtbar gestartetes Outlook, das sich nie meldete, und mehrere gleichzeitige Abrufe, die sich gegenseitig blockierten. Jetzt läuft immer nur ein Abruf, und ein hängendes Outlook ohne Fenster wird automatisch beendet und neu gestartet.']
+    ]
+  },
+  {
     version: '3.1.7',
     date: '14.10.2026',
     items: [
