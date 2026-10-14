@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.1.9',
+    date: '14.10.2026',
+    items: [
+      ['Hängendes Outlook wird jetzt wirklich beendet', 'Ein unsichtbar gestartetes Outlook, das keine Verbindung mehr annahm, blieb stehen, weil die Aufräum-Logik nie zum Zug kam (jeder Versuch dauert ~35 s, der zweite lag hinter der Frist). Es wird jetzt schon nach dem ersten Fehlschlag beendet und neu gestartet.']
+    ]
+  },
+  {
     version: '3.1.8',
     date: '14.10.2026',
     items: [

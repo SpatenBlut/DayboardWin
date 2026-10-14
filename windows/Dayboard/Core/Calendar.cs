@@ -159,10 +159,11 @@ public static class Outlook
             }
             catch (COMException err) when (IsTransient(err))
             {
-                if (clock.Elapsed + RetryDelay > Deadline) throw new Exception($"Outlook nicht erreichbar: {err.Message}");
                 Log.Line($"kalender: Outlook noch nicht bereit (Versuch {attempt}, {clock.Elapsed.TotalSeconds:0} s): {err.Message}");
-                // Ab dem zweiten Fehlschlag: ein hängender, unsichtbarer Outlook-Start blockiert sonst alles.
-                if (attempt >= 2) KillStuckHeadlessOutlook();
+                // Schon nach dem ersten Fehlschlag (ein Versuch kann selbst ~35 s dauern, ein zweiter
+                // ginge über die Frist hinaus): ein hängender, unsichtbarer Outlook-Start blockiert sonst alles.
+                KillStuckHeadlessOutlook();
+                if (clock.Elapsed + RetryDelay > Deadline) throw new Exception($"Outlook nicht erreichbar: {err.Message}");
                 Thread.Sleep(RetryDelay);
             }
         }
