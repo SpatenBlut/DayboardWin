@@ -117,7 +117,55 @@ public static class Outlook
         return await task;
     }
 
+    // Outlook startet oder ist kurz beschäftigt (z. B. nach dem Aufwachen, beim Synchronisieren):
+    // Dann scheitert der COM-Zugriff für etwa eine Minute. Statt sofort zu melden, kurz neu versuchen.
+    private const int RetryCount = 8;
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
+
     private static List<CalendarEvent> ReadSta(DateTime start, DateTime end)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return ReadOnce(start, end);
+            }
+            catch (COMException err) when (IsTransient(err))
+            {
+                if (attempt >= RetryCount) throw new Exception($"Outlook nicht erreichbar: {err.Message}");
+                Log.Line($"kalender: Outlook noch nicht bereit (Versuch {attempt}/{RetryCount}): {err.Message}");
+                Thread.Sleep(RetryDelay);
+            }
+        }
+    }
+
+    private static bool IsTransient(COMException err) => (uint)err.HResult is
+        0x80080005   // CO_E_SERVER_EXEC_FAILURE: Outlook startet noch / Server nicht startbar
+        or 0x80010001 // RPC_E_CALL_REJECTED
+        or 0x8001010A // RPC_E_SERVERCALL_RETRYLATER
+        or 0x80010108 // RPC_E_DISCONNECTED
+        or 0x800706BA // RPC-Server nicht verfügbar
+        or 0x800706BE; // RPC-Aufruf fehlgeschlagen
+
+    [DllImport("oleaut32.dll", PreserveSig = false)]
+    private static extern void GetActiveObject(ref Guid rclsid, IntPtr reserved, [MarshalAs(UnmanagedType.IUnknown)] out object obj);
+
+    /// <summary>Hängt sich an ein bereits laufendes Outlook; null, wenn keines läuft.</summary>
+    private static object? TryGetRunning(Type type)
+    {
+        try
+        {
+            var clsid = type.GUID;
+            GetActiveObject(ref clsid, IntPtr.Zero, out var obj);
+            return obj;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
+
+    private static List<CalendarEvent> ReadOnce(DateTime start, DateTime end)
     {
         var type = Type.GetTypeFromProgID("Outlook.Application")
             ?? throw new Exception("Outlook ist nicht installiert (klassisches Outlook nötig).");
@@ -129,7 +177,12 @@ public static class Outlook
         {
             try
             {
-                app = Activator.CreateInstance(type);
+                // Ein laufendes Outlook wiederverwenden, nur sonst eines starten.
+                app = TryGetRunning(type) ?? Activator.CreateInstance(type);
+            }
+            catch (COMException err) when (IsTransient(err))
+            {
+                throw; // wird in ReadSta neu versucht
             }
             catch (Exception err)
             {

@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.1.7',
+    date: '14.10.2026',
+    items: [
+      ['Outlook-Fehler bei den Meetings behoben', 'Wenn Outlook gerade startet oder beschäftigt ist, erschien „Outlook nicht erreichbar … 80080005“ und verschwand erst nach etwa einer Minute. Dayboard wartet jetzt selbst und versucht es automatisch neu, ausserdem nutzt es ein bereits laufendes Outlook.']
+    ]
+  },
+  {
     version: '3.1.6',
     date: '07.10.2026',
     items: [
