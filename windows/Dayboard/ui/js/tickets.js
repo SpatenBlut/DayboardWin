@@ -2,10 +2,58 @@
 // Rechtsklick-Menü.
 
 import { api } from './api.js'
-import { state, entryOf, setEntry, ownStatuses, statusDef, noteTemplates } from './state.js'
+import { state, entryOf, setEntry, ownStatuses, statusDef, statusByRole, noteTemplates, saveTicketStatus } from './state.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, startOfDay, stagger, validColor, HEX_COLOR, startRowDrag } from './util.js'
 import { openPopover, closePopover, isPopoverOpen, menuItem, menuSep } from './popover.js'
 import { renderState } from './panels.js'
+
+/* --------------------------------------------------- automatischer status */
+
+/**
+ * Jira liefert pro Ticket den neuesten Kommentar mit (`lastComment`). Schreibt
+ * jemand anderes, wechselt der eigene Status auf „Waiting for support“ (ich bin
+ * dran). Antworte ich selbst, während er dort steht, geht er auf „Waiting on
+ * customer“. Jeder Kommentar wirkt nur einmal (`autoSeen`) – danach gilt, was
+ * ich von Hand wähle. Kommentar und Notiz bleiben immer unverändert.
+ */
+export function applyAutoStatus (issues) {
+  const auto = state.config?.autoStatus
+  if (!auto || auto.enabled === false) return
+  const since = Date.parse(auto.since || '') || 0
+  const support = statusByRole('support')
+  const customer = statusByRole('customer')
+  const changed = []
+
+  for (const issue of issues) {
+    const c = issue.lastComment
+    if (!c?.id) continue
+    const created = Date.parse(c.created || '')
+    if (!Number.isFinite(created) || created <= since) continue
+    const entry = entryOf(issue.key)
+    if (entry.autoSeen === c.id) continue
+
+    let next = null
+    if (!c.mine && support && entry.status !== support.id) next = support
+    else if (c.mine && customer && support && entry.status === support.id) next = customer
+
+    if (next) {
+      state.ticketStatus[issue.key] = {
+        ...entry,
+        status: next.id,
+        autoSeen: c.id,
+        auto: { from: entry.status || null, by: c.mine ? '' : c.author || '', at: c.created }
+      }
+      changed.push(`${issue.key}: ${entry.status || '-'} → ${next.id}`)
+    } else if (state.ticketStatus[issue.key]) {
+      state.ticketStatus[issue.key].autoSeen = c.id
+    }
+  }
+
+  if (changed.length) {
+    api.log(`auto-status: ${changed.join(', ')}`)
+    saveTicketStatus()
+  }
+}
 
 /* ---------------------------------------------------------- sortierung */
 
@@ -198,6 +246,19 @@ function sortRow (list, index, rerender) {
   return row
 }
 
+function toggleRow (label, on, onChange, title) {
+  const row = el('div', `sort-row${on ? '' : ' off'}`)
+  if (title) row.title = title
+  const check = el('button', `sort-check${on ? ' on' : ''}`)
+  check.type = 'button'
+  check.setAttribute('role', 'checkbox')
+  check.setAttribute('aria-checked', String(on))
+  check.appendChild(icon(ICONS.check))
+  row.append(check, el('span', 'sort-label', label))
+  row.addEventListener('click', () => onChange(!on))
+  return row
+}
+
 function openSortMenu (anchor) {
   const list = sortConfig()
   const box = el('div', 'sort-menu')
@@ -224,7 +285,22 @@ function openSortMenu (anchor) {
     })
     const foot = el('div', 'sort-foot')
     foot.appendChild(reset)
-    box.replaceChildren(head, rows, foot)
+
+    const options = el('div', 'sort-list sort-options')
+    options.append(
+      toggleRow('Nach eigenem Status gruppieren', state.config.ticketGroup !== false, (on) => {
+        saveTicketView({ ticketGroup: on })
+        render()
+      }),
+      toggleRow('Status automatisch anpassen', state.config.autoStatus?.enabled !== false, (on) => {
+        // Beim Einschalten zählen nur Kommentare ab jetzt.
+        const auto = { ...state.config.autoStatus, enabled: on }
+        if (on) auto.since = new Date().toISOString()
+        saveTicketView({ autoStatus: auto })
+        render()
+      }, 'Schreibt jemand anderes im Ticket → „Waiting for support“.\nAntwortest du danach selbst → „Waiting on customer“.\nKommentar und Notiz bleiben unverändert.')
+    )
+    box.replaceChildren(el('div', 'menu-head', 'Ansicht'), options, head, rows, foot)
   }
 
   render()
@@ -313,7 +389,8 @@ function openStatusMenu (anchor, key) {
   }
   const sync = () => syncers.forEach((fn) => fn())
   const choose = (status) => () => {
-    setEntry(key, { status })
+    // Von Hand gewählt: der Hinweis „automatisch gesetzt“ fällt weg.
+    setEntry(key, { status, auto: null })
     sync()
     flashSaved()
   }
@@ -458,9 +535,18 @@ function statusChip (issue) {
   if (def) {
     chip.style.setProperty('--st-color', validColor(def.color))
     if (def.id === 'todo') chip.appendChild(icon(ICONS.bang))
-    if (def.id === 'waiting') chip.appendChild(icon(ICONS.hourglass))
+    else if (def.role === 'support') chip.appendChild(icon(ICONS.bubble))
+    else if (def.role === 'customer' || def.id === 'waiting') chip.appendChild(icon(ICONS.hourglass))
+    else if (def.role === 'done') chip.appendChild(icon(ICONS.check))
     chip.appendChild(el('span', null, def.label))
     chip.title = def.menu || def.label
+    const auto = entryOf(issue.key).auto
+    if (auto) {
+      const when = auto.at ? new Date(auto.at) : null
+      const at = when && !Number.isNaN(when.getTime()) ? ` (${fmtShortDate(when)} ${fmtTime(when)})` : ''
+      chip.title += `\nAutomatisch gesetzt: ${auto.by ? `${auto.by} hat geschrieben` : 'du hast geantwortet'}${at}`
+      chip.classList.add('auto')
+    }
   } else if (own) {
     chip.classList.add('unknown')
     chip.textContent = '?'
@@ -482,6 +568,7 @@ function statusChip (issue) {
 function card (issue, index, today, animate) {
   const node = el('div', 'card')
   node.dataset.key = issue.key
+  if (statusDef(entryOf(issue.key).status)?.role === 'done') node.classList.add('is-done')
   node.title = issue.status ? `Jira-Status: ${issue.status}` : ''
   if (animate) stagger(node, index)
   node.addEventListener('click', () => openTicket(issue))
@@ -534,6 +621,65 @@ function card (issue, index, today, animate) {
   return node
 }
 
+/* ------------------------------------------------------------ gruppen */
+
+const collapsedGroups = () => (Array.isArray(state.config.ticketCollapsed) ? state.config.ticketCollapsed : [])
+
+/**
+ * Tickets nach eigenem Status gruppieren – in der Reihenfolge der Einstellungen.
+ * Innerhalb einer Gruppe gilt die gewählte Sortierung. Stati, die es nicht mehr
+ * gibt, landen in einer eigenen Gruppe ganz unten.
+ */
+function groupIssues (sorted) {
+  const groups = ownStatuses().map((s) => ({ id: s.id, def: s, issues: [] }))
+  const byId = new Map(groups.map((g) => [g.id, g]))
+  const none = groups.find((g) => g.def.default)
+  const unknown = { id: '?', def: null, issues: [] }
+  for (const issue of sorted) {
+    const own = entryOf(issue.key).status
+    const group = own ? byId.get(own) || unknown : none || unknown
+    group.issues.push(issue)
+  }
+  return [...groups, unknown].filter((g) => g.issues.length)
+}
+
+let viewSaveTimer = null
+
+/** Ansicht (Gruppen, Auf-/Zuklappen) sofort zeigen und gebündelt sichern. */
+function saveTicketView (changes) {
+  state.config = { ...state.config, ...changes }
+  renderTickets(state.issues)
+  clearTimeout(viewSaveTimer)
+  viewSaveTimer = setTimeout(async () => {
+    try {
+      state.config = { ...(await api.setConfig(state.config)), ...changes }
+    } catch (err) {
+      api.log(`Ticket-Ansicht nicht gespeichert: ${err.message}`)
+    }
+  }, 400)
+}
+
+function groupHeader (group, collapsed) {
+  const head = el('button', `ticket-group${collapsed ? ' collapsed' : ''}`)
+  head.type = 'button'
+  head.dataset.group = group.id
+  head.title = collapsed ? 'Aufklappen' : 'Zuklappen'
+  head.style.setProperty('--st-color', validColor(group.def?.color || '#5c626d'))
+  const chevron = icon(ICONS.down)
+  chevron.classList.add('tg-chevron')
+  const dot = el('span', 'swatch')
+  dot.style.setProperty('--st-color', validColor(group.def?.color || '#5c626d'))
+  const label = group.def ? (group.def.default ? 'Kein Status' : group.def.label || group.def.menu) : 'Unbekannter Status'
+  head.append(chevron, dot, el('span', 'tg-label', label), el('span', 'tg-count', String(group.issues.length)))
+  if (group.def?.menu && !group.def.default) head.appendChild(el('span', 'tg-desc', group.def.menu))
+  head.addEventListener('click', () => {
+    const list = collapsedGroups().filter((id) => id !== group.id)
+    if (!collapsed) list.push(group.id)
+    saveTicketView({ ticketCollapsed: list })
+  })
+  return head
+}
+
 /**
  * Karten rendern. Bestehende Karten gleiten bei einer neuen Sortierung an
  * ihren Platz (FLIP); neue erscheinen gestaffelt.
@@ -552,7 +698,21 @@ export function renderTickets (issues, { animate = false } = {}) {
 
   const before = new Map([...box.querySelectorAll('.card')].map((c) => [c.dataset.key, c.getBoundingClientRect()]))
   const today = startOfDay(new Date())
-  box.replaceChildren(...sortIssues(issues).map((issue, i) => card(issue, i, today, animate || !before.has(issue.key))))
+  const sorted = sortIssues(issues)
+  const makeCard = (issue, i) => card(issue, i, today, animate || !before.has(issue.key))
+
+  if (state.config.ticketGroup === false) {
+    box.replaceChildren(...sorted.map(makeCard))
+  } else {
+    const nodes = []
+    let i = 0
+    for (const group of groupIssues(sorted)) {
+      const collapsed = collapsedGroups().includes(group.id)
+      nodes.push(groupHeader(group, collapsed))
+      if (!collapsed) for (const issue of group.issues) nodes.push(makeCard(issue, i++))
+    }
+    box.replaceChildren(...nodes)
+  }
 
   if (!animate && before.size) {
     for (const node of box.querySelectorAll('.card')) {

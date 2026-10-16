@@ -1,10 +1,10 @@
 // Start der Oberfläche: Daten laden, Panels füllen, Fenster und Tastatur.
 
 import { api, on } from './api.js'
-import { state, normalizeTicketStatus, ensureDefaults } from './state.js'
+import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel } from './state.js'
 import { $, fmtTime, icon, ICONS } from './util.js'
 import { initLayout, handleZoomKey, layout, toggleExpanded } from './layout.js'
-import { renderTickets, flushPendingNote, isStatusMenuOpen, initTicketSort } from './tickets.js'
+import { renderTickets, flushPendingNote, isStatusMenuOpen, initTicketSort, applyAutoStatus } from './tickets.js'
 import { renderMeetings } from './meetings.js'
 import { renderTodos, initTodos } from './todos.js'
 import { initSettings, openSettings, closeSettings, isSettingsOpen } from './settings.js'
@@ -22,7 +22,10 @@ async function loadTickets () {
   if (!state.issues.length) renderState($('tickets'), 'loading')
   const res = await api.fetchJira()
   loadNotifications()
-  if (res.ok) renderTickets(res.items, { animate: firstLoad })
+  if (res.ok) {
+    applyAutoStatus(res.items)
+    renderTickets(res.items, { animate: firstLoad })
+  }
   else renderState($('tickets'), 'error', res.error, loadTickets)
 }
 
@@ -137,6 +140,10 @@ async function init () {
   initWindow()
 
   state.config = ensureDefaults(await api.getConfig())
+  if (migrateStatusModel(state.config)) {
+    api.log(`status-ablauf eingerichtet: ${state.config.ownStatuses.map((s) => s.id).join(', ')}`)
+    state.config = ensureDefaults(await api.setConfig(state.config))
+  }
   state.todos = await api.getTodos()
   state.ticketStatus = normalizeTicketStatus(await api.getTicketStatus())
 

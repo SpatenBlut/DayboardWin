@@ -234,6 +234,37 @@ public sealed partial class JiraClient
         return result;
     }
 
+    /// <summary>Stammt der Kommentar vom Inhaber des Tokens?</summary>
+    public static bool IsMine(JsonNode? comment, (string Name, string Key) me)
+    {
+        var name = comment.Str("author", "name");
+        var authorKey = comment.Str("author", "key");
+        return (name.Length > 0 && name == me.Name) || (authorKey.Length > 0 && authorKey == me.Key);
+    }
+
+    /// <summary>
+    /// Hängt jedem Ticket den neuesten Kommentar an (ID, von mir?, Autor, Zeit).
+    /// Die Oberfläche stellt damit den eigenen Status automatisch um.
+    /// </summary>
+    public static void AttachLastComments(IEnumerable<JsonObject> issues, Dictionary<string, JsonArray> comments, (string Name, string Key) me)
+    {
+        foreach (var issue in issues)
+        {
+            if (!comments.TryGetValue(issue.Str("key"), out var list)) continue;
+            var last = list
+                .Where(c => c is not null && long.TryParse(c.Str("id"), out _))
+                .MaxBy(c => long.Parse(c.Str("id")));
+            if (last is null) continue;
+            issue["lastComment"] = new JsonObject
+            {
+                ["id"] = last.Str("id"),
+                ["mine"] = IsMine(last, me),
+                ["author"] = last.Str("author", "displayName"),
+                ["created"] = last.Str("created")
+            };
+        }
+    }
+
     public async Task<(string Name, string Key)?> CurrentUser()
     {
         try

@@ -131,6 +131,13 @@ function fixedLabel (label, description) {
   return wrap
 }
 
+// Stati mit Rolle setzt Dayboard auch selbst (siehe applyAutoStatus).
+const ROLE_HINTS = {
+  support: 'Wird automatisch gesetzt, wenn jemand anderes im Ticket schreibt',
+  customer: 'Wird automatisch gesetzt, wenn du nach „Waiting for support“ selbst antwortest',
+  done: 'Erledigt – Gruppe ist anfangs zugeklappt, Karten sind abgedunkelt'
+}
+
 function renderStatusEditor () {
   const box = $('status-editor')
   box.replaceChildren()
@@ -146,6 +153,11 @@ function renderStatusEditor () {
     }
     row.appendChild(textInput(s.label, 'Kürzel', 'short', (v) => { s.label = v }))
     row.appendChild(textInput(s.menu, 'Beschreibung im Menü', 'grow', (v) => { s.menu = v }))
+    if (ROLE_HINTS[s.role]) {
+      const badge = el('span', 'role-badge', 'auto')
+      badge.title = ROLE_HINTS[s.role]
+      row.appendChild(badge)
+    }
 
     row.appendChild(smallButton(ICONS.x, 'Status entfernen', () => {
       // Tickets mit diesem Status behalten ihren Eintrag; die Karte zeigt „?“.

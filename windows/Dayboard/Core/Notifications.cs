@@ -48,7 +48,7 @@ public static partial class Notifications
         return new JsonArray();
     }
 
-    public static async Task Update(JiraClient jira, IReadOnlyList<JsonObject> issues)
+    public static void Update(IReadOnlyList<JsonObject> issues, Dictionary<string, JsonArray> comments, (string Name, string Key)? me)
     {
         var state = Load();
         var seen = (JsonObject)state["seen"]!;
@@ -65,18 +65,6 @@ public static partial class Notifications
             items.Insert(0, n);
         }
 
-        Dictionary<string, JsonArray> comments;
-        (string Name, string Key)? me;
-        try
-        {
-            me = await jira.CurrentUser();
-            comments = await jira.FetchComments(issues.Select(i => i.Str("key")).Where(JiraClient.IsIssueKey).ToList());
-        }
-        catch (Exception err)
-        {
-            Log.Line($"notifications: Kommentare nicht ladbar: {err.Message}");
-            return;
-        }
 
         foreach (var issue in issues)
         {
@@ -95,9 +83,7 @@ public static partial class Notifications
                 var fresh = list.Where(x => long.TryParse(x.Str("id"), out var v) && v > last).ToList();
                 foreach (var comment in fresh)
                 {
-                    var name = comment.Str("author", "name");
-                    var authorKey = comment.Str("author", "key");
-                    if (me is { } self && ((name.Length > 0 && name == self.Name) || (authorKey.Length > 0 && authorKey == self.Key))) continue;
+                    if (me is { } self && JiraClient.IsMine(comment, self)) continue;
                     var text = PlainText(comment.Str("body"));
                     Add(new JsonObject
                     {

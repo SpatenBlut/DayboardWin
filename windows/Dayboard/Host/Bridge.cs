@@ -200,13 +200,20 @@ public sealed class Bridge
             var config = ConfigService.Load();
             var jira = new JiraClient(config);
             var items = await Task.Run(jira.FetchIssues);
+            // Kommentare einmal holen: für die Glocke und für den automatischen Status.
             try
             {
-                await Task.Run(() => Notifications.Update(jira, items));
+                var me = await jira.CurrentUser();
+                var keys = items.Select(i => i.Str("key")).Where(JiraClient.IsIssueKey).ToList();
+                var comments = await Task.Run(() => jira.FetchComments(keys));
+                // Ohne bekannten Benutzer lässt sich „von mir“ nicht erkennen – dann kein Auto-Status.
+                if (me is { } self) JiraClient.AttachLastComments(items, comments, self);
+                else Log.Line("jira: eigener Benutzer unbekannt – kein automatischer Status");
+                Notifications.Update(items, comments, me);
             }
             catch (Exception err)
             {
-                Log.Line($"notifications FEHLER: {err.Message}");
+                Log.Line($"kommentare/notifications FEHLER: {err.Message}");
             }
             Log.Line($"jira ok ({items.Count} Tickets): {string.Join(" ", items.Select(i => $"{i.Str("key")}={i.Str("status")}"))}");
             return new JsonObject { ["ok"] = true, ["items"] = new JsonArray(items.Select(i => (JsonNode)i).ToArray()) };

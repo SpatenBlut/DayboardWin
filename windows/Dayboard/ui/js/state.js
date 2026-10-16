@@ -55,6 +55,7 @@ export function saveTicketStatus () {
   // Leere Einträge nicht mitschleppen.
   for (const [key, value] of Object.entries(state.ticketStatus)) {
     if (!value.noteColor) delete value.noteColor
+    if (!value.auto) delete value.auto
     if (!value.status && !value.note) delete state.ticketStatus[key]
   }
   return guarded('Ticket-Status', () => api.setTicketStatus(state.ticketStatus))
@@ -90,4 +91,67 @@ export function ensureDefaults (cfg) {
   const notes = Array.isArray(cfg.noteTemplates) ? cfg.noteTemplates : []
   if (!notes.some((t) => t.custom)) cfg.noteTemplates = [...notes, { custom: true, text: 'Custom', color: '#8b909b' }]
   return cfg
+}
+
+/* ------------------------------------------------------- ablauf-stati */
+
+/**
+ * Stati mit Rolle steuern den automatischen Ablauf:
+ * - support:  jemand anderes hat kommentiert – ich bin dran
+ * - customer: ich habe geantwortet – ich warte auf den Kunden
+ * - done:     erledigt, wartet nur noch aufs Schliessen in Jira
+ */
+export const statusByRole = (role) => ownStatuses().find((s) => s.role === role) || null
+
+export const STATUS_MODEL = 2
+
+/**
+ * Einmalige Umstellung auf den Ablauf „Need to do → Working on → Waiting on
+ * customer / Waiting for support → Done“. Bestehende IDs bleiben (die Tickets
+ * verweisen darauf), Kommentare und Notizen werden nicht angefasst.
+ * Gibt true zurück, wenn die Config geändert wurde und gespeichert werden muss.
+ */
+export function migrateStatusModel (cfg) {
+  if (!cfg || cfg.statusModel >= STATUS_MODEL) return false
+  const list = Array.isArray(cfg.ownStatuses) ? cfg.ownStatuses.map((s) => ({ ...s })) : []
+  const find = (id) => list.find((s) => s.id === id)
+  const has = (role) => list.some((s) => s.role === role)
+
+  const todo = find('todo')
+  if (todo) Object.assign(todo, { label: 'Need to do', menu: 'Muss ich machen' })
+  const waiting = find('waiting')
+  if (waiting && !has('customer')) Object.assign(waiting, { label: 'Waiting on customer', menu: 'Ich warte auf den Kunden', role: 'customer' })
+
+  const insertAfter = (anchor, entry) => {
+    const i = anchor ? list.indexOf(anchor) : -1
+    list.splice(i + 1, 0, entry)
+  }
+  if (!has('support')) {
+    list.unshift({ id: 'support', role: 'support', label: 'Waiting for support', menu: 'Neue Antwort – ich bin dran', color: '#f08c3c', sortLast: false })
+  }
+  if (!find('working')) {
+    insertAfter(todo || list.find((s) => s.role === 'support'), { id: 'working', label: 'Working on', menu: 'Ich arbeite daran', color: '#a78bfa', sortLast: false })
+  }
+  if (!has('customer')) {
+    list.push({ id: 'customer', role: 'customer', label: 'Waiting on customer', menu: 'Ich warte auf den Kunden', color: '#4cbf8c', sortLast: false })
+  }
+  if (!has('done')) {
+    list.push({ id: 'done', role: 'done', label: 'Done', menu: 'Erledigt – nur noch schliessen', color: '#6b7280', sortLast: false })
+  }
+
+  // „Kein Status“ hinter die Arbeits-Stati, damit oben steht, was zu tun ist.
+  const none = list.find((s) => s.default)
+  const working = find('working')
+  if (none && working && list.indexOf(none) < list.indexOf(working)) {
+    list.splice(list.indexOf(none), 1)
+    insertAfter(working, none)
+  }
+
+  cfg.ownStatuses = list
+  cfg.statusModel = STATUS_MODEL
+  // Kommentare von vor der Umstellung lösen nichts aus.
+  if (!cfg.autoStatus) cfg.autoStatus = { enabled: true, since: new Date().toISOString() }
+  if (cfg.ticketGroup === undefined) cfg.ticketGroup = true
+  if (!Array.isArray(cfg.ticketCollapsed)) cfg.ticketCollapsed = ['done']
+  return true
 }

@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.2.0',
+    date: '16.10.2026',
+    items: [
+      ['Neuer Ablauf für eigene Stati', 'Neu gibt es „Waiting for support“, „Need to do“, „Working on“, „Waiting on customer“ und „Done“. Bisher „Erledigen“ heisst jetzt „Need to do“, „Warten“ heisst „Waiting on customer“. Deine Kommentare und Notizen bleiben unverändert.'],
+      ['Status passt sich selbst an', 'Schreibt jemand anderes im Ticket, springt es auf „Waiting for support“. Antwortest du danach selbst, geht es auf „Waiting on customer“. Wer was geschrieben hat, zeigt der Tooltip am Status. Im Sortier-Menü lässt sich das abschalten.'],
+      ['Tickets nach Status gruppiert', 'Die Liste ist nach deinem Status gruppiert, jede Gruppe lässt sich auf- und zuklappen. „Done“ ist anfangs zugeklappt und abgedunkelt. Die Gruppierung lässt sich im Sortier-Menü ausschalten.']
+    ]
+  },
+  {
     version: '3.1.9',
     date: '14.10.2026',
     items: [
