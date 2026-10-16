@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.3.3',
+    date: '16.10.2026',
+    items: [
+      ['Liquid Glass neu gebaut', 'Jede Glasfläche hat jetzt ihre eigene Linse in genau ihrer Form: keine eckigen Ränder mehr hinter den runden Kapseln. Panels, Kopfzeilen, Werkzeugleiste, Suche, Todo-Feld und Menüs biegen den Hintergrund am Rand wie Glas. Karten, Termine, Todos und Knöpfe sind Glaskacheln mit Lichtkante.'],
+      ['Lesbare Kopfzeilen', 'Was unter eine Kopfzeile scrollt, wird wie bei macOS sanft abgedunkelt und verwischt – der Titel bleibt klar.']
+    ]
+  },
+  {
     version: '3.3.2',
     date: '16.10.2026',
     items: [

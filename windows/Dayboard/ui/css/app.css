@@ -1537,40 +1537,45 @@ body.drag-active .panel-body { pointer-events: none; }
 /* ================================================================ stile
    Unabhängig vom Theme: <html data-style="…">. „standard“ ist alles oben. */
 
-/* ---- Apple Glass: Liquid Glass wie bei macOS. Die Panels sind ruhige, dunkle
-   Flächen; Kopfzeilen, Suche, Knöpfe und Menüs schweben als Glas darüber –
-   mit Lichtbrechung am Rand (SVG-Filter #lg-lens in index.html) und Glanzkante.
-   Gescrollte Karten laufen sichtbar unter den Glas-Kopfzeilen durch. */
+/* ---- Apple Glass: Liquid Glass wie bei macOS.
+   Panels, Kopfzeilen, Werkzeugleiste, Suche, Felder und Menüs sind Glas mit
+   echter Lichtbrechung am Rand (js/liquidglass.js setzt pro Fläche --lg-filter).
+   Karten, Termine und Todos sind Glaskacheln mit Lichtkante. Farbe gibt es nur
+   als schwachen Schein hinter den Panels. */
+
+@property --lg-filter { syntax: "*"; inherits: false; }
 
 :root[data-style="glass"] {
   /* Textfarben wie Apples „label / secondaryLabel / tertiaryLabel“ */
-  --text: rgba(255, 255, 255, 0.92);
-  --muted: rgba(235, 235, 245, 0.6);
-  --faint: rgba(235, 235, 245, 0.32);
-  --panel-2: rgba(255, 255, 255, 0.06);
-  --panel-3: rgba(255, 255, 255, 0.1);
-  --tag: rgba(255, 255, 255, 0.08);
-  --line: rgba(255, 255, 255, 0.1);
-  --line-soft: rgba(255, 255, 255, 0.06);
-  --hover: rgba(255, 255, 255, 0.1);
+  --text: rgba(255, 255, 255, 0.94);
+  --muted: rgba(235, 235, 245, 0.62);
+  --faint: rgba(235, 235, 245, 0.34);
+  --panel-2: rgba(255, 255, 255, 0.07);
+  --panel-3: rgba(255, 255, 255, 0.11);
+  --tag: rgba(255, 255, 255, 0.09);
+  --line: rgba(255, 255, 255, 0.12);
+  --line-soft: rgba(255, 255, 255, 0.07);
+  --hover: rgba(255, 255, 255, 0.11);
   --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
-  --raised: color-mix(in srgb, var(--panel) 70%, transparent);
-  --radius: 26px;
+  --raised: rgba(255, 255, 255, 0.06);
+  --radius: 28px;
   --radius-sm: 14px;
-  --radius-card: 16px;
-  --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  --radius-card: 18px;
+  --shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
   --shadow-lift: 0 30px 70px rgba(0, 0, 0, 0.55);
   --head-h: 46px;
-  /* Glas: kaum getönt, Lichtbrechung am Rand, Unschärfe nur leicht */
-  --lg-tint: rgba(255, 255, 255, 0.07);
-  --lg-blur: blur(3px) saturate(180%) brightness(1.08);
-  /* Dichtes Glas für Menüs und Dialoge, damit der Text lesbar bleibt */
-  --lg-tint-dense: color-mix(in srgb, color-mix(in srgb, var(--bg) 60%, #303034) 72%, transparent);
-  --lg-blur-dense: blur(26px) saturate(190%);
-  --lg-rim: linear-gradient(135deg,
-    rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.14) 22%, rgba(255, 255, 255, 0.04) 50%,
-    rgba(255, 255, 255, 0.14) 78%, rgba(255, 255, 255, 0.45));
-  --lg-shine: inset 0 1px 1px rgba(255, 255, 255, 0.2), inset 0 -1px 1px rgba(255, 255, 255, 0.06), inset 0 0 18px rgba(255, 255, 255, 0.05);
+  /* Lichtkante: helle Sichel oben links, schwächere unten rechts, feiner Rand */
+  --lg-edge:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+    inset 1.5px 1.5px 1px -1px rgba(255, 255, 255, 0.6),
+    inset -1.5px -1.5px 1px -1px rgba(255, 255, 255, 0.32),
+    inset 0 0 16px rgba(255, 255, 255, 0.05);
+  --lg-edge-soft:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+    inset 1px 1px 1px -0.5px rgba(255, 255, 255, 0.28),
+    inset -1px -1px 1px -0.5px rgba(255, 255, 255, 0.12);
+  --lg-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+  --lg-dense: color-mix(in srgb, color-mix(in srgb, var(--bg) 55%, #2a2a2e) 70%, transparent);
   --font-apple: -apple-system, "SF Pro Text", "SF Pro", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-apple-display: -apple-system, "SF Pro Display", "SF Pro", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 }
@@ -1581,41 +1586,63 @@ body.drag-active .panel-body { pointer-events: none; }
   letter-spacing: -0.08px;
 }
 
-/* Ein Hauch Farbe, ganz hinten und nur im Bereich der Panels */
+/* Schwacher Farbschein, nur hinter den Panels – sichtbar durchs Glas, nie in den Ecken */
 [data-style="glass"] .board::before {
   content: "";
   position: absolute;
   inset: 2px var(--gap) var(--gap);
   pointer-events: none;
   background:
-    radial-gradient(30% 40% at 22% 45%, color-mix(in srgb, var(--accent) 60%, transparent), transparent),
-    radial-gradient(30% 40% at 78% 50%, color-mix(in srgb, var(--accent-2) 60%, transparent), transparent);
+    radial-gradient(30% 40% at 20% 40%, color-mix(in srgb, var(--accent) 60%, transparent), transparent),
+    radial-gradient(30% 40% at 52% 62%, color-mix(in srgb, color-mix(in srgb, var(--accent) 50%, var(--accent-2)) 55%, transparent), transparent),
+    radial-gradient(30% 40% at 82% 42%, color-mix(in srgb, var(--accent-2) 60%, transparent), transparent);
   filter: blur(40px);
-  opacity: 0.22;
+  opacity: 0.3;
 }
 
-/* ---- Panels: ruhige, fast neutrale Fläche mit feiner Glanzkante */
+/* ---- Glasflächen mit Lichtbrechung */
+
+[data-style="glass"] .panel,
+[data-style="glass"] .panel-head,
+[data-style="glass"] .titlebar-actions,
+[data-style="glass"] .ticket-search,
+[data-style="glass"] .todo-add,
+[data-style="glass"] .clear-done {
+  background: var(--lg-fill);
+  backdrop-filter: var(--lg-filter, blur(2px) saturate(180%));
+  border: none;
+  box-shadow: var(--lg-edge), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
 
 [data-style="glass"] .panel {
-  background: color-mix(in srgb, color-mix(in srgb, var(--bg) 82%, #26262a) 86%, transparent);
-  backdrop-filter: blur(40px) saturate(150%);
-  border: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025)), rgba(18, 18, 22, 0.45);
+  backdrop-filter: var(--lg-filter, blur(28px) saturate(160%));
+  box-shadow: var(--lg-edge), var(--shadow);
 }
-[data-style="glass"] .panel::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.05) 30%, rgba(255, 255, 255, 0.03) 70%, rgba(255, 255, 255, 0.1));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-}
+[data-style="glass"] .panel.dragging { box-shadow: var(--lg-edge), var(--shadow-lift); }
 
-/* Kopfzeile als schwebende Glaskapsel über der Liste */
+/* Menüs und Toasts: dichteres Glas, damit der Text darauf lesbar bleibt */
+[data-style="glass"] .popover,
+[data-style="glass"] .update-toast,
+[data-style="glass"] .zoom-toast {
+  background: var(--lg-dense);
+  backdrop-filter: var(--lg-filter, blur(24px) saturate(190%));
+  border: none;
+  box-shadow: var(--lg-edge), 0 22px 60px rgba(0, 0, 0, 0.5);
+}
+[data-style="glass"] .popover { border-radius: 18px; }
+[data-style="glass"] .status-pop { border-radius: 26px; }
+
+[data-style="glass"] .modal {
+  border: none;
+  border-radius: 30px;
+  background: var(--lg-dense);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: var(--lg-edge), 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+[data-style="glass"] .overlay { background: rgba(0, 0, 0, 0.35); backdrop-filter: blur(16px) saturate(140%); }
+
+/* Kopfzeile als schwebende Glaskapsel – die Liste läuft darunter durch */
 [data-style="glass"] .panel-head {
   position: absolute;
   top: 10px;
@@ -1624,8 +1651,20 @@ body.drag-active .panel-body { pointer-events: none; }
   z-index: 4;
   height: var(--head-h);
   padding: 0 8px 0 18px;
-  border: none;
   border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05));
+}
+/* Scroll-Kante wie bei macOS: was unter die Kapsel läuft, wird sanft abgedunkelt */
+[data-style="glass"] .panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: calc(var(--head-h) + 30px);
+  background: linear-gradient(180deg, rgba(12, 12, 16, 0.85), rgba(12, 12, 16, 0.55) 60%, transparent);
+  pointer-events: none;
 }
 [data-style="glass"] .panel-body:first-child,
 [data-style="glass"] .ticket-search-bar[hidden] + .panel-body { padding-top: calc(var(--head-h) + 20px); }
@@ -1635,121 +1674,67 @@ body.drag-active .panel-body { pointer-events: none; }
 [data-style="glass"] .modal-head h2,
 [data-style="glass"] .page-head h3 { font-family: var(--font-apple-display); letter-spacing: -0.4px; }
 [data-style="glass"] .panel-head h2 { font-size: 17px; font-weight: 700; }
-[data-style="glass"] .count { background: rgba(255, 255, 255, 0.12); color: var(--text); }
-[data-style="glass"] .panel-body { padding: 8px 12px 14px; }
+[data-style="glass"] .count { background: rgba(255, 255, 255, 0.14); color: var(--text); box-shadow: var(--lg-edge-soft); }
+[data-style="glass"] .panel-body { padding: 8px 12px 14px; gap: 8px; }
 [data-style="glass"] .icon-btn,
 [data-style="glass"] .panel-tool,
 [data-style="glass"] .panel-close { border-radius: 999px; }
-
-/* ---- Liquid Glass: gemeinsamer Aufbau
-   ::before = Glasschicht (Unschärfe + Lichtbrechung), ::after = Glanzkante */
-
-[data-style="glass"] .titlebar-actions,
-[data-style="glass"] .ticket-search,
-[data-style="glass"] .todo-add,
-[data-style="glass"] .clear-done { position: relative; }
-
-[data-style="glass"] .titlebar-actions,
-[data-style="glass"] .panel-head,
-[data-style="glass"] .ticket-search,
-[data-style="glass"] .todo-add,
-[data-style="glass"] .clear-done {
-  isolation: isolate;
-  background: transparent;
-  backdrop-filter: none;
-  border-color: transparent;
-  box-shadow: var(--lg-shine), 0 8px 26px rgba(0, 0, 0, 0.3);
-}
-
-[data-style="glass"] .titlebar-actions::before,
-[data-style="glass"] .panel-head::before,
-[data-style="glass"] .ticket-search::before,
-[data-style="glass"] .todo-add::before,
-[data-style="glass"] .clear-done::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--lg-tint);
-  backdrop-filter: var(--lg-blur);
-  filter: url(#lg-lens);
-  pointer-events: none;
-}
-
-[data-style="glass"] .titlebar-actions::after,
-[data-style="glass"] .panel-head::after,
-[data-style="glass"] .ticket-search::after,
-[data-style="glass"] .todo-add::after,
-[data-style="glass"] .clear-done::after,
-[data-style="glass"] .popover::after,
-[data-style="glass"] .update-toast::after,
-[data-style="glass"] .zoom-toast::after,
-[data-style="glass"] .modal::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: var(--lg-rim);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-}
-
-/* Menüs und Toasts: dichteres Glas direkt auf dem Element – sie blenden mit
-   einer Animation ein, und dabei sähe eine Glasschicht darin nichts dahinter. */
-[data-style="glass"] .popover,
-[data-style="glass"] .update-toast,
-[data-style="glass"] .zoom-toast {
-  background: var(--lg-tint-dense);
-  backdrop-filter: var(--lg-blur-dense);
-  border-color: transparent;
-  box-shadow: var(--lg-shine), 0 22px 60px rgba(0, 0, 0, 0.5);
-}
+[data-style="glass"] .icon-btn:hover,
+[data-style="glass"] .icon-btn.active,
+[data-style="glass"] .panel-tool:hover,
+[data-style="glass"] .panel-tool.active { background: rgba(255, 255, 255, 0.14); }
 
 /* Werkzeugleiste oben rechts als Kapsel */
 [data-style="glass"] .titlebar-actions { margin-right: 4px; padding: 3px 4px; border-radius: 999px; }
 [data-style="glass"] .synced { margin: 0 8px 0 10px; }
-[data-style="glass"] .icon-btn:hover,
-[data-style="glass"] .icon-btn.active,
-[data-style="glass"] .panel-tool:hover,
-[data-style="glass"] .panel-tool.active { background: rgba(255, 255, 255, 0.12); }
 
-/* ---- Karten: neutrale, leicht aufgehellte Flächen ohne Rahmen */
-[data-style="glass"] .card {
-  background: rgba(255, 255, 255, 0.055);
+/* Suche, Todo-Feld, „Erledigte entfernen“: Glaskapseln */
+[data-style="glass"] .ticket-search-bar { padding: 0 12px 8px; border-bottom: none; }
+[data-style="glass"] .ticket-search { height: 36px; padding: 0 6px 0 14px; border-radius: 999px; }
+[data-style="glass"] .todo-add { margin-left: 12px; margin-right: 12px; padding: 0; border-radius: 999px; }
+[data-style="glass"] .todo-add input { background: transparent; border: none; border-radius: 999px; padding: 9px 16px; }
+[data-style="glass"] .todo-add input:focus { box-shadow: none; }
+[data-style="glass"] .todo-add:focus-within,
+[data-style="glass"] .ticket-search:focus-within { box-shadow: var(--lg-edge), 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+[data-style="glass"] .clear-done { margin: 0 12px 12px; padding: 8px; border-radius: 999px; color: var(--text); }
+[data-style="glass"] .clear-done:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07)); }
+
+/* ---- Glaskacheln: Karten, Termine, Todos, Einstellungs-Gruppen */
+
+[data-style="glass"] .card,
+[data-style="glass"] .meeting,
+[data-style="glass"] .todo,
+[data-style="glass"] .set-card,
+[data-style="glass"] .sm-status,
+[data-style="glass"] .templates,
+[data-style="glass"] .status-note {
+  background: var(--lg-fill);
   border-color: transparent;
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.07);
+  box-shadow: var(--lg-edge-soft), 0 4px 14px rgba(0, 0, 0, 0.2);
 }
-[data-style="glass"] .card:hover {
-  background: rgba(255, 255, 255, 0.095);
+[data-style="glass"] .card:hover,
+[data-style="glass"] .meeting:hover,
+[data-style="glass"] .todo:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.07));
   border-color: transparent;
   transform: none;
 }
 [data-style="glass"] .card::after { display: none; }
 [data-style="glass"] .card:active { transform: scale(0.99); }
+[data-style="glass"] .meeting { border-radius: 16px; }
+[data-style="glass"] .meeting.now { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 14%, transparent)); }
+[data-style="glass"] .todo { border-radius: 14px; padding: 8px 10px; }
+[data-style="glass"] .set-card { border-radius: 18px; }
+[data-style="glass"] .sm-status { border-radius: 14px; }
+[data-style="glass"] .sm-status.on { background: color-mix(in srgb, var(--st-color) 22%, transparent); box-shadow: var(--lg-edge-soft), inset 0 0 0 1px var(--st-color); }
+[data-style="glass"] .templates,
+[data-style="glass"] .status-note { border-radius: 14px; }
 [data-style="glass"] .key { font-family: var(--font-apple); font-weight: 600; letter-spacing: 0; }
 [data-style="glass"] .prio,
-[data-style="glass"] .own-status { border-radius: 999px; }
+[data-style="glass"] .own-status,
+[data-style="glass"] .sm-title { border-radius: 999px; }
 [data-style="glass"] .ticket-group,
 [data-style="glass"] .day-label { letter-spacing: -0.1px; }
-[data-style="glass"] .meeting { border-radius: 12px; }
-[data-style="glass"] .meeting:hover,
-[data-style="glass"] .todo:hover { background: rgba(255, 255, 255, 0.06); }
-[data-style="glass"] .todo { border-radius: 10px; }
-
-/* Suche, Todo-Feld, „Erledigte entfernen“: Glaskapseln */
-[data-style="glass"] .ticket-search-bar { padding: 0 12px 8px; border-bottom: none; }
-[data-style="glass"] .ticket-search { height: 36px; padding: 0 6px 0 14px; border: none; border-radius: 999px; }
-[data-style="glass"] .todo-add { margin-left: 12px; margin-right: 12px; padding: 0; border-radius: 999px; }
-[data-style="glass"] .todo-add input { background: transparent; border: none; border-radius: 999px; padding: 9px 16px; }
-[data-style="glass"] .todo-add input:focus { box-shadow: none; }
-[data-style="glass"] .todo-add:focus-within,
-[data-style="glass"] .ticket-search:focus-within { box-shadow: var(--lg-shine), 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent); }
-[data-style="glass"] .clear-done { margin: 0 12px 12px; padding: 8px; border: none; border-radius: 999px; color: var(--text); }
-[data-style="glass"] .clear-done:hover { background: rgba(255, 255, 255, 0.06); }
 
 /* Ampel statt Windows-Knöpfen – links, wie am Mac */
 [data-style="glass"] .titlebar { padding-left: 18px; }
@@ -1774,65 +1759,61 @@ body.drag-active .panel-body { pointer-events: none; }
 [data-style="glass"] .win-btn.close:hover { color: rgba(0, 0, 0, 0.6); filter: brightness(0.92); }
 [data-style="glass"] .win-btn.close:hover { background: #ff5f57; }
 
-/* Menüs, Popover, Dialoge; Auswahl in Akzentfarbe wie in macOS-Menüs */
-[data-style="glass"] .popover { border-radius: 16px; box-shadow: var(--lg-shine), 0 22px 60px rgba(0, 0, 0, 0.5); }
-[data-style="glass"] .status-pop { border-radius: 22px; }
-[data-style="glass"] .modal {
-  position: relative;
-  border: none;
-  border-radius: 28px;
-  background: var(--lg-tint-dense);
-  backdrop-filter: var(--lg-blur-dense);
-  box-shadow: var(--lg-shine), 0 30px 80px rgba(0, 0, 0, 0.55);
-}
-[data-style="glass"] .menu-item { border-radius: 8px; }
+/* Menüs: Auswahl in Akzentfarbe wie in macOS-Menüs */
+[data-style="glass"] .menu-item { border-radius: 9px; }
 [data-style="glass"] .menu-item:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 [data-style="glass"] .menu-item:hover:not(:disabled) .mark,
 [data-style="glass"] .menu-item:hover:not(:disabled) .hint { color: inherit; }
 [data-style="glass"] .menu-sep { height: 0.5px; margin: 5px 9px; background: rgba(255, 255, 255, 0.14); }
-[data-style="glass"] .overlay { background: rgba(0, 0, 0, 0.35); backdrop-filter: blur(20px) saturate(140%); }
+[data-style="glass"] .sm-foot { border-top-color: rgba(255, 255, 255, 0.08); }
+
+/* Einstellungen: Seitenleiste wie in den Systemeinstellungen */
 [data-style="glass"] .modal-head,
 [data-style="glass"] .modal-foot { border-color: rgba(255, 255, 255, 0.07); }
 [data-style="glass"] .modal-foot,
 [data-style="glass"] .settings-nav { background: rgba(255, 255, 255, 0.03); }
 [data-style="glass"] .settings-nav { border-right-color: rgba(255, 255, 255, 0.07); }
-[data-style="glass"] .settings-nav button { border-radius: 8px; }
+[data-style="glass"] .settings-nav button { border-radius: 9px; }
 [data-style="glass"] .settings-nav button.active { background: var(--accent); color: var(--on-accent); }
 [data-style="glass"] .settings-nav button.active svg { color: inherit; }
-[data-style="glass"] .set-card { background: rgba(255, 255, 255, 0.05); border-color: transparent; border-radius: 16px; }
+[data-style="glass"] .look-tile,
+[data-style="glass"] .edit-row { background: var(--lg-fill); border-color: transparent; box-shadow: var(--lg-edge-soft); border-radius: 14px; }
+[data-style="glass"] .look-tile.on { box-shadow: var(--lg-edge-soft), 0 0 0 2px var(--accent); }
 
-/* Knöpfe: Pillen; Nebenknöpfe grau gefüllt statt umrandet */
+/* Knöpfe: Glaspillen */
 [data-style="glass"] .btn,
 [data-style="glass"] .add-btn { border-radius: 999px; }
-[data-style="glass"] .btn-primary { box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4), inset 0 -1px 1px rgba(0, 0, 0, 0.15), 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); }
-[data-style="glass"] .btn-ghost { background: rgba(255, 255, 255, 0.1); border-color: transparent; color: var(--text); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.12); }
-[data-style="glass"] .btn-ghost:hover { background: rgba(255, 255, 255, 0.15); border-color: transparent; }
+[data-style="glass"] .btn-primary { box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), inset 0 -1px 1px rgba(0, 0, 0, 0.15), 0 2px 10px color-mix(in srgb, var(--accent) 35%, transparent); }
+[data-style="glass"] .btn-ghost,
+[data-style="glass"] .add-btn { background: var(--lg-fill); border-color: transparent; color: var(--text); box-shadow: var(--lg-edge-soft); }
+[data-style="glass"] .btn-ghost:hover,
+[data-style="glass"] .add-btn:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07)); border-color: transparent; }
 
-/* Eingabefelder in Dialogen: gefüllt, ohne Rahmen, Fokusring wie bei macOS */
+/* Eingabefelder in Dialogen: Glas, Fokusring wie bei macOS */
 [data-style="glass"] .field input,
 [data-style="glass"] .field select,
 [data-style="glass"] .field textarea {
-  border-radius: 10px;
-  background-color: rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.07);
   border-color: transparent;
+  box-shadow: var(--lg-edge-soft);
 }
 [data-style="glass"] .field input:focus,
 [data-style="glass"] .field select:focus,
-[data-style="glass"] .field textarea:focus {
+[data-style="glass"] .field textarea:focus,
+[data-style="glass"] .status-note:focus {
   border-color: transparent;
-  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--lg-edge-soft), 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 [data-style="glass"] .field select option { background: var(--panel); }
 [data-style="glass"] .switch:checked { background: #30d158; border-color: #30d158; }
-[data-style="glass"] .status-note { background: rgba(0, 0, 0, 0.2); }
-[data-style="glass"] .templates { background: rgba(0, 0, 0, 0.15); }
 
 /* Schmale, runde Scrollbalken wie unter macOS */
 [data-style="glass"] ::-webkit-scrollbar { width: 9px; height: 9px; }
 [data-style="glass"] ::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, 0.2); border-width: 2.5px; }
 [data-style="glass"] ::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.32); }
 [data-style="glass"] .panel-body:first-child::-webkit-scrollbar-track,
-[data-style="glass"] .ticket-search-bar[hidden] + .panel-body::-webkit-scrollbar-track { margin-top: calc(var(--head-h) + 16px); margin-bottom: 12px; }
+[data-style="glass"] .ticket-search-bar[hidden] + .panel-body::-webkit-scrollbar-track { margin-top: calc(var(--head-h) + 16px); margin-bottom: 14px; }
 
 /* ---- Flach: keine Schatten und Verläufe, Karten nur mit Rahmen */
 

@@ -3,6 +3,8 @@
 // Ende von app.css. boot.js setzt die Werte vom letzten Start schon vor dem
 // ersten Bild, damit beim Öffnen nichts in der Standardfarbe aufblitzt.
 
+import { setLiquidGlass } from './liquidglass.js'
+
 const CACHE_KEY = 'dayboard.appearance'
 
 /** colors: Hintergrund, Fläche, Akzent, zweiter Akzent – für die Vorschau. */
@@ -31,6 +33,7 @@ export function applyAppearance (cfg) {
   const root = document.documentElement
   root.dataset.theme = theme
   root.dataset.style = style
+  setLiquidGlass(style === 'glass')
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify({ theme, style }))
   } catch {
