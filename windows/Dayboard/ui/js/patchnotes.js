@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.3.2',
+    date: '16.10.2026',
+    items: [
+      ['Liquid Glass', 'Apple Glass hat jetzt echtes Liquid Glass: Die Panel-Köpfe schweben als Glaskapseln über der Liste, gescrollte Karten laufen darunter durch und werden am Rand wie durch eine Linse gebogen. Dazu Glanzkanten an Kapseln, Menüs und Dialogen.'],
+      ['Keine Farbe mehr über den Karten', 'Die Panels sind wieder ruhige, dunkle Flächen; vom Theme bleibt im Hintergrund nur noch ein Hauch Farbe. Die Werkzeugleiste oben rechts, die Ticketsuche, das Todo-Feld und „Erledigte entfernen“ sind Glaskapseln.']
+    ]
+  },
+  {
     version: '3.3.1',
     date: '16.10.2026',
     items: [

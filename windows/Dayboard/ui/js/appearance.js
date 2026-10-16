@@ -17,7 +17,7 @@ export const THEMES = [
 
 export const STYLES = [
   { id: 'standard', label: 'Standard', desc: 'Dunkle Flächen mit weichen Schatten – wie bisher.' },
-  { id: 'glass', label: 'Apple Glass', desc: 'Milchglas wie bei macOS: Farbe schimmert durch die Panels, Ampel-Knöpfe, runde Ecken.' },
+  { id: 'glass', label: 'Apple Glass', desc: 'Liquid Glass wie bei macOS: schwebende Glaskapseln mit Lichtbrechung, Ampel-Knöpfe, runde Ecken.' },
   { id: 'flat', label: 'Flach', desc: 'Ruhig und klar: keine Schatten, Karten nur mit Rahmen.' },
   { id: 'compact', label: 'Kompakt', desc: 'Dichter gesetzt – mehr Tickets auf einen Blick.' }
 ]
