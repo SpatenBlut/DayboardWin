@@ -4,7 +4,7 @@ import { api, on } from './api.js'
 import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel } from './state.js'
 import { $, fmtTime, icon, ICONS } from './util.js'
 import { initLayout, handleZoomKey, layout, toggleExpanded } from './layout.js'
-import { renderTickets, flushPendingNote, isStatusMenuOpen, initTicketSort, applyAutoStatus } from './tickets.js'
+import { renderTickets, flushPendingNote, isStatusMenuOpen, initTicketSort, applyAutoStatus, initTicketSearch, openSearch } from './tickets.js'
 import { renderMeetings } from './meetings.js'
 import { renderTodos, initTodos } from './todos.js'
 import { initSettings, openSettings, closeSettings, isSettingsOpen } from './settings.js'
@@ -132,6 +132,7 @@ function onKey (e) {
   if (ctrl && e.key.toLowerCase() === 'r') { e.preventDefault(); refreshAll() }
   if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); $('todo-input').focus() }
   if (ctrl && e.key === ',') { e.preventDefault(); openSettings() }
+  if (ctrl && e.key.toLowerCase() === 'f' && !isSettingsOpen()) { e.preventDefault(); closePopover(); openSearch() }
 }
 
 /* ------------------------------------------------------------- start */
@@ -150,6 +151,7 @@ async function init () {
   await initLayout()
   initTodos()
   initTicketSort()
+  initTicketSearch()
   initNotifications()
   initUpdates()
   showPatchNotes().catch(() => {})

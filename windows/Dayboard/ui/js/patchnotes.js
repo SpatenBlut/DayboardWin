@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.2.1',
+    date: '16.10.2026',
+    items: [
+      ['Tickets suchen mit Ctrl+F', 'Ctrl+F (oder die Lupe im Ticket-Kopf) öffnet eine Suche über der Ticketliste. Gesucht wird in Nummer (auch nur die Zahl), Titel, Melder, Bearbeiter, Notiz und Status. Mehrere Wörter müssen alle vorkommen. Enter öffnet den obersten Treffer, Esc schliesst die Suche.']
+    ]
+  },
+  {
     version: '3.2.0',
     date: '16.10.2026',
     items: [

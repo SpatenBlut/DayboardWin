@@ -250,6 +250,36 @@ body.maximized .resize-edge { display: none; }
 .panel-tool:hover, .panel-tool.active { color: var(--text); background: var(--panel-2); }
 .panel-tool:active { transform: scale(0.9); }
 .panel-tool + .panel-close { margin-left: 2px; }
+.panel-tool + .panel-tool { margin-left: 0; }
+
+/* Ticketsuche (Ctrl+F) über der Liste */
+.ticket-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 10px 0;
+  padding: 0 6px 0 10px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--faint);
+  transition: border-color 0.12s;
+}
+.ticket-search[hidden] { display: none; }
+.ticket-search:focus-within { border-color: rgba(91, 140, 255, 0.6); color: var(--muted); }
+.ticket-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.ticket-search input::-webkit-search-cancel-button { display: none; }
+.ts-hits { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Sortier-Menü: Kriterien als Boxen wie die Ticket-Karten, per Ziehen sortierbar */
 .sort-pop { width: 360px; }
