@@ -6,14 +6,17 @@
 //
 // SVG-Filter als backdrop-filter kann nur Chromium – also WebView2. Bis die
 // Karte steht, greift im CSS ein gewöhnlicher Unschärfe-Filter.
+//
+// Nur wo etwas darunter durchläuft, lohnt die Linse: Panel-Köpfe (die Liste
+// scrollt darunter) und Menüs. Grosse Flächen wie die Panels wären bei jedem
+// Scrollbild teuer und zeigen über dem ruhigen Hintergrund keinen Unterschied.
 
 const NS = 'http://www.w3.org/2000/svg'
 
 /** bezel: Breite des gebogenen Rands, scale: stärkste Verschiebung (×½ in px). */
 const KINDS = [
-  { sel: '.panel', bezel: 30, scale: 44, blur: 14, saturate: 1.6 },
-  { sel: '.panel-head, .titlebar-actions, .ticket-search, .todo-add, .clear-done', bezel: 16, scale: 26, blur: 5, saturate: 1.8 },
-  { sel: '.popover, .update-toast, .zoom-toast', bezel: 18, scale: 30, blur: 12, saturate: 1.8 }
+  { sel: '.panel-head', bezel: 16, scale: 26, blur: 5, saturate: 1.8 },
+  { sel: '.popover', bezel: 18, scale: 30, blur: 12, saturate: 1.8 }
 ]
 const SELECTOR = KINDS.map((k) => k.sel).join(', ')
 
@@ -36,7 +39,8 @@ function start () {
     for (const entry of entries) resized(entry.target)
   })
   added = new MutationObserver(sync)
-  added.observe(document.body, { childList: true, subtree: true })
+  // Menüs hängen direkt an <body>; Änderungen tiefer drin (Ticketliste) sind egal.
+  added.observe(document.body, { childList: true })
   sync()
 }
 

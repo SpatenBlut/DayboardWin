@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.3.4',
+    date: '16.10.2026',
+    items: [
+      ['Apple Glass deutlich schneller', 'Die teure Lichtbrechung läuft nur noch dort, wo wirklich etwas darunter durchscrollt: in den Panel-Köpfen und in Menüs. Die grossen Panels und der Hintergrund kommen ohne Echtzeit-Filter aus – das Scrollen ist viel leichter.'],
+      ['Genauer wie bei Apple', 'Glanzkante rundherum (oben links am hellsten), konzentrische Rundungen von Panel zu Karte, ruhigerer Farbschein.'],
+      ['Normale Fensterknöpfe', 'Die drei farbigen Punkte oben links sind weg; Minimieren, Maximieren und Schliessen sitzen wieder rechts.']
+    ]
+  },
+  {
     version: '3.3.3',
     date: '16.10.2026',
     items: [
