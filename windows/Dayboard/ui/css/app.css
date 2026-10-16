@@ -1484,11 +1484,11 @@ body.drag-active .panel-body { pointer-events: none; }
 .sp-card { height: 16px; border-radius: 5px; background: var(--panel-2); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35); }
 .sp-glass {
   background:
-    radial-gradient(80% 80% at 0% 0%, color-mix(in srgb, var(--accent) 60%, transparent), transparent 70%),
-    radial-gradient(80% 80% at 100% 100%, color-mix(in srgb, var(--accent-2) 55%, transparent), transparent 70%),
-    var(--bg);
+    radial-gradient(40% 45% at 35% 45%, color-mix(in srgb, var(--accent) 65%, transparent), transparent),
+    radial-gradient(40% 45% at 65% 58%, color-mix(in srgb, var(--accent-2) 60%, transparent), transparent),
+    color-mix(in srgb, var(--bg) 85%, #000);
 }
-.sp-glass .sp-card { border-radius: 8px; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.sp-glass .sp-card { border-radius: 8px; background: rgba(255, 255, 255, 0.1); border: 0.5px solid rgba(255, 255, 255, 0.2); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25); backdrop-filter: blur(6px); }
 .sp-flat .sp-card { background: transparent; border: 1px solid var(--line); box-shadow: none; border-radius: 3px; }
 .sp-compact { gap: 3px; }
 .sp-compact .sp-card { height: 9px; border-radius: 3px; }
@@ -1535,53 +1535,122 @@ body.drag-active .panel-body { pointer-events: none; }
 /* ================================================================ stile
    Unabhängig vom Theme: <html data-style="…">. „standard“ ist alles oben. */
 
-/* ---- Apple Glass: farbiger Hintergrund, durchscheinende Flächen mit Unschärfe */
+/* ---- Apple Glass: Milchglas wie bei macOS. Farbe nur hinter den Panels –
+   Ränder, Titelleiste und Zwischenräume bleiben ruhig. */
 
 :root[data-style="glass"] {
-  --panel-2: rgba(255, 255, 255, 0.06);
-  --panel-3: rgba(255, 255, 255, 0.1);
-  --tag: rgba(255, 255, 255, 0.07);
-  --line: rgba(255, 255, 255, 0.11);
-  --line-soft: rgba(255, 255, 255, 0.07);
-  --hover: rgba(255, 255, 255, 0.1);
-  --pop-bg: color-mix(in srgb, var(--panel) 70%, transparent);
+  /* Textfarben wie Apples „label / secondaryLabel / tertiaryLabel“ */
+  --text: rgba(255, 255, 255, 0.92);
+  --muted: rgba(235, 235, 245, 0.6);
+  --faint: rgba(235, 235, 245, 0.32);
+  --panel-2: rgba(255, 255, 255, 0.07);
+  --panel-3: rgba(255, 255, 255, 0.11);
+  --tag: rgba(255, 255, 255, 0.08);
+  --line: rgba(255, 255, 255, 0.1);
+  --line-soft: rgba(255, 255, 255, 0.06);
+  --hover: rgba(255, 255, 255, 0.11);
+  --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
+  --pop-bg: color-mix(in srgb, color-mix(in srgb, var(--bg) 70%, #2c2c2e) 72%, transparent);
   --raised: color-mix(in srgb, var(--panel) 70%, transparent);
-  --radius: 22px;
+  --radius: 24px;
   --radius-sm: 14px;
-  --radius-card: 16px;
-  --shadow: 0 20px 50px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  --glass-blur: blur(40px) saturate(180%);
+  --radius-card: 14px;
+  --shadow: 0 18px 40px rgba(0, 0, 0, 0.28), inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+  --shadow-lift: 0 30px 70px rgba(0, 0, 0, 0.5), inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
+  --glass-blur: blur(50px) saturate(190%);
+  --font-apple: -apple-system, "SF Pro Text", "SF Pro", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-apple-display: -apple-system, "SF Pro Display", "SF Pro", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 }
 
 [data-style="glass"] body {
+  background: color-mix(in srgb, var(--bg) 85%, #000);
+  font-family: var(--font-apple);
+  letter-spacing: -0.08px;
+}
+
+/* Die farbigen Lichter liegen in der Fläche der Panels und laufen aus, bevor
+   sie deren Rand erreichen – sichtbar nur durchs Glas, nie in den Ecken. */
+[data-style="glass"] .board::before {
+  content: "";
+  position: absolute;
+  inset: 2px var(--gap) var(--gap);
+  pointer-events: none;
   background:
-    radial-gradient(60vw 65vh at 6% -5%, color-mix(in srgb, var(--accent) 52%, transparent), transparent 70%),
-    radial-gradient(55vw 60vh at 102% 12%, color-mix(in srgb, var(--accent-2) 48%, transparent), transparent 70%),
-    radial-gradient(70vw 60vh at 50% 112%, color-mix(in srgb, color-mix(in srgb, var(--accent) 50%, var(--accent-2)) 38%, transparent), transparent 72%),
-    var(--bg);
+    radial-gradient(28% 42% at 20% 34%, color-mix(in srgb, var(--accent) 70%, transparent), transparent),
+    radial-gradient(26% 40% at 52% 66%, color-mix(in srgb, color-mix(in srgb, var(--accent) 50%, var(--accent-2)) 60%, transparent), transparent),
+    radial-gradient(28% 42% at 82% 38%, color-mix(in srgb, var(--accent-2) 70%, transparent), transparent);
+  filter: blur(30px);
+  opacity: 0.85;
 }
 
 [data-style="glass"] .panel {
-  background: color-mix(in srgb, var(--panel) 32%, transparent);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015) 50%, rgba(255, 255, 255, 0.03)),
+    color-mix(in srgb, var(--bg) 55%, transparent);
   backdrop-filter: var(--glass-blur);
-  border-color: rgba(255, 255, 255, 0.1);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
 }
+[data-style="glass"] .panel.dragging { border-color: rgba(255, 255, 255, 0.25); }
 
+/* Kopf wie eine macOS-Seitenleiste: grosser Titel, keine Trennlinie */
+[data-style="glass"] .panel-head { padding: 16px 12px 8px 20px; border-bottom: none; }
 [data-style="glass"] .panel-head h2,
 [data-style="glass"] .modal-head h2,
-[data-style="glass"] .page-head h3 { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.2px; }
+[data-style="glass"] .page-head h3 { font-family: var(--font-apple-display); letter-spacing: -0.4px; }
+[data-style="glass"] .panel-head h2 { font-size: 19px; font-weight: 700; }
+[data-style="glass"] .count { background: rgba(255, 255, 255, 0.1); color: var(--muted); }
+[data-style="glass"] .panel-body { padding: 6px 12px 14px; }
 
+[data-style="glass"] .icon-btn,
+[data-style="glass"] .panel-tool { border-radius: 999px; }
+
+/* Karten: leicht aufgehellte Fläche ohne Rahmen, wie Zeilen in Systemeinstellungen */
 [data-style="glass"] .card {
-  background: rgba(255, 255, 255, 0.055);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.065);
+  border-color: transparent;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
 }
 [data-style="glass"] .card:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, 0.1));
+  background: rgba(255, 255, 255, 0.11);
+  border-color: transparent;
+  transform: none;
 }
-[data-style="glass"] .card::after { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); }
+[data-style="glass"] .card::after { display: none; }
+[data-style="glass"] .card:active { transform: scale(0.99); }
+[data-style="glass"] .key { font-family: var(--font-apple); font-weight: 600; letter-spacing: 0; }
+[data-style="glass"] .prio,
+[data-style="glass"] .own-status { border-radius: 999px; }
 
+[data-style="glass"] .ticket-group,
+[data-style="glass"] .day-label { letter-spacing: -0.1px; }
+[data-style="glass"] .meeting { border-radius: 12px; }
+[data-style="glass"] .meeting:hover,
+[data-style="glass"] .todo:hover { background: rgba(255, 255, 255, 0.07); }
+[data-style="glass"] .todo { border-radius: 10px; }
+
+/* Ampel statt Windows-Knöpfen – links, wie am Mac */
+[data-style="glass"] .titlebar { padding-left: 18px; }
+[data-style="glass"] .window-controls { order: -1; align-self: center; gap: 8px; margin: 0 6px 0 0; }
+[data-style="glass"] .win-btn {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: 50%;
+  background: #28c840;
+  color: rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25);
+  cursor: default;
+}
+[data-style="glass"] .win-btn.close { order: 1; background: #ff5f57; }
+[data-style="glass"] #win-min { order: 2; background: #febc2e; }
+[data-style="glass"] #win-max { order: 3; }
+[data-style="glass"] .win-btn svg { width: 6px; height: 6px; opacity: 0; transition: opacity 0.1s; }
+[data-style="glass"] .win-btn svg * { stroke-width: 1.8; }
+[data-style="glass"] .window-controls:hover .win-btn svg { opacity: 1; }
+[data-style="glass"] .win-btn:hover,
+[data-style="glass"] .win-btn.close:hover { color: rgba(0, 0, 0, 0.6); filter: brightness(0.92); }
+[data-style="glass"] .win-btn.close:hover { background: #ff5f57; }
+
+/* Menüs, Popover, Dialoge: dichteres Glas, Auswahl in Akzentfarbe wie in macOS-Menüs */
 [data-style="glass"] .popover,
 [data-style="glass"] .status-pop,
 [data-style="glass"] .modal,
@@ -1589,27 +1658,66 @@ body.drag-active .panel-body { pointer-events: none; }
 [data-style="glass"] .zoom-toast {
   background: var(--pop-bg);
   backdrop-filter: var(--glass-blur);
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0 22px 60px rgba(0, 0, 0, 0.5), inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
 }
-[data-style="glass"] .popover { border-radius: 16px; }
-[data-style="glass"] .status-pop { border-radius: 22px; }
+[data-style="glass"] .popover { border-radius: 14px; }
+[data-style="glass"] .status-pop { border-radius: 18px; }
 [data-style="glass"] .modal { border-radius: 26px; }
-[data-style="glass"] .overlay { background: rgba(0, 0, 0, 0.3); backdrop-filter: blur(16px); }
+[data-style="glass"] .menu-item { border-radius: 7px; }
+[data-style="glass"] .menu-item:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+[data-style="glass"] .menu-item:hover:not(:disabled) .mark,
+[data-style="glass"] .menu-item:hover:not(:disabled) .hint { color: inherit; }
+[data-style="glass"] .menu-sep { height: 0.5px; margin: 5px 9px; background: rgba(255, 255, 255, 0.14); }
+[data-style="glass"] .overlay { background: rgba(0, 0, 0, 0.35); backdrop-filter: blur(20px) saturate(140%); }
+[data-style="glass"] .modal-head,
+[data-style="glass"] .modal-foot { border-color: rgba(255, 255, 255, 0.07); }
 [data-style="glass"] .modal-foot,
 [data-style="glass"] .settings-nav { background: rgba(255, 255, 255, 0.03); }
+[data-style="glass"] .settings-nav { border-right-color: rgba(255, 255, 255, 0.07); }
+[data-style="glass"] .settings-nav button { border-radius: 8px; }
+[data-style="glass"] .settings-nav button.active { background: var(--accent); color: var(--on-accent); }
+[data-style="glass"] .settings-nav button.active svg { color: inherit; }
+[data-style="glass"] .set-card { background: rgba(255, 255, 255, 0.05); border-color: transparent; border-radius: 14px; }
 
+/* Knöpfe: Pillen; Nebenknöpfe grau gefüllt statt umrandet */
 [data-style="glass"] .btn,
 [data-style="glass"] .clear-done,
 [data-style="glass"] .add-btn { border-radius: 999px; }
-[data-style="glass"] .btn-primary { box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+[data-style="glass"] .btn-primary { box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.3); }
+[data-style="glass"] .btn-ghost,
+[data-style="glass"] .clear-done { background: rgba(255, 255, 255, 0.1); border-color: transparent; color: var(--text); }
+[data-style="glass"] .btn-ghost:hover,
+[data-style="glass"] .clear-done:hover { background: rgba(255, 255, 255, 0.15); border-color: transparent; }
+
+/* Eingabefelder: gefüllt, ohne Rahmen, Fokusring wie bei macOS */
+[data-style="glass"] .todo-add { padding: 4px 12px 0; }
 [data-style="glass"] .todo-add input,
 [data-style="glass"] .field input,
 [data-style="glass"] .field select,
-[data-style="glass"] .ticket-search { border-radius: 12px; }
+[data-style="glass"] .field textarea,
+[data-style="glass"] .ticket-search {
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: transparent;
+}
+[data-style="glass"] .todo-add input:focus,
+[data-style="glass"] .field input:focus,
+[data-style="glass"] .field select:focus,
+[data-style="glass"] .field textarea:focus,
+[data-style="glass"] .ticket-search:focus-within {
+  border-color: transparent;
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent);
+}
 [data-style="glass"] .field select option { background: var(--panel); }
+[data-style="glass"] .switch:checked { background: #30d158; border-color: #30d158; }
 [data-style="glass"] .status-note { background: rgba(0, 0, 0, 0.2); }
 [data-style="glass"] .templates { background: rgba(0, 0, 0, 0.15); }
+
+/* Schmale, runde Scrollbalken wie unter macOS */
+[data-style="glass"] ::-webkit-scrollbar { width: 9px; height: 9px; }
+[data-style="glass"] ::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, 0.2); border-width: 2.5px; }
+[data-style="glass"] ::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.32); }
 
 /* ---- Flach: keine Schatten und Verläufe, Karten nur mit Rahmen */
 

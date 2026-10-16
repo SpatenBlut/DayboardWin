@@ -326,8 +326,7 @@ function build () {
     el('div', 'look-label', 'Theme'),
     card(themeGrid),
     el('div', 'look-label', 'Stil'),
-    card(styleGrid),
-    hint('Theme und Stil lassen sich frei kombinieren, z. B. „Grau × Pink“ mit „Apple Glass“. Gespeichert wird sofort.'))
+    card(styleGrid))
 
   // Jira
   const queueRow = el('div', 'row')

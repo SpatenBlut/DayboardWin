@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.3.1',
+    date: '16.10.2026',
+    items: [
+      ['Apple Glass überarbeitet', 'Die Farbe liegt jetzt nur noch hinter den Panels und scheint durchs Milchglas – die Ecken und der Rand bleiben ruhig. Dazu Ampel-Knöpfe links wie am Mac, grosse Panel-Titel, Karten ohne Rahmen, Menüs mit farbiger Auswahl und Eingabefelder mit macOS-Fokusring.'],
+      ['Darstellung aufgeräumt', 'Der Hinweistext unter den Stilen ist weg.']
+    ]
+  },
+  {
     version: '3.3.0',
     date: '16.10.2026',
     items: [
