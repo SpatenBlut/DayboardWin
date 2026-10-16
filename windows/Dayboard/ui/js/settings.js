@@ -6,6 +6,7 @@ import { api } from './api.js'
 import { state, saveTicketStatus, ensureDefaults } from './state.js'
 import { $, el, icon, ICONS, clamp, validColor, startRowDrag } from './util.js'
 import { showAllPatchNotes } from './patchnotes.js'
+import { THEMES, STYLES, themeOf, styleOf, applyAppearance } from './appearance.js'
 
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 
@@ -14,6 +15,7 @@ const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hid
 const PAGES = [
   { id: 'status', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
   { id: 'templates', label: 'Notizen', desc: 'Kurze Notizen, die du mit einem Klick auf ein Ticket setzt.', icon: svg('<path d="M3 2.8h10a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H8.2L5 13.6v-2.4H3A1.2 1.2 0 0 1 1.8 10V4A1.2 1.2 0 0 1 3 2.8z"/><path d="M4.8 5.8h6.4M4.8 8.2h4"/>') },
+  { id: 'appearance', label: 'Darstellung', desc: 'Farben und Stil der Oberfläche – wirkt sofort.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 0 0 12.4z" fill="currentColor" stroke="none"/>') },
   { id: 'jira', label: 'Jira', desc: 'Verbindung und Quelle der Tickets.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
   { id: 'calendar', label: 'Kalender', desc: 'Woher die Meetings kommen und welche Tage angezeigt werden.', icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') },
   { id: 'system', label: 'System', desc: 'Start mit Windows und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
@@ -195,6 +197,60 @@ function renderTemplateEditor () {
   box.dataset.rendered = '1'
 }
 
+/* ---------------------------------------------------------- darstellung */
+
+/** Theme oder Stil übernehmen: sofort zeigen und speichern (ohne „Speichern“). */
+async function setAppearance (changes) {
+  state.config = { ...state.config, ...changes }
+  applyAppearance(state.config)
+  renderAppearance()
+  try {
+    state.config = ensureDefaults({ ...(await api.setConfig(state.config)), ...changes })
+  } catch (err) {
+    api.log(`Darstellung nicht gespeichert: ${err.message}`)
+  }
+}
+
+function renderAppearance () {
+  const themes = $('theme-grid')
+  const styles = $('style-grid')
+  if (!themes || !styles) return
+  const theme = themeOf(state.config)
+  const style = styleOf(state.config)
+
+  themes.replaceChildren(...THEMES.map((t) => {
+    const [bg, surface, accent, accent2] = t.colors
+    const tile = el('button', `look-tile${t.id === theme ? ' on' : ''}`)
+    tile.type = 'button'
+    tile.title = t.label
+    const preview = el('span', 'theme-preview')
+    preview.style.background = `radial-gradient(120% 90% at 100% 0%, ${accent2}55, transparent 60%), radial-gradient(110% 90% at 0% 100%, ${accent}40, transparent 60%), ${bg}`
+    const panel = el('span', 'tp-panel')
+    panel.style.background = surface
+    const bar = el('span', 'tp-bar')
+    bar.style.background = accent
+    const dot = el('span', 'tp-dot')
+    dot.style.background = accent2
+    panel.append(bar, dot)
+    preview.appendChild(panel)
+    tile.append(preview, el('span', 'look-name', t.label))
+    tile.addEventListener('click', () => setAppearance({ theme: t.id }))
+    return tile
+  }))
+
+  styles.replaceChildren(...STYLES.map((s) => {
+    const tile = el('button', `look-tile style-tile${s.id === style ? ' on' : ''}`)
+    tile.type = 'button'
+    const preview = el('span', `style-preview sp-${s.id}`)
+    for (let i = 0; i < (s.id === 'compact' ? 4 : 2); i++) preview.appendChild(el('span', 'sp-card'))
+    const text = el('span', 'look-text')
+    text.append(el('span', 'look-name', s.label), el('span', 'look-desc', s.desc))
+    tile.append(preview, text)
+    tile.addEventListener('click', () => setAppearance({ style: s.id }))
+    return tile
+  }))
+}
+
 function addButton (label, onClick) {
   const btn = el('button', 'add-btn')
   btn.type = 'button'
@@ -260,6 +316,18 @@ function build () {
       $('template-editor').querySelector('.edit-row:last-child .grow')?.focus()
     })),
     hint('Erscheinen im Status-Menü unter dem Kommentarfeld. Ein Klick setzt den Text als Kommentar und färbt ihn. „Custom“ ist fest (frei getippter Text) und lässt sich ziehen. Die Reihenfolge gilt auch beim Sortieren nach Notiz.'))
+
+  // Darstellung
+  const themeGrid = el('div', 'look-grid themes')
+  themeGrid.id = 'theme-grid'
+  const styleGrid = el('div', 'look-grid styles')
+  styleGrid.id = 'style-grid'
+  page.appearance.append(
+    el('div', 'look-label', 'Theme'),
+    card(themeGrid),
+    el('div', 'look-label', 'Stil'),
+    card(styleGrid),
+    hint('Theme und Stil lassen sich frei kombinieren, z. B. „Grau × Pink“ mit „Apple Glass“. Gespeichert wird sofort.'))
 
   // Jira
   const queueRow = el('div', 'row')
@@ -432,6 +500,7 @@ export async function openSettings () {
 
   renderStatusEditor()
   renderTemplateEditor()
+  renderAppearance()
   for (const id of ['cfg-jira-mode', 'cfg-cal-source', 'cfg-range-mode']) $(id).addEventListener('change', toggleRows)
   for (const id of ['cfg-week-from', 'cfg-week-to']) $(id).addEventListener('change', updateRangeHint)
   toggleRows()

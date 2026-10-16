@@ -12,6 +12,7 @@ import { initNotifications, loadNotifications } from './notifications.js'
 import { closePopover } from './popover.js'
 import { renderState } from './panels.js'
 import { showPatchNotes } from './patchnotes.js'
+import { applyAppearance } from './appearance.js'
 
 let refreshTimer = null
 let firstLoad = true
@@ -141,6 +142,7 @@ async function init () {
   initWindow()
 
   state.config = ensureDefaults(await api.getConfig())
+  applyAppearance(state.config)
   if (migrateStatusModel(state.config)) {
     api.log(`status-ablauf eingerichtet: ${state.config.ownStatuses.map((s) => s.id).join(', ')}`)
     state.config = ensureDefaults(await api.setConfig(state.config))

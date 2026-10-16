@@ -5,6 +5,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;" />
   <title>Dayboard</title>
   <link rel="stylesheet" href="css/app.css" />
+  <!-- Theme/Stil vor dem ersten Bild setzen, damit nichts aufblitzt -->
+  <script src="js/boot.js"></script>
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
@@ -67,11 +69,13 @@
         <button class="panel-close" type="button" title="Schliessen (über „Ansicht“ wieder öffnen)" aria-label="Panel schliessen"></button>
       </div>
       <div class="panel-content">
-        <div class="ticket-search" id="ticket-search" hidden>
-          <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          <input id="ticket-search-input" type="search" placeholder="Nummer, Titel, Melder, Notiz …" autocomplete="off" spellcheck="false" aria-label="Tickets suchen">
-          <span class="ts-hits" id="ticket-search-hits"></span>
-          <button class="icon-btn ts-close" id="ticket-search-close" type="button" title="Suche schliessen (Esc)" aria-label="Suche schliessen"></button>
+        <div class="ticket-search-bar" id="ticket-search" hidden>
+          <div class="ticket-search">
+            <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <input id="ticket-search-input" type="search" placeholder="Nummer, Titel, Melder, Notiz …" autocomplete="off" spellcheck="false" aria-label="Tickets suchen">
+            <span class="ts-hits" id="ticket-search-hits"></span>
+            <button class="icon-btn ts-close" id="ticket-search-close" type="button" title="Suche schliessen (Esc)" aria-label="Suche schliessen"></button>
+          </div>
         </div>
         <div class="panel-body" id="tickets"></div>
       </div>

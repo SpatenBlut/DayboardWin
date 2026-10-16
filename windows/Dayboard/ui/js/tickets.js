@@ -671,7 +671,6 @@ function groupHeader (group, collapsed) {
   dot.style.setProperty('--st-color', validColor(group.def?.color || '#5c626d'))
   const label = group.def ? (group.def.default ? 'Kein Status' : group.def.label || group.def.menu) : 'Unbekannter Status'
   head.append(chevron, dot, el('span', 'tg-label', label), el('span', 'tg-count', String(group.issues.length)))
-  if (group.def?.menu && !group.def.default) head.appendChild(el('span', 'tg-desc', group.def.menu))
   head.addEventListener('click', () => {
     const list = collapsedGroups().filter((id) => id !== group.id)
     if (!collapsed) list.push(group.id)

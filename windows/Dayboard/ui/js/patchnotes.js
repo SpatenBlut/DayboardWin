@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.3.0',
+    date: '16.10.2026',
+    items: [
+      ['Themes und Stile', 'Unter Einstellungen › Darstellung gibt es neu Themes (Mitternacht, Grau × Pink, Graphit × Mint, Lila Nacht, Nord, Kupfer) und Stile (Standard, Apple Glass, Flach, Kompakt). Beides lässt sich frei kombinieren und wirkt sofort.'],
+      ['Apple Glass', 'Durchscheinende Flächen mit Unschärfe vor einem farbigen Hintergrund, runde Ecken und Knöpfe wie bei macOS.'],
+      ['Suche sauberer', 'Die Suchleiste hat jetzt eine eigene Zeile mit Trennlinie. Beim Scrollen verschwinden die Karten sauber darunter, statt am Suchfeld zu kleben.'],
+      ['Ruhigere Gruppenköpfe', 'Der Beschreibungstext rechts im Gruppenkopf (z. B. „Muss ich machen“) ist weg.']
+    ]
+  },
+  {
     version: '3.2.1',
     date: '16.10.2026',
     items: [
