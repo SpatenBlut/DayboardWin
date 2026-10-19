@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.3.6',
+    date: '19.10.2026',
+    items: [
+      ['Farbe in Bewegung', 'Hinter den Panels von Apple Glass ziehen jetzt langsam weiche Farbflächen in den Farben des Themes vorbei – so sieht man das Theme wieder, statt nur grauem Glas. Bei „Bewegung reduzieren“ in Windows stehen sie still.']
+    ]
+  },
+  {
     version: '3.3.5',
     date: '19.10.2026',
     items: [

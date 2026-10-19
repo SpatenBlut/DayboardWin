@@ -1588,6 +1588,64 @@ body.drag-active .panel-body { pointer-events: none; }
   letter-spacing: -0.08px;
 }
 
+/* Wandernde Farbflächen in Akzent und zweitem Akzent hinter den Panels – so
+   zeigt sich das Theme auch über grauem Acryl. Nur transform wird animiert:
+   Das rechnet die Grafikkarte, die Seite selbst wird nicht neu gezeichnet. */
+.aurora { display: none; }
+[data-style="glass"] .aurora {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.aurora i {
+  position: absolute;
+  width: 72vmax;
+  height: 72vmax;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--blob), transparent);
+  will-change: transform;
+  animation: aurora-a 38s ease-in-out infinite alternate;
+}
+.aurora i:nth-child(1) {
+  --blob: color-mix(in srgb, var(--accent) 52%, transparent);
+  left: -22vmax; top: -30vmax;
+}
+.aurora i:nth-child(2) {
+  --blob: color-mix(in srgb, var(--accent-2) 48%, transparent);
+  right: -24vmax; bottom: -32vmax;
+  animation-name: aurora-b;
+  animation-duration: 46s;
+}
+.aurora i:nth-child(3) {
+  --blob: color-mix(in srgb, color-mix(in srgb, var(--accent) 50%, var(--accent-2)) 34%, transparent);
+  width: 56vmax; height: 56vmax;
+  left: 30%; top: 20%;
+  animation-name: aurora-c;
+  animation-duration: 54s;
+}
+@keyframes aurora-a {
+  50% { transform: translate(28vw, 22vh) scale(1.12); }
+  to { transform: translate(52vw, 8vh) scale(0.94); }
+}
+@keyframes aurora-b {
+  50% { transform: translate(-30vw, -18vh) scale(0.9); }
+  to { transform: translate(-50vw, -40vh) scale(1.1); }
+}
+@keyframes aurora-c {
+  33% { transform: translate(-34vw, 18vh) scale(1.15); }
+  66% { transform: translate(14vw, -26vh) scale(0.85); }
+  to { transform: translate(-12vw, -6vh) scale(1.05); }
+}
+/* Hinter einem offenen Dialog stillhalten – dessen Weichzeichner müsste sonst
+   in jedem Bild über das ganze Fenster neu gerechnet werden. */
+body:has(> .overlay:not([hidden])) .aurora i { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .aurora i { animation: none !important; }
+}
+
 /* ---- Titelleiste: keine Fensterknöpfe, die Werkzeugkapsel sitzt ganz rechts.
    Schliessen mit Alt+F4, Maximieren per Doppelklick auf die Titelleiste. */
 
