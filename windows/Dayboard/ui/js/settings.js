@@ -7,6 +7,7 @@ import { state, saveTicketStatus, ensureDefaults } from './state.js'
 import { $, el, icon, ICONS, clamp, validColor, startRowDrag } from './util.js'
 import { showAllPatchNotes } from './patchnotes.js'
 import { THEMES, STYLES, themeOf, styleOf, applyAppearance } from './appearance.js'
+import { BACKDROPS, backdropOf } from './backdrop.js'
 
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 
@@ -249,6 +250,21 @@ function renderAppearance () {
     tile.addEventListener('click', () => setAppearance({ style: s.id }))
     return tile
   }))
+
+  // Hintergrund gibt es nur bei Apple Glass – nur dort ist die Seite durchsichtig.
+  const backdrops = $('backdrop-grid')
+  const box = backdrops.parentElement
+  box.hidden = box.previousElementSibling.hidden = style !== 'glass'
+  const backdrop = backdropOf(state.config)
+  backdrops.replaceChildren(...BACKDROPS.map((b) => {
+    const tile = el('button', `look-tile style-tile${b.id === backdrop ? ' on' : ''}`)
+    tile.type = 'button'
+    const text = el('span', 'look-text')
+    text.append(el('span', 'look-name', b.label), el('span', 'look-desc', b.desc))
+    tile.append(el('span', `style-preview bd-preview bd-${b.id}`), text)
+    tile.addEventListener('click', () => setAppearance({ backdrop: b.id }))
+    return tile
+  }))
 }
 
 function addButton (label, onClick) {
@@ -322,11 +338,15 @@ function build () {
   themeGrid.id = 'theme-grid'
   const styleGrid = el('div', 'look-grid styles')
   styleGrid.id = 'style-grid'
+  const backdropGrid = el('div', 'look-grid styles')
+  backdropGrid.id = 'backdrop-grid'
   page.appearance.append(
     el('div', 'look-label', 'Theme'),
     card(themeGrid),
     el('div', 'look-label', 'Stil'),
-    card(styleGrid))
+    card(styleGrid),
+    el('div', 'look-label', 'Hintergrund'),
+    card(backdropGrid))
 
   // Jira
   const queueRow = el('div', 'row')

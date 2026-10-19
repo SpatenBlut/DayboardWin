@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.3.7',
+    date: '19.10.2026',
+    items: [
+      ['Licht hinter dem Glas', 'Die Farbe liegt jetzt wie dein Wallpaper hinter dem Glas: weich verwischt und gedämpft statt grell über allem.'],
+      ['Drei Hintergründe zur Wahl', 'Unter Einstellungen → Darstellung → Hintergrund: Nordlicht (wehende Lichtvorhänge), Wellen (gleitende Farbwellen), Glühwürmchen (aufsteigende, pulsierende Lichtpunkte) – oder Aus.']
+    ]
+  },
+  {
     version: '3.3.6',
     date: '19.10.2026',
     items: [

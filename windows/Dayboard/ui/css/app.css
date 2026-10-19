@@ -1495,6 +1495,30 @@ body.drag-active .panel-body { pointer-events: none; }
 .sp-compact { gap: 3px; }
 .sp-compact .sp-card { height: 9px; border-radius: 3px; }
 
+/* Vorschau der bewegten Hintergründe (nur Apple Glass) */
+.set-card[hidden], .look-label[hidden] { display: none; }
+.bd-preview { --a: color-mix(in srgb, var(--accent) 70%, transparent); --b: color-mix(in srgb, var(--accent-2) 65%, transparent); background-color: color-mix(in srgb, var(--bg) 85%, #000); }
+.bd-aurora {
+  background-image:
+    radial-gradient(45% 22% at 32% 62%, var(--a), transparent),
+    radial-gradient(40% 18% at 70% 48%, var(--b), transparent),
+    linear-gradient(transparent 30%, color-mix(in srgb, var(--accent) 18%, transparent) 60%, transparent 66%);
+}
+.bd-waves {
+  background-image:
+    radial-gradient(90% 40% at 25% 100%, var(--a), transparent),
+    radial-gradient(90% 34% at 80% 82%, var(--b), transparent);
+}
+.bd-embers {
+  background-image:
+    radial-gradient(5px 5px at 22% 70%, var(--accent), transparent),
+    radial-gradient(4px 4px at 48% 38%, var(--accent-2), transparent),
+    radial-gradient(6px 6px at 72% 62%, var(--accent), transparent),
+    radial-gradient(3px 3px at 84% 26%, var(--accent-2), transparent),
+    radial-gradient(4px 4px at 34% 22%, var(--accent), transparent),
+    radial-gradient(80% 40% at 50% 115%, color-mix(in srgb, var(--accent) 35%, transparent), transparent);
+}
+
 /* ================================================================ themes
    Ein Theme setzt nur Grundfarben; alles andere leitet sich in :root davon ab.
    Gesetzt als <html data-theme="…">, „midnight“ ist der Standard oben. */
@@ -1588,63 +1612,20 @@ body.drag-active .panel-body { pointer-events: none; }
   letter-spacing: -0.08px;
 }
 
-/* Wandernde Farbflächen in Akzent und zweitem Akzent hinter den Panels – so
-   zeigt sich das Theme auch über grauem Acryl. Nur transform wird animiert:
-   Das rechnet die Grafikkarte, die Seite selbst wird nicht neu gezeichnet. */
-.aurora { display: none; }
-[data-style="glass"] .aurora {
+/* Bewegtes Licht in den Theme-Farben (js/backdrop.js) – liegt wie das
+   Wallpaper hinter dem Glas: klein gezeichnet, verwischt, gedämpft. */
+.backdrop { display: none; }
+[data-style="glass"] .backdrop {
   display: block;
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: -1;
-  overflow: hidden;
   pointer-events: none;
+  opacity: 0.7;
 }
-.aurora i {
-  position: absolute;
-  width: 72vmax;
-  height: 72vmax;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--blob), transparent);
-  will-change: transform;
-  animation: aurora-a 38s ease-in-out infinite alternate;
-}
-.aurora i:nth-child(1) {
-  --blob: color-mix(in srgb, var(--accent) 52%, transparent);
-  left: -22vmax; top: -30vmax;
-}
-.aurora i:nth-child(2) {
-  --blob: color-mix(in srgb, var(--accent-2) 48%, transparent);
-  right: -24vmax; bottom: -32vmax;
-  animation-name: aurora-b;
-  animation-duration: 46s;
-}
-.aurora i:nth-child(3) {
-  --blob: color-mix(in srgb, color-mix(in srgb, var(--accent) 50%, var(--accent-2)) 34%, transparent);
-  width: 56vmax; height: 56vmax;
-  left: 30%; top: 20%;
-  animation-name: aurora-c;
-  animation-duration: 54s;
-}
-@keyframes aurora-a {
-  50% { transform: translate(28vw, 22vh) scale(1.12); }
-  to { transform: translate(52vw, 8vh) scale(0.94); }
-}
-@keyframes aurora-b {
-  50% { transform: translate(-30vw, -18vh) scale(0.9); }
-  to { transform: translate(-50vw, -40vh) scale(1.1); }
-}
-@keyframes aurora-c {
-  33% { transform: translate(-34vw, 18vh) scale(1.15); }
-  66% { transform: translate(14vw, -26vh) scale(0.85); }
-  to { transform: translate(-12vw, -6vh) scale(1.05); }
-}
-/* Hinter einem offenen Dialog stillhalten – dessen Weichzeichner müsste sonst
-   in jedem Bild über das ganze Fenster neu gerechnet werden. */
-body:has(> .overlay:not([hidden])) .aurora i { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) {
-  .aurora i { animation: none !important; }
-}
+[data-style="glass"] .backdrop[hidden] { display: none; }
 
 /* ---- Titelleiste: keine Fensterknöpfe, die Werkzeugkapsel sitzt ganz rechts.
    Schliessen mit Alt+F4, Maximieren per Doppelklick auf die Titelleiste. */

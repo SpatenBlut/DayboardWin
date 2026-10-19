@@ -4,6 +4,7 @@
 // ersten Bild, damit beim Öffnen nichts in der Standardfarbe aufblitzt.
 
 import { api } from './api.js'
+import { backdropOf, setBackdrop } from './backdrop.js'
 import { setLiquidGlass } from './liquidglass.js'
 
 const CACHE_KEY = 'dayboard.appearance'
@@ -35,6 +36,8 @@ export function applyAppearance (cfg) {
   root.dataset.theme = theme
   root.dataset.style = style
   setLiquidGlass(style === 'glass')
+  // Bewegtes Licht hinter dem Glas – nur dort, wo die Seite durchsichtig ist.
+  setBackdrop(style === 'glass' ? backdropOf(cfg) : 'off')
   // Acrylglas von Windows hinter dem Fenster – die Seite ist dann durchsichtig.
   api.setGlass(style === 'glass').catch(() => {})
   try {
