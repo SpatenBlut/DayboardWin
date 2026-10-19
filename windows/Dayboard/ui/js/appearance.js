@@ -3,6 +3,7 @@
 // Ende von app.css. boot.js setzt die Werte vom letzten Start schon vor dem
 // ersten Bild, damit beim Öffnen nichts in der Standardfarbe aufblitzt.
 
+import { api } from './api.js'
 import { setLiquidGlass } from './liquidglass.js'
 
 const CACHE_KEY = 'dayboard.appearance'
@@ -19,7 +20,7 @@ export const THEMES = [
 
 export const STYLES = [
   { id: 'standard', label: 'Standard', desc: 'Dunkle Flächen mit weichen Schatten – wie bisher.' },
-  { id: 'glass', label: 'Apple Glass', desc: 'Liquid Glass wie bei macOS: schwebende Glaskapseln mit Lichtbrechung, Ampel-Knöpfe, runde Ecken.' },
+  { id: 'glass', label: 'Apple Glass', desc: 'Liquid Glass wie bei macOS: Acrylglas hinter dem Fenster, schwebende Glaskapseln mit Lichtbrechung, runde Ecken.' },
   { id: 'flat', label: 'Flach', desc: 'Ruhig und klar: keine Schatten, Karten nur mit Rahmen.' },
   { id: 'compact', label: 'Kompakt', desc: 'Dichter gesetzt – mehr Tickets auf einen Blick.' }
 ]
@@ -34,6 +35,8 @@ export function applyAppearance (cfg) {
   root.dataset.theme = theme
   root.dataset.style = style
   setLiquidGlass(style === 'glass')
+  // Acrylglas von Windows hinter dem Fenster – die Seite ist dann durchsichtig.
+  api.setGlass(style === 'glass').catch(() => {})
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify({ theme, style }))
   } catch {

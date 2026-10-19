@@ -26,6 +26,14 @@ public sealed class MainWindow : Window
     private readonly DispatcherTimer _boundsTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     // Alle 5 Minuten nach Updates sehen – ein neues Release erscheint so fast sofort.
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    private readonly WindowChrome _chrome = new()
+    {
+        CaptionHeight = 0,
+        ResizeBorderThickness = new Thickness(0),
+        CornerRadius = new CornerRadius(0),
+        UseAeroCaptionButtons = false
+    };
+    private bool _glass;
 
     public MainWindow(Updater updater)
     {
@@ -34,7 +42,6 @@ public sealed class MainWindow : Window
         Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/assets/dayboard.ico"));
         MinWidth = 720;
         MinHeight = 520;
-        Background = new SolidColorBrush(WindowColor);
         // Bewusst NICHT WindowStyle.None: Windows animiert Maximieren,
         // Wiederherstellen und Minimieren nur bei Fenstern mit Titelleisten-Stil.
         // Die sichtbare Titelleiste entfernt stattdessen WindowChrome – die
@@ -43,25 +50,21 @@ public sealed class MainWindow : Window
         ResizeMode = ResizeMode.CanResize;
 
         // Kein sichtbarer Systemrahmen, aber Andocken, Schatten und Animationen von Windows.
-        WindowChrome.SetWindowChrome(this, new WindowChrome
-        {
-            CaptionHeight = 0,
-            ResizeBorderThickness = new Thickness(0),
-            GlassFrameThickness = new Thickness(0, 0, 0, 1),
-            CornerRadius = new CornerRadius(0),
-            UseAeroCaptionButtons = false
-        });
+        WindowChrome.SetWindowChrome(this, _chrome);
 
         WindowBounds.Restore(this, WindowFile, 1180, 820);
 
-        _web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x0e, 0x0f, 0x13);
         _root.Children.Add(_web);
         Content = _root;
+        // Schon vor dem ersten Bild im richtigen Stil, damit nichts aufblitzt.
+        SetGlass(ConfigService.Load().Str("style") == "glass");
 
         SourceInitialized += (_, _) =>
         {
             Native.StyleWindow(this);
             Native.FitMaximizedToWorkArea(this);
+            Native.KeepBackdropActive(this, () => _glass);
+            Native.SetAcrylic(this, _glass);
         };
         Loaded += async (_, _) =>
         {
@@ -191,6 +194,23 @@ public sealed class MainWindow : Window
         Topmost = true;
         Topmost = false;
         Focus();
+    }
+
+    /// <summary>
+    /// Stil „Apple Glass“: Fenster und Oberfläche durchsichtig, dahinter
+    /// Acrylglas von Windows. Sonst die gewohnte dunkle Fläche.
+    /// </summary>
+    public void SetGlass(bool on)
+    {
+        _glass = on;
+        Background = on ? Brushes.Transparent : new SolidColorBrush(WindowColor);
+        _web.DefaultBackgroundColor = on
+            ? System.Drawing.Color.Transparent
+            : System.Drawing.Color.FromArgb(WindowColor.R, WindowColor.G, WindowColor.B);
+        // Acryl braucht einen Glasrahmen über das ganze Fenster; sonst reicht
+        // eine Zeile, damit Windows den Fensterschatten zeichnet.
+        _chrome.GlassFrameThickness = on ? new Thickness(-1) : new Thickness(0, 0, 0, 1);
+        Native.SetAcrylic(this, on);
     }
 
     public void ToggleMaximize() =>

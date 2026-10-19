@@ -76,6 +76,7 @@ export const api = {
   toggleMaximize: () => call('window.toggleMaximize'),
   isMaximized: () => call('window.isMaximized'),
   close: () => call('window.close'),
+  setGlass: (on) => call('window.setGlass', !!on),
   startResize: (edge) => call('window.startResize', edge),
   log: (text) => call('log', String(text))
 }

@@ -179,6 +179,9 @@ public sealed class Bridge
             case "window.close":
                 _window.Close();
                 return null;
+            case "window.setGlass":
+                _window.SetGlass(Arg(args, 0)?.GetValue<bool>() == true);
+                return null;
             case "window.startResize":
                 Native.BeginSystemDrag(_window, ArgStr(args, 0));
                 return null;

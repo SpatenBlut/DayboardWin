@@ -96,6 +96,50 @@ internal static class Native
         DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int)); // DWMWA_WINDOW_CORNER_PREFERENCE = ROUND
     }
 
+    private const int WM_NCACTIVATE = 0x0086;
+    private const int WM_DEFNCACTIVATE = -1; // lParam: Rahmen nicht neu zeichnen
+
+    /// <summary>
+    /// Acrylglas von Windows 11 hinter dem ganzen Fenster (Stil „Apple Glass“):
+    /// Der Desktop scheint verschwommen durch – wie bei macOS-Fenstern. Die
+    /// Oberfläche muss dafür durchsichtig sein (siehe MainWindow.SetGlass).
+    /// </summary>
+    public static void SetAcrylic(Window window, bool on)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        var type = on ? 3 : 1; // DWMSBT_TRANSIENTWINDOW (Acryl) : DWMSBT_NONE
+        DwmSetWindowAttribute(hwnd, 38, ref type, sizeof(int)); // DWMWA_SYSTEMBACKDROP_TYPE
+        // Im Glasrahmen zeichnet Windows sonst seine eigenen (halb durchsichtigen)
+        // Fensterknöpfe oben rechts. Ohne Systemmenü bleiben sie weg.
+        var style = GetWindowLong(hwnd, GWL_STYLE);
+        SetWindowLong(hwnd, GWL_STYLE, on ? style & ~WS_SYSMENU : style | WS_SYSMENU);
+    }
+
+    private const int GWL_STYLE = -16;
+    private const int WS_SYSMENU = 0x00080000;
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+
+    /// <summary>
+    /// Windows zeigt Acryl nur im aktiven Fenster und füllt sonst grau. Das
+    /// Board steht aber meist im Hintergrund offen – darum meldet das Fenster
+    /// sich gegenüber DWM immer als aktiv, solange <paramref name="keep"/> gilt.
+    /// </summary>
+    public static void KeepBackdropActive(Window window, Func<bool> keep)
+    {
+        var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
+        source?.AddHook((IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
+        {
+            if (msg != WM_NCACTIVATE || wParam != IntPtr.Zero || !keep()) return IntPtr.Zero;
+            handled = true;
+            // „Aktiv“ an DefWindowProc; den Fokuswechsel selbst lässt das unberührt.
+            return DefWindowProc(hwnd, WM_NCACTIVATE, 1, WM_DEFNCACTIVATE);
+        });
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
     /// <summary>Startet die native Größenänderung/Verschiebung an der angegebenen Kante.</summary>
     public static void BeginSystemDrag(Window window, string edge)
     {

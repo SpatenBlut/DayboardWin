@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.3.5',
+    date: '19.10.2026',
+    items: [
+      ['Echtes Glas hinter dem Fenster', 'Apple Glass nutzt jetzt das Acrylglas von Windows 11: Desktop und Fenster dahinter scheinen verschwommen durch, wie bei macOS – auch wenn Dayboard gerade nicht im Vordergrund ist.'],
+      ['Ruhiger und klarer', 'Kein Farbschleier mehr, feinere Lichtkanten statt dicker weisser Ränder, Karten als ruhige helle Flächen. Was unter die Panel-Köpfe scrollt, blendet weich aus statt dunkel zu werden.'],
+      ['Werkzeuge ganz rechts', 'In Apple Glass sind Minimieren, Maximieren und Schliessen weg; Glocke, Ansicht, Aktualisieren und Einstellungen sitzen an ihrer Stelle. Schliessen mit Alt+F4, Maximieren per Doppelklick auf die Titelleiste.']
+    ]
+  },
+  {
     version: '3.3.4',
     date: '16.10.2026',
     items: [
