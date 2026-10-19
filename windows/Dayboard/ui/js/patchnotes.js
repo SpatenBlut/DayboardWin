@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.3.9',
+    date: '19.10.2026',
+    items: [
+      ['Glas in Farbe statt Grau', 'Apple Glass liegt jetzt auf einer Grundfläche im Ton deines Themes – wie ein Wallpaper beim iPhone: Mitternacht wird Indigo, Grau × Pink ein tiefes Rosé. Panels, Köpfe und Karten nehmen diesen Farbton an statt grau-weiss zu wirken.']
+    ]
+  },
+  {
     version: '3.3.8',
     date: '19.10.2026',
     items: [
