@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.3.8',
+    date: '19.10.2026',
+    items: [
+      ['Nordlicht wie ein Wallpaper', 'Weicher, schwächer und durchsichtiger: Dein Desktop scheint wieder durch, das Licht liegt dahinter statt darüber.'],
+      ['Immer neue Formen', 'Nordlicht und Wellen verändern ständig Lage, Höhe und Form – Vorhänge ziehen auf, verblassen und sehen nie zweimal gleich aus.']
+    ]
+  },
+  {
     version: '3.3.7',
     date: '19.10.2026',
     items: [

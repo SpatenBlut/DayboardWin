@@ -1623,7 +1623,7 @@ body.drag-active .panel-body { pointer-events: none; }
   height: 100%;
   z-index: -1;
   pointer-events: none;
-  opacity: 0.7;
+  opacity: 0.6;
 }
 [data-style="glass"] .backdrop[hidden] { display: none; }
 

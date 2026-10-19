@@ -106,39 +106,59 @@ function render (t) {
 
   const out = canvas.getContext('2d')
   out.clearRect(0, 0, w, h)
-  out.filter = `blur(${Math.max(3, Math.round(w / 90))}px)`
+  // Etwa so weich wie das Acryl von Windows das Wallpaper verwischt
+  out.filter = `blur(${Math.max(4, Math.round(w / 45))}px)`
   out.drawImage(sharp, 0, 0)
   out.filter = 'none'
 }
 
 /* ---------------------------------------------------------------- szenen */
 
-/** Nordlicht: drei Vorhänge aus senkrechten Lichtstreifen, die Kante wellt sich. */
+/**
+ * Langsames „Rauschen“ zwischen −1 und 1: drei Sinus mit irrationalem
+ * Verhältnis wiederholen sich praktisch nie – so sieht keine Form zweimal
+ * gleich aus.
+ */
+const drift = (t, seed) =>
+  (Math.sin(t * 0.021 + seed) + Math.sin(t * 0.021 * 1.618 + seed * 2.3) * 0.6 + Math.sin(t * 0.021 * 2.718 + seed * 3.7) * 0.4) / 2
+
+/**
+ * Nordlicht: drei Vorhänge aus senkrechten Lichtstreifen. Lage, Höhe,
+ * Wellenform und Helligkeit jedes Vorhangs wandern ständig – Vorhänge
+ * ziehen auf, verblassen und verbiegen sich immer wieder anders.
+ */
 function aurora (g, w, h, t) {
   const bands = [
-    { c: colors.a, y: 0.42, amp: 0.13, len: 0.5, speed: 0.11, phase: 0 },
-    { c: colors.b, y: 0.62, amp: 0.1, len: 0.42, speed: -0.08, phase: 2.1 },
-    { c: colors.m, y: 0.3, amp: 0.08, len: 0.32, speed: 0.06, phase: 4.2 }
+    { c: colors.a, y: 0.52, amp: 0.12, len: 0.38, speed: 0.11, phase: 0 },
+    { c: colors.b, y: 0.7, amp: 0.1, len: 0.32, speed: -0.08, phase: 2.1 },
+    { c: colors.m, y: 0.4, amp: 0.08, len: 0.26, speed: 0.06, phase: 4.2 }
   ]
   const step = 1
   for (const band of bands) {
+    const p = band.phase
+    const y = band.y + 0.1 * drift(t, p)
+    const amp = band.amp * (0.75 + 0.6 * drift(t * 1.3, p + 1))
+    const f1 = 5.2 * (1 + 0.45 * drift(t * 0.8, p + 2))
+    const f2 = 11.3 * (1 + 0.35 * drift(t * 0.9, p + 3))
+    const glow = Math.max(0, 0.7 + 0.5 * drift(t * 1.6, p + 4)) // zieht auf und verblasst
+    if (glow < 0.02) continue
     const grad = g.createLinearGradient(0, 0, 0, -1)
     grad.addColorStop(0, rgba(band.c, 0))
-    grad.addColorStop(0.06, rgba(band.c, 1))
-    grad.addColorStop(0.3, rgba(band.c, 0.7))
-    grad.addColorStop(0.65, rgba(band.c, 0.25))
+    grad.addColorStop(0.06, rgba(band.c, 0.9))
+    grad.addColorStop(0.3, rgba(band.c, 0.55))
+    grad.addColorStop(0.65, rgba(band.c, 0.18))
     grad.addColorStop(1, rgba(band.c, 0))
     g.fillStyle = grad
+    const s = t * band.speed
     for (let x = 0; x < w; x += step) {
       const u = x / w
-      const s = t * band.speed
-      const edge = band.y +
-        band.amp * Math.sin(u * 5.2 + s * 6 + band.phase) +
-        band.amp * 0.5 * Math.sin(u * 11.3 - s * 9 + band.phase * 1.7)
+      const edge = y +
+        amp * Math.sin(u * f1 + s * 6 + p) +
+        amp * 0.5 * Math.sin(u * f2 - s * 9 + p * 1.7)
       // Helligkeit wandert wie Falten durch den Vorhang
-      const shimmer = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(u * 23 + t * 0.9 + band.phase + Math.sin(u * 7 - t * 0.4) * 2), 2)
-      const len = h * band.len * (0.7 + 0.3 * Math.sin(u * 3.1 + t * 0.3 + band.phase))
-      g.globalAlpha = shimmer
+      const shimmer = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(u * 23 + t * 0.9 + p + Math.sin(u * 7 - t * 0.4) * 2), 2)
+      const len = h * band.len * (0.75 + 0.35 * drift(t * 2 + u * 40, p + 5))
+      g.globalAlpha = Math.min(1, shimmer * glow)
       g.setTransform(1, 0, 0, len, x, edge * h)
       g.fillRect(0, -1, step + 0.5, 1.12)
     }
@@ -155,7 +175,14 @@ function waves (g, w, h, t) {
     { c: colors.m, y: 0.74, amp: 0.07, f: 2.6, speed: 0.13, a: 0.85 },
     { c: colors.a, y: 0.86, amp: 0.05, f: 3.3, speed: -0.26, a: 0.8 }
   ]
-  for (const [i, l] of layers.entries()) {
+  for (const [i, base] of layers.entries()) {
+    // Höhe, Ausschlag und Wellenlänge wandern ständig
+    const l = {
+      ...base,
+      y: base.y + 0.06 * drift(t, i * 1.9),
+      amp: base.amp * (0.7 + 0.6 * drift(t * 1.4, i * 1.9 + 1)),
+      f: base.f * (1 + 0.4 * drift(t * 0.9, i * 1.9 + 2))
+    }
     g.beginPath()
     g.moveTo(0, h)
     for (let x = 0; x <= w; x += 2) {
