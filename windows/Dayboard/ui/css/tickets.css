@@ -1,0 +1,190 @@
+/* -------------------------------------------------------------- tickets */
+
+.card {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  background: var(--panel-2);
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  isolation: isolate;
+  /* Kurz und ohne Überschwingen: bei schnellem Darüberfahren darf nichts nachlaufen. */
+  transition: background 0.12s ease-out, border-color 0.12s ease-out, transform 0.16s var(--ease);
+}
+
+/* Der grosse Schatten liegt auf einer eigenen Ebene und blendet nur ein –
+   box-shadow selbst zu animieren zwingt bei jedem Bild zum Neuzeichnen. */
+.card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease-out;
+}
+
+.card:hover {
+  background: var(--hover);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  transform: translateY(-1px);
+}
+
+.card:hover::after { opacity: 1; }
+
+.card:active { transform: scale(0.995); }
+
+.card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.card-top { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 2px; }
+
+.key {
+  font: 500 11.5px "Cascadia Mono", Consolas, monospace;
+  color: var(--key); /* gedämpfter als der Akzent – die Nummern stehen auf jeder Karte */
+  white-space: nowrap;
+}
+
+.card-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.card-note {
+  display: flex;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.card-note::before { content: "»"; color: var(--key); }
+
+.card-note span {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+.card-meta { font-size: 11px; color: var(--amber); }
+.card-meta.overdue { color: var(--red); }
+
+.card-user {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 45%;
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.card-user span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.card-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+
+.prio {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 8px;
+  height: 17px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  color: var(--faint);
+  background: var(--tag);
+}
+
+.prio.p-high { color: var(--red); background: color-mix(in srgb, var(--red) 16%, transparent); }
+.prio.p-mid { color: var(--amber); background: color-mix(in srgb, var(--amber) 16%, transparent); }
+.prio.p-low { color: var(--key); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+.updated { font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Eigener Status: Kapsel mit Farbe aus den Einstellungen (--st-color) */
+.own-status {
+  --st-color: var(--faint);
+  height: 19px;
+  min-width: 19px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--st-color);
+  background: color-mix(in srgb, var(--st-color) 16%, transparent);
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.15s var(--spring);
+}
+
+.own-status:hover { filter: brightness(1.25); }
+.own-status:active { transform: scale(0.9); }
+.own-status.add { padding: 0; background: var(--tag); color: var(--faint); }
+.own-status.unknown { padding: 0; background: var(--tag); color: var(--muted); }
+.own-status svg { display: block; }
+/* Automatisch gesetzt: dünner Ring, bis ich den Status selbst wähle */
+.own-status.auto { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-color) 55%, transparent); }
+
+/* Erledigt: zurückhaltend, wartet nur noch aufs Schliessen in Jira */
+.card.is-done { opacity: 0.55; }
+.card.is-done:hover { opacity: 1; }
+
+/* Gruppenkopf pro eigenem Status */
+.ticket-group {
+  --st-color: var(--faint);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ticket-group:first-child { margin-top: 0; }
+.ticket-group:hover { background: var(--tag); color: var(--text); }
+.ticket-group .swatch { box-shadow: 0 0 6px color-mix(in srgb, var(--st-color) 60%, transparent); }
+.tg-chevron { color: var(--faint); flex: 0 0 auto; transition: transform 0.2s var(--spring); }
+.ticket-group.collapsed .tg-chevron { transform: rotate(-90deg); }
+.tg-label { color: var(--st-color); white-space: nowrap; }
+.tg-count { color: var(--faint); font-variant-numeric: tabular-nums; }
+
+.sort-options { padding-bottom: 6px; }
+.sort-options .sort-row { cursor: pointer; }
+
+.role-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  cursor: help;
+}

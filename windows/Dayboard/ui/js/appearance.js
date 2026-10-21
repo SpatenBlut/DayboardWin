@@ -1,6 +1,6 @@
 // Darstellung: Theme (Farben) und Stil (Formensprache) unabhängig voneinander.
-// Beides steht als data-theme / data-style auf <html>; die Regeln liegen am
-// Ende von app.css. boot.js setzt die Werte vom letzten Start schon vor dem
+// Beides steht als data-theme / data-style auf <html>; die Regeln liegen in
+// css/themes.css und css/style-*.css. boot.js setzt die Werte vom letzten Start schon vor dem
 // ersten Bild, damit beim Öffnen nichts in der Standardfarbe aufblitzt.
 
 import { api } from './api.js'

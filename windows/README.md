@@ -135,6 +135,7 @@ Dayboard/
   Core/            Store (Dateien, Sicherung, Log), ConfigService, JiraClient,
                    Notifications, Calendar (Outlook COM, Zeitraum), IcsParser,
                    SystemServices (Autostart, Browser, Übernahme), Updater
-  ui/              index.html, css/app.css, js/ (Module je Bereich)
+  ui/              index.html, css/ und js/ (je eine Datei pro Bereich,
+                   z. B. tickets.js, ticket-sort.js, settings-lists.js)
 release.ps1        Bauen, verpacken, auf GitHub veröffentlichen
 ```

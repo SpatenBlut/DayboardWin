@@ -1,14 +1,19 @@
 // Panels wie kleine Fenster: schliessen, wieder öffnen, aufteilen, ziehen,
 // einzeln zoomen, per Doppelklick das ganze Fenster füllen. Gespeichert in
 // layout.json – gleiches Format wie die bisherige Fassung und die macOS-App.
+// Hier: Zustand, Anwenden, Speichern und das Ansicht-Menü. Ziehen, Zoom und
+// Vergrössern liegen in layout-drag.js, layout-zoom.js und layout-expand.js.
 
 import { api } from './api.js'
 import { reportSaveResult } from './state.js'
 import { $, el } from './util.js'
 import { openPopover, menuItem, menuSep, menuHead } from './popover.js'
+import { toggleExpanded } from './layout-expand.js'
+import { startPanelDrag, initPanelDrag } from './layout-drag.js'
+import { initZoom } from './layout-zoom.js'
 
 const PANELS = ['meetings', 'tickets', 'todos']
-const PANEL_NAME = { meetings: 'Meetings', tickets: 'Tickets', todos: 'Todos' }
+export const PANEL_NAME = { meetings: 'Meetings', tickets: 'Tickets', todos: 'Todos' }
 
 // Aufteilung bei zwei sichtbaren Panels: [Spaltenanteile, Beschriftung].
 const SPLITS_2 = {
@@ -19,10 +24,9 @@ const SPLITS_2 = {
 
 const ZOOM_MIN = 0.5
 const ZOOM_MAX = 2
-const ZOOM_STEP = 0.1
 
 const defaultLayout = () => ({ order: [...PANELS], hidden: [], split2: '50-50', zoom: {}, expanded: '' })
-const clampZoom = (z) => Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)) * 10) / 10
+export const clampZoom = (z) => Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)) * 10) / 10
 
 export let layout = defaultLayout()
 
@@ -54,13 +58,13 @@ function normalizeLayout (raw) {
 }
 
 export const visiblePanels = () => layout.order.filter((p) => !layout.hidden.includes(p))
-const panelEl = (name) => document.querySelector(`.panel[data-panel="${name}"]`)
-const board = () => $('board')
-const isStacked = () => getComputedStyle(board()).gridAutoFlow.startsWith('row')
+export const panelEl = (name) => document.querySelector(`.panel[data-panel="${name}"]`)
+export const board = () => $('board')
+export const isStacked = () => getComputedStyle(board()).gridAutoFlow.startsWith('row')
 
 let saveTimer = null
 
-function saveLayout () {
+export function saveLayout () {
   clearTimeout(saveTimer)
   saveTimer = setTimeout(async () => {
     try {
@@ -99,7 +103,7 @@ export function applyLayout () {
 }
 
 const SPRING = 'cubic-bezier(0.22, 1.2, 0.36, 1)'
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * Layout-Wechsel animieren: Panels gleiten von ihrer alten an die neue
@@ -137,88 +141,11 @@ function animateChange (run, leaving = null) {
 }
 
 /** Ändern, animiert anwenden, speichern. */
-function updateLayout (change, animate = true, leaving = null) {
+export function updateLayout (change, animate = true, leaving = null) {
   // Erst nach der Änderung speichern – beim Schliessen läuft sie erst nach dem Ausblenden.
   const run = () => { change(); applyLayout(); saveLayout() }
   if (animate) animateChange(run, leaving)
   else run()
-}
-
-const EXPAND_MS = 420
-const EXPAND_EASE = 'cubic-bezier(0.2, 0.85, 0.25, 1)'
-let expanding = false
-
-const boxOf = (p) => ({ left: p.offsetLeft, top: p.offsetTop, width: p.offsetWidth, height: p.offsetHeight })
-const px = (b) => ({ left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` })
-
-/** Panels für die Dauer der Animation an feste Stellen heften. */
-function pin (panel, box, z = 1) {
-  Object.assign(panel.style, { position: 'absolute', margin: '0', zIndex: String(z), ...px(box) })
-}
-
-function unpin (panels) {
-  for (const p of panels) {
-    for (const prop of ['position', 'margin', 'zIndex', 'left', 'top', 'width', 'height', 'opacity']) p.style[prop] = ''
-  }
-}
-
-/**
- * Doppelklick auf einen Panel-Kopf: das Panel wächst fliessend von seinem
- * Platz auf das ganze Fenster (und zurück), die anderen blenden dabei aus
- * bzw. ein. Grösse statt Skalierung animiert – der Text bleibt scharf und
- * bricht laufend sauber um.
- */
-export function toggleExpanded (name) {
-  if (expanding) return
-  const panel = panelEl(name)
-  const collapsing = layout.expanded === name
-  const change = () => { layout.expanded = collapsing ? '' : name }
-
-  if (reducedMotion() || isStacked()) return updateLayout(change, false)
-
-  expanding = true
-  const others = visiblePanels().filter((p) => p !== name).map(panelEl)
-  const all = [panel, ...others]
-  const finish = (animations) => Promise.all(animations.map((a) => a.finished)).catch(() => {}).then(() => {
-    unpin(all)
-    for (const a of animations) a.cancel()
-    expanding = false
-  })
-
-  if (!collapsing) {
-    // Ausgangslage merken, dann Zielgrösse (ganzes Board) bestimmen.
-    const from = new Map(all.map((p) => [p, boxOf(p)]))
-    change()
-    applyLayout()
-    const to = boxOf(panel)
-    // Für die Animation den alten Zustand wiederherstellen: alle sichtbar, festgeheftet.
-    board().classList.remove('has-expanded')
-    for (const p of others) pin(p, from.get(p))
-    pin(panel, from.get(panel), 5)
-
-    const animations = [
-      panel.animate([px(from.get(panel)), px(to)], { duration: EXPAND_MS, easing: EXPAND_EASE, fill: 'forwards' }),
-      ...others.map((p) => p.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.97)' }],
-        { duration: EXPAND_MS * 0.6, easing: 'ease-out', fill: 'forwards' }))
-    ]
-    finish(animations).then(() => { applyLayout(); saveLayout() })
-    return
-  }
-
-  // Zurück: Zielplätze in der Aufteilung bestimmen, vom Vollbild dorthin schrumpfen.
-  const from = boxOf(panel)
-  change()
-  applyLayout()
-  const to = new Map(all.map((p) => [p, boxOf(p)]))
-  for (const p of others) pin(p, to.get(p))
-  pin(panel, from, 5)
-
-  const animations = [
-    panel.animate([px(from), px(to.get(panel))], { duration: EXPAND_MS, easing: EXPAND_EASE, fill: 'forwards' }),
-    ...others.map((p) => p.animate([{ opacity: 0, transform: 'scale(0.97)' }, { opacity: 1, transform: 'none' }],
-      { duration: EXPAND_MS, delay: EXPAND_MS * 0.25, easing: 'ease-out', fill: 'backwards' }))
-  ]
-  finish(animations).then(saveLayout)
 }
 
 function closePanel (name) {
@@ -235,226 +162,6 @@ function togglePanel (name) {
     layout.hidden = layout.hidden.filter((p) => p !== name)
     layout.expanded = '' // ein neu geöffnetes Panel soll man auch sehen
   })
-}
-
-/* --------------------------------------------------------------- zoom */
-
-let zoomToastTimer = null
-
-function showZoomToast (name, zoom) {
-  const toast = $('zoom-toast')
-  toast.textContent = `${PANEL_NAME[name]}   ${Math.round(zoom * 100)} %`
-  toast.classList.add('show')
-  clearTimeout(zoomToastTimer)
-  zoomToastTimer = setTimeout(() => toast.classList.remove('show'), 1200)
-}
-
-function setPanelZoom (name, zoom) {
-  const next = clampZoom(zoom)
-  updateLayout(() => {
-    if (next === 1) delete layout.zoom[name]
-    else layout.zoom[name] = next
-  }, false)
-  showZoomToast(name, next)
-}
-
-const zoomStep = (name, direction) => setPanelZoom(name, (layout.zoom[name] || 1) + direction * ZOOM_STEP)
-const hoveredPanel = () => document.querySelector('.panel:hover')?.dataset.panel || null
-
-// Ein Touchpad liefert pro Geste Dutzende Rad-Ereignisse.
-let lastZoomWheel = 0
-
-function onWheel (e) {
-  if (!e.ctrlKey) return
-  e.preventDefault() // nie die ganze Seite zoomen
-  const name = e.target.closest?.('.panel')?.dataset.panel
-  if (!name || !e.deltaY) return
-  const now = Date.now()
-  if (now - lastZoomWheel < 80) return
-  lastZoomWheel = now
-  zoomStep(name, e.deltaY < 0 ? 1 : -1)
-}
-
-/** Strg + / Strg - / Strg 0 für das Panel unter der Maus. true = verarbeitet. */
-export function handleZoomKey (e) {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey) return false
-  const direction = { '+': 1, '=': 1, '-': -1, 0: 0 }[e.key]
-  const name = hoveredPanel()
-  if (direction === undefined || !name) return false
-  e.preventDefault()
-  if (direction === 0) setPanelZoom(name, 1)
-  else zoomStep(name, direction)
-  return true
-}
-
-/* ------------------------------------------------------------ ziehen */
-
-// Das gezogene Panel hängt am Mauszeiger; sobald es über die Mitte eines
-// anderen fährt, tauschen sie den Platz – die anderen gleiten (FLIP) an ihre
-// neue Stelle, der gestrichelte Rahmen zeigt, wo es landen wird.
-let drag = null
-
-function panelBox (panel) {
-  return { left: panel.offsetLeft, top: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight }
-}
-
-function placeSlot (panel) {
-  const slot = $('drop-slot')
-  const box = panelBox(panel)
-  slot.style.left = `${box.left}px`
-  slot.style.top = `${box.top}px`
-  slot.style.width = `${box.width}px`
-  slot.style.height = `${box.height}px`
-}
-
-function followPointer () {
-  if (!drag) return
-  const { panel, grabX, grabY, pointerX, pointerY } = drag
-  const b = board().getBoundingClientRect()
-  const tx = pointerX - grabX - b.left + board().scrollLeft - panel.offsetLeft
-  const ty = pointerY - grabY - b.top + board().scrollTop - panel.offsetTop
-  panel.style.transform = `translate(${tx}px, ${ty}px) scale(1.015) rotate(${drag.tilt}deg)`
-}
-
-/** Andere Panels von ihrer alten an die neue Stelle gleiten lassen. */
-function flip (panels, change) {
-  const first = new Map(panels.map((p) => [p, p.getBoundingClientRect()]))
-  change()
-  for (const p of panels) {
-    const before = first.get(p)
-    const after = p.getBoundingClientRect()
-    const dx = before.left - after.left
-    const dy = before.top - after.top
-    if (!dx && !dy) continue
-    p.style.transition = 'none'
-    p.style.transform = `translate(${dx}px, ${dy}px)`
-    p.getBoundingClientRect() // Ausgangslage festschreiben
-    p.style.transition = 'transform 0.38s var(--spring)'
-    p.style.transform = ''
-    p.addEventListener('transitionend', () => { p.style.transition = '' }, { once: true })
-  }
-}
-
-function reorderDuringDrag () {
-  const { panel, pointerX, pointerY } = drag
-  const name = panel.dataset.panel
-  const visible = visiblePanels()
-  const others = visible.filter((p) => p !== name)
-  const stacked = isStacked()
-  const b = board().getBoundingClientRect()
-  const pos = stacked ? pointerY - b.top + board().scrollTop : pointerX - b.left + board().scrollLeft
-
-  // Neue Stelle = Anzahl anderer Panels, deren Mitte vor dem Mauszeiger liegt.
-  let index = 0
-  for (const other of others) {
-    const box = panelBox(panelEl(other))
-    const center = stacked ? box.top + box.height / 2 : box.left + box.width / 2
-    if (pos > center) index++
-  }
-
-  const next = [...others]
-  next.splice(index, 0, name)
-  if (next.join() === visible.join()) return
-
-  const otherEls = others.map(panelEl)
-  flip(otherEls, () => {
-    layout.order = [...next, ...layout.order.filter((p) => !next.includes(p))]
-    applyLayout()
-  })
-  placeSlot(panel)
-  followPointer()
-}
-
-function onPointerMove (e) {
-  if (!drag) return
-  drag.pointerX = e.clientX
-  drag.pointerY = e.clientY
-
-  if (!drag.active) {
-    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 5) return
-    beginDrag()
-  }
-  // Leichte Neigung in Zugrichtung – das Panel wirkt angefasst.
-  const vx = e.clientX - drag.lastX
-  drag.tilt = Math.max(-1.2, Math.min(1.2, drag.tilt * 0.7 + vx * 0.06))
-  drag.lastX = e.clientX
-  followPointer()
-  reorderDuringDrag()
-}
-
-function beginDrag () {
-  const { panel } = drag
-  drag.active = true
-  drag.originalOrder = [...layout.order]
-  const rect = panel.getBoundingClientRect()
-  drag.grabX = drag.startX - rect.left
-  drag.grabY = drag.startY - rect.top
-  panel.style.transformOrigin = `${drag.grabX}px ${drag.grabY}px`
-  panel.classList.add('dragging')
-  document.body.classList.add('drag-active')
-  placeSlot(panel)
-  $('drop-slot').classList.add('visible')
-}
-
-function endDrag () {
-  if (!drag) return
-  const { panel, active, pointerId, head } = drag
-  window.removeEventListener('pointermove', onPointerMove)
-  window.removeEventListener('pointerup', onPointerUp)
-  window.removeEventListener('keydown', onDragKey, true)
-  try { head.releasePointerCapture(pointerId) } catch { /* schon frei */ }
-  drag = null
-  if (!active) return
-
-  // Sanft in den Platz einrasten.
-  panel.classList.remove('dragging')
-  panel.classList.add('settling')
-  panel.style.transform = ''
-  document.body.classList.remove('drag-active')
-  $('drop-slot').classList.remove('visible')
-  const done = () => {
-    panel.classList.remove('settling')
-    panel.style.transformOrigin = ''
-  }
-  panel.addEventListener('transitionend', done, { once: true })
-  setTimeout(done, 500)
-  saveLayout()
-}
-
-const onPointerUp = () => endDrag()
-
-/** Esc bricht ab: alles gleitet an den alten Platz zurück. */
-function onDragKey (e) {
-  if (e.key !== 'Escape' || !drag) return
-  e.stopPropagation()
-  if (drag.active && drag.originalOrder) {
-    const name = drag.panel.dataset.panel
-    const others = visiblePanels().filter((p) => p !== name).map(panelEl)
-    flip(others, () => { layout.order = drag.originalOrder; applyLayout() })
-  }
-  endDrag()
-}
-
-function onHeadPointerDown (e, panel) {
-  if (e.button !== 0 || e.target.closest('button')) return
-  if (layout.expanded || visiblePanels().length < 2) return // nichts zu verschieben
-  const head = e.currentTarget
-  head.setPointerCapture(e.pointerId)
-  drag = {
-    panel,
-    head,
-    pointerId: e.pointerId,
-    startX: e.clientX,
-    startY: e.clientY,
-    pointerX: e.clientX,
-    pointerY: e.clientY,
-    lastX: e.clientX,
-    tilt: 0,
-    active: false
-  }
-  window.addEventListener('pointermove', onPointerMove)
-  window.addEventListener('pointerup', onPointerUp)
-  window.addEventListener('keydown', onDragKey, true)
 }
 
 /* ---------------------------------------------------------- ansicht */
@@ -528,7 +235,7 @@ export async function initLayout () {
     close.appendChild(document.createRange().createContextualFragment(
       '<svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1.2 1.2l6.6 6.6M7.8 1.2L1.2 7.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>'))
 
-    head.addEventListener('pointerdown', (e) => onHeadPointerDown(e, panel))
+    head.addEventListener('pointerdown', (e) => startPanelDrag(e, panel))
     head.addEventListener('dblclick', (e) => {
       if (!e.target.closest('button')) toggleExpanded(name)
     })
@@ -538,7 +245,7 @@ export async function initLayout () {
     })
   }
 
-  document.addEventListener('wheel', onWheel, { passive: false })
+  initZoom()
   $('view').addEventListener('click', (e) => openViewMenu(e.currentTarget))
-  window.addEventListener('resize', () => { if (drag?.active) placeSlot(drag.panel) })
+  initPanelDrag()
 }

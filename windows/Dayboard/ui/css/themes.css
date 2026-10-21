@@ -1,0 +1,38 @@
+/* ================================================================ themes
+   Ein Theme setzt nur Grundfarben; alles andere leitet sich in :root davon ab.
+   Gesetzt als <html data-theme="…">, „midnight“ ist der Standard oben. */
+
+:root[data-theme="pink"] {
+  --bg: #111113; --bg-2: #161619; --panel: #1c1c20; --panel-2: #26262b; --panel-3: #303036;
+  --line: #323238; --line-soft: #232327; --tag: #242428;
+  --text: #ededf0; --muted: #9a9aa3; --faint: #66666e;
+  --accent: #ff5fa2; --accent-2: #b36bff; --on-accent: #1d0a13;
+}
+
+:root[data-theme="mint"] {
+  --bg: #0f1112; --bg-2: #131617; --panel: #1a1d1e; --panel-2: #242829; --panel-3: #2d3233;
+  --line: #2e3436; --line-soft: #202425; --tag: #222627;
+  --text: #e7ecea; --muted: #8e9895; --faint: #5e6865;
+  --accent: #3ddc97; --accent-2: #2bb5c9; --on-accent: #04150e;
+}
+
+:root[data-theme="violet"] {
+  --bg: #100e17; --bg-2: #14111d; --panel: #1c1828; --panel-2: #272236; --panel-3: #302a42;
+  --line: #312b42; --line-soft: #221d2f; --tag: #241f33;
+  --text: #ebe8f2; --muted: #9790a8; --faint: #655e78;
+  --accent: #a78bfa; --accent-2: #f472b6; --on-accent: #140c24;
+}
+
+:root[data-theme="nord"] {
+  --bg: #1d222b; --bg-2: #212731; --panel: #262c37; --panel-2: #2f3644; --panel-3: #383f4e;
+  --line: #3b4252; --line-soft: #2b313d; --tag: #2c3240;
+  --text: #eceff4; --muted: #a3acbd; --faint: #6f7889;
+  --accent: #88c0d0; --accent-2: #b48ead; --on-accent: #10202a;
+}
+
+:root[data-theme="copper"] {
+  --bg: #12100e; --bg-2: #171412; --panel: #1e1a17; --panel-2: #2a2420; --panel-3: #332c27;
+  --line: #362e28; --line-soft: #241f1b; --tag: #28221e;
+  --text: #efe9e4; --muted: #a39689; --faint: #6e6359;
+  --accent: #ff8a4c; --accent-2: #f6c453; --on-accent: #1f0e04;
+}

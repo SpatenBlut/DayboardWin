@@ -331,17 +331,40 @@ Die CSP in `index.html` erlaubt nur Skripte/Styles aus demselben Ursprung.
 ```text
 ui/
   index.html          Grundgerüst: Titelleiste, drei Panels, Toasts, Resize-Kanten
-  css/app.css         alles Styling; Farben/Abstände als CSS-Variablen in :root
+  css/                eine Datei je Bereich, Reihenfolge der <link> in index.html zählt
+    base.css          Variablen in :root, Titelleiste, Fensterknöpfe, Resize-Kanten
+    board.css         Board, Panels, Panel-Kopf, Suchleiste, Sortier-Menü, Ziehen, Zustände
+    tickets.css / meetings.css / todos.css   die drei Panels
+    menus.css         Popover, Status-Menü, Ansicht-Menü, Benachrichtigungen, Toasts
+    settings.css      Einstellungs-Dialog, Seitenleiste, Felder, Schalter
+    settings-pages.css  Listen (Stati/Notizen), Info, Knöpfe, Darstellungs-Kacheln
+    patchnotes.css    Patchnotes-Dialog
+    themes.css        Farb-Themes (data-theme)
+    style-glass.css   Stil „Apple Glass“ (data-style="glass")
+    style-flat-compact.css  Stile „Flach“ und „Kompakt“
   js/
     main.js           Start, Laden/Aktualisieren, Uhr, Fensterknöpfe, Tastatur, Update-Hinweis
     api.js            Bridge-Client (call/on) + api-Objekt mit allen Methoden
-    state.js          gemeinsamer Zustand, Speichern von Ticket-Status und Todos
-    layout.js         Panels: schliessen, Aufteilung, ziehen, Zoom, Vollbild; layout.json
-    tickets.js        Ticket-Karten, Sortierung + Sortier-Menü, Status-/Kommentar-Menü, Kontextmenü
+    state.js          gemeinsamer Zustand, Speichern von Ticket-Status und Todos, Notiz-Vorlagen
+    layout.js         Panels: Zustand, schliessen, Aufteilung, Ansicht-Menü; layout.json
+    layout-drag.js    Panel am Kopf ziehen
+    layout-zoom.js    Panel-Zoom (Strg + Mausrad / Tasten)
+    layout-expand.js  Doppelklick: Panel aufs ganze Fenster
+    tickets.js        Ticket-Karten, Gruppen, Öffnen, Kontextmenü
+    ticket-sort.js    Sortierkriterien + Sortier-Menü, Ansicht speichern
+    ticket-status-menu.js  Status-/Kommentar-Menü einer Karte
+    ticket-search.js  Ticketsuche (Ctrl+F)
+    ticket-auto-status.js  Status automatisch aus Jira-Kommentaren
     meetings.js       Termine nach Tagen gruppiert
     todos.js          Todo-Liste
     notifications.js  Glocke mit Benachrichtigungen
-    settings.js       Einstellungs-Dialog (Seiten: Status, Vorlagen, Jira, Kalender, System, Info)
+    settings.js       Einstellungs-Dialog: Seiten aufbauen, öffnen, speichern
+    settings-parts.js Bausteine (Felder, Schalter, ziehbare Zeilen)
+    settings-lists.js Listen der Stati und Notizen, Notiz-Umbenennung nachziehen
+    settings-appearance.js  Theme, Stil, Hintergrund
+    settings-info.js  Version, Updates, Datenordner
+    appearance.js / backdrop.js / liquidglass.js  Theme/Stil anwenden, Hintergrund, Glas
+    patchnotes.js     Patchnotes nach Updates
     popover.js        ein schwebendes Menü zur Zeit (Positionierung, Schliessen)
     panels.js         gemeinsame Zustände: Laden (Skeleton), Fehler mit „Erneut versuchen“, leer
     util.js           DOM-Helfer, Icons, Datumsformate, stagger-Animation, startRowDrag
@@ -379,7 +402,7 @@ range`). `saveTicketStatus()` entfernt leere Einträge vor dem Speichern;
 `reportSaveResult` zeigt einen fehlgeschlagenen Schreibvorgang rot in der
 Titelleiste („… NICHT gespeichert“).
 
-#### tickets.js – Sortierung
+#### ticket-sort.js – Sortierung
 
 Die Sortierung ist **konfigurierbar** (Knopf im Tickets-Kopf). Gespeichert in
 `config.ticketSort` als Liste `{ key, on, reverse }`; die Reihenfolge in der
@@ -404,18 +427,18 @@ gespeichert wird entprellt (400 ms).
 
 Weitere Teile:
 
-- **Karte** (`card()`): Key, Status-Chip, Melder, Titel, Notiz (in
+- **Karte** (`card()` in `tickets.js`): Key, Status-Chip, Melder, Titel, Notiz (in
   Vorlagenfarbe), Fälligkeit (rot wenn überfällig), Priorität, „vor x Min.“.
   Klick öffnet das Ticket (Doppelklick-Schutz 800 ms), Rechtsklick öffnet das
   Kontextmenü.
-- **Status-Menü** (`openStatusMenu`): Stati als Kacheln, Kommentarfeld
+- **Status-Menü** (`openStatusMenu` in `ticket-status-menu.js`): Stati als Kacheln, Kommentarfeld
   (Speichern entprellt 300 ms, sofort bei Blur/Schliessen über
   `flushPendingNote`), Antwortvorlagen (setzen Text **und** Farbe).
   `Enter` speichert und schliesst, `Shift+Enter` neue Zeile.
 - `renderTickets` animiert Umsortieren per **FLIP** (alte Position merken,
   neu zeichnen, per `transform` hingleiten).
 
-#### layout.js
+#### layout.js (+ layout-drag.js, layout-zoom.js, layout-expand.js)
 
 - `layout = { order, hidden, split2, zoom, expanded }`, gespeichert in
   `layout.json` (entprellt 300 ms). `normalizeLayout` repariert kaputte Werte
@@ -450,7 +473,7 @@ Weitere Teile:
   Refresh-Timer neu gestartet und alles neu geladen; die Tickets werden vorher
   sofort mit den neuen Stati und Vorlagen neu gezeichnet (`main.js`), ohne auf
   Jira zu warten. **Vorlagen umbenennen/umfärben:** Tickets speichern den
-  Vorlagentext, nicht die ID. `carryTemplateChanges` (`settings.js`; auf dem
+  Vorlagentext, nicht die ID. `carryTemplateChanges` (`settings-lists.js`; auf dem
   Mac gleichnamig in `AppState`) überträgt Text und Farbe auf alle Tickets,
   deren Kommentar noch dem alten Text entspricht (ohne Gross-/Kleinschreibung
   und Leerraum); entfernte Vorlagen lassen Kommentare stehen. Die Seite *Info* zeigt
@@ -461,7 +484,7 @@ Weitere Teile:
 
 #### CSS
 
-`app.css` definiert das Design über Variablen in `:root` (z. B. `--bg #0e0f13`,
+`css/base.css` definiert das Design über Variablen in `:root` (z. B. `--bg #0e0f13`,
 `--panel`, `--accent #5b8cff`, `--green`, `--amber`, `--red`, `--radius`,
 `--spring`, `--titlebar 44px`). Die Titelleiste nutzt `app-region: drag`
 (dafür ist `IsNonClientRegionSupportEnabled` im Host an).
@@ -742,10 +765,10 @@ umgewandelt.
 | Vorhaben | Windows | macOS |
 | --- | --- | --- |
 | Neues Feld aus Jira anzeigen | `JiraClient.MapIssue` (+ Feldliste in `EnrichFromSearch`/`FetchIssues`) → `tickets.js` `card()` | `JiraClient.swift`, `Models.swift` (Issue), `TicketsPanel.swift` |
-| Neues Sortierkriterium | `SORT_CRITERIA` + `DEFAULT_SORT` in `tickets.js` | `AppState.swift` (Sortierung) |
+| Neues Sortierkriterium | `SORT_CRITERIA` + `DEFAULT_SORT` in `ticket-sort.js` | `AppState.swift` (Sortierung) |
 | Neue Einstellung | `ConfigService.Defaults()` + `settings.js` (Feld in `build()`, Wert in `saveSettings()`) | `Config.swift` + `SettingsSheet.swift` |
 | Neue Host-Funktion für die UI | `Bridge.Dispatch` + `api.js` | – |
-| Farben/Design | `ui/css/app.css` (`:root`) | `Theme.swift` |
+| Farben/Design | `ui/css/base.css` (`:root`), Themes in `themes.css` | `Theme.swift` |
 | Neues Panel | `index.html` (section), `PANELS` in `layout.js`, eigenes Modul | `BoardView.swift`, `Models.swift` (BoardLayout) |
 | Kalender-Logik | `Calendar.cs` / `IcsParser.cs` | `CalendarService.swift` / `IcsParser.swift` |
 

@@ -1,0 +1,294 @@
+/* ---------------------------------------------------------------- board */
+
+.board {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-flow: column;
+  gap: var(--gap);
+  padding: 2px var(--gap) var(--gap);
+}
+
+@media (max-width: 900px) {
+  /* !important: die Spalten setzt sonst das Layout direkt am Element */
+  .board { grid-auto-flow: row; grid-template-columns: 1fr !important; overflow-y: auto; }
+  .panel { min-height: 280px; }
+}
+
+.board.has-expanded { grid-template-columns: 1fr !important; }
+.board.has-expanded .panel:not(.expanded) { display: none; }
+
+.panel {
+  position: relative;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 120px), var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  transition: box-shadow 0.25s var(--ease), border-color 0.25s var(--ease), opacity 0.25s;
+}
+
+.panel[hidden] { display: none; }
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 11px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  cursor: grab;
+  touch-action: none;
+}
+
+.panel-head h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: 0.1px; }
+
+.count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  background: var(--panel-2);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.count:empty { display: none; }
+
+.panel-close {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: none;
+  border-radius: 7px;
+  color: var(--faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, background 0.12s, color 0.12s, transform 0.15s var(--spring);
+}
+
+.panel:hover .panel-close, .panel-close:focus-visible { opacity: 1; }
+
+/* Werkzeug im Panel-Kopf (z. B. Sortierung) – schiebt den Schliessen-Knopf nach rechts */
+.panel-tool {
+  margin-left: auto;
+  width: 26px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: none;
+  border-radius: 7px;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s, transform 0.15s var(--spring);
+}
+
+.panel-tool:hover, .panel-tool.active { color: var(--text); background: var(--panel-2); }
+.panel-tool:active { transform: scale(0.9); }
+.panel-tool + .panel-close { margin-left: 2px; }
+.panel-tool + .panel-tool { margin-left: 0; }
+
+/* Ticketsuche (Ctrl+F) über der Liste – eigene Leiste mit Trennlinie, damit
+   gescrollte Karten sauber darunter verschwinden statt am Feld zu kleben. */
+.ticket-search-bar {
+  flex: 0 0 auto;
+  padding: 10px 10px 9px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.ticket-search-bar[hidden] { display: none; }
+.ticket-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--faint);
+  transition: border-color 0.12s;
+}
+.ticket-search:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--muted); }
+.ticket-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.ticket-search input::-webkit-search-cancel-button { display: none; }
+.ts-hits { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Sortier-Menü: Kriterien als Boxen wie die Ticket-Karten, per Ziehen sortierbar */
+.sort-pop { width: 360px; }
+.sort-list { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 2px; }
+.sort-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px 9px 8px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  cursor: grab;
+  touch-action: none;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.2s var(--ease), opacity 0.15s;
+}
+.sort-row:hover { background: var(--hover); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.sort-row.off { background: color-mix(in srgb, var(--panel-2) 45%, transparent); }
+.sort-row.off .sort-label { color: var(--faint); }
+.sort-row.dragging {
+  z-index: 5;
+  cursor: grabbing;
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+.sort-row.settling { z-index: 5; transition: transform 0.28s var(--spring), box-shadow 0.28s var(--ease); }
+.sort-grip { color: var(--faint); flex: 0 0 8px; opacity: 0.7; }
+.sort-row:hover .sort-grip { opacity: 1; color: var(--muted); }
+
+/* Eigene Checkbox: abgerundetes Quadrat, gefüllt mit Haken, wenn aktiv */
+.sort-check {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1.5px solid var(--faint);
+  border-radius: 6px;
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.2s var(--spring);
+}
+.sort-check svg { transform: scale(0.5); transition: transform 0.25s var(--spring); }
+.sort-check:hover { border-color: var(--muted); }
+.sort-check:active { transform: scale(0.88); }
+.sort-check.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.sort-check.on svg { transform: none; }
+
+.sort-rank {
+  min-width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.sort-rank:empty { visibility: hidden; }
+.sort-label { flex: 1; font-size: 12.5px; font-weight: 500; }
+.sort-dir {
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+}
+.sort-dir:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
+.sort-dir:disabled { opacity: 0.35; cursor: default; }
+.sort-foot { padding: 8px 8px 4px; }
+.panel-close:hover:not(:disabled) { color: #fff; background: #c42b1c; }
+.panel-close:active:not(:disabled) { transform: scale(0.9); }
+.panel-close:disabled { opacity: 0 !important; cursor: default; }
+
+.panel-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* -------- ziehen: das Panel hängt am Mauszeiger, die anderen weichen aus */
+
+.panel.dragging {
+  z-index: 50;
+  cursor: grabbing;
+  box-shadow: var(--shadow-lift);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: box-shadow 0.25s var(--ease), border-color 0.25s var(--ease);
+}
+
+.panel.dragging .panel-head { cursor: grabbing; }
+.panel.settling { z-index: 50; transition: transform 0.38s var(--spring), box-shadow 0.38s var(--ease); }
+body.drag-active { cursor: grabbing; }
+body.drag-active .panel-body { pointer-events: none; }
+
+.drop-slot {
+  position: absolute;
+  border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  border-radius: var(--radius);
+  pointer-events: none;
+  opacity: 0;
+  transition: left 0.32s var(--spring), top 0.32s var(--spring), width 0.32s var(--spring), height 0.32s var(--spring), opacity 0.2s;
+}
+
+.drop-slot.visible { opacity: 1; }
+
+
+/* ------------------------------------------------------------- zustände */
+
+.empty { color: var(--faint); font-size: 12px; text-align: center; padding: 22px 12px; line-height: 1.5; }
+
+.error {
+  margin: 4px;
+  padding: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--red) 22%, transparent);
+  color: #f0a49e;
+  font-size: 12px;
+}
+
+.error button {
+  display: block;
+  margin-top: 8px;
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--red) 35%, transparent);
+  color: #f0a49e;
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.skeleton {
+  height: 52px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--panel) 0%, var(--panel-2) 50%, var(--panel) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* Gestaffelter Einzug beim Laden */
+.appear { animation: appear 0.42s var(--spring) both; animation-delay: calc(var(--i, 0) * 28ms); }
+@keyframes appear { from { opacity: 0; transform: translateY(8px) scale(0.99); } }

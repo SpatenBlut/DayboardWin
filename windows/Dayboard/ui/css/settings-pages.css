@@ -1,0 +1,240 @@
+/* ------------------------------------------------- einstellungen: seiten */
+
+/* Stati und Vorlagen: ziehbare Zeilen */
+.edit-list { position: relative; display: flex; flex-direction: column; gap: 6px; }
+
+.edit-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 4px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  cursor: grab;
+  touch-action: none;
+  animation: appear 0.3s var(--spring) backwards;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.2s var(--ease);
+}
+
+.edit-row:hover { border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.edit-row { user-select: none; }
+.edit-row input[type="text"] { user-select: text; }
+.edit-row.dragging { z-index: 5; cursor: grabbing; animation: none; border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); }
+.edit-row.settling { z-index: 5; animation: none; transition: transform 0.28s var(--spring), box-shadow 0.28s var(--ease); }
+
+.edit-grip { display: grid; place-items: center; width: 16px; flex: 0 0 16px; color: var(--faint); opacity: 0.7; }
+.edit-row:hover .edit-grip { opacity: 1; color: var(--muted); }
+
+.edit-row input[type="text"] {
+  min-width: 0;
+  background: color-mix(in srgb, var(--bg) 35%, transparent);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 6px 9px;
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+  cursor: text;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.edit-row input[type="text"]:hover { border-color: var(--line); }
+.edit-row input[type="text"]:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.edit-row input[type="text"]::placeholder { color: var(--faint); }
+.edit-row .short { width: 110px; flex: 0 0 110px; }
+.edit-row .grow { flex: 1; }
+
+.edit-color {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.2s var(--spring);
+}
+
+.edit-color:hover { transform: scale(1.1); }
+.edit-color::-webkit-color-swatch-wrapper { padding: 0; }
+.edit-color::-webkit-color-swatch { border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 50%; }
+
+/* Kleine Checkbox wie im Sortier-Menü */
+.edit-check { display: flex; align-items: center; gap: 6px; padding: 0 4px; font-size: 11.5px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.edit-check input {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--faint);
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s;
+}
+.edit-check input::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  margin-top: -2px;
+  border: solid var(--on-accent);
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg) scale(0);
+  transition: transform 0.22s var(--spring);
+}
+.edit-check input:hover { border-color: var(--muted); }
+.edit-check input:checked { background: var(--accent); border-color: var(--accent); }
+.edit-check input:checked::after { transform: rotate(-45deg) scale(1); }
+
+.edit-btn {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+
+.edit-btn:hover { color: var(--text); background: var(--panel-3); }
+.edit-btn.danger:hover { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+
+.add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 6px 12px 6px 10px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 9px;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.add-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+/* Info */
+.about { display: flex; align-items: center; gap: 14px; padding-top: 10px; }
+.about .brand-icon { flex: 0 0 44px; filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--accent) 35%, transparent)); }
+.about-text { display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; }
+.about-text strong { font-size: 14px; font-weight: 650; }
+.about-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
+.about-actions .btn { padding: 6px 14px; margin-left: auto; }
+.about-text .muted { color: var(--muted); }
+.set-card > #data-dir { margin-top: 10px; }
+
+.save-state { margin-right: auto; font-size: 12px; color: var(--green); opacity: 0; transform: translateX(-4px); transition: opacity 0.25s, transform 0.25s var(--spring); }
+.save-state.show { opacity: 1; transform: none; }
+
+.btn { border-radius: 9px; padding: 7px 16px; font-size: 12.5px; cursor: pointer; transition: filter 0.12s, transform 0.12s var(--spring); }
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--accent); border: 1px solid var(--accent); color: var(--on-accent); font-weight: 650; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent); }
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-ghost { background: none; border: 1px solid var(--line); color: var(--muted); }
+.btn-ghost:hover { color: var(--text); border-color: var(--muted); }
+
+@media (max-width: 640px) {
+  .settings-nav { flex-basis: 52px; }
+  .settings-nav button span { display: none; }
+}
+
+/* Standardzeile (Kein Status / Custom): ziehbar, nur die Farbe änderbar */
+.edit-row.fixed { border-style: dashed; }
+.edit-fixed { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 0 6px; cursor: inherit; }
+.edit-fixed-label { font-weight: 600; white-space: nowrap; }
+.edit-fixed-desc { color: var(--faint); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Größerer Griff: ziehen klappt auch bei vollen Zeilen zuverlässig */
+.edit-grip { width: 26px; flex: 0 0 26px; align-self: stretch; cursor: grab; }
+
+/* Darstellung: Kacheln für Theme und Stil */
+.look-label { margin: 4px 4px 6px; font-size: 10.5px; font-weight: 650; letter-spacing: 0.6px; text-transform: uppercase; color: var(--faint); }
+.look-label ~ .look-label { margin-top: 16px; }
+.look-grid { display: grid; gap: 10px; padding-top: 10px; }
+.look-grid.themes { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.look-grid.styles { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+
+.look-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s var(--spring);
+}
+.look-tile:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.look-tile:active { transform: scale(0.97); }
+.look-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel-2)); }
+.look-name { font-size: 12.5px; font-weight: 600; }
+.look-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.look-desc { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+
+.theme-preview { position: relative; display: block; height: 62px; border-radius: 8px; overflow: hidden; }
+.tp-panel { position: absolute; left: 12px; right: 12px; top: 12px; bottom: -6px; border-radius: 7px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
+.tp-bar { position: absolute; left: 9px; top: 10px; width: 46%; height: 7px; border-radius: 4px; }
+.tp-dot { position: absolute; right: 9px; top: 9px; width: 9px; height: 9px; border-radius: 50%; }
+
+.style-tile { flex-direction: row; align-items: center; gap: 12px; }
+.style-preview {
+  position: relative;
+  flex: 0 0 92px;
+  height: 62px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.sp-card { height: 16px; border-radius: 5px; background: var(--panel-2); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35); }
+.sp-glass {
+  background:
+    radial-gradient(40% 45% at 35% 45%, color-mix(in srgb, var(--accent) 65%, transparent), transparent),
+    radial-gradient(40% 45% at 65% 58%, color-mix(in srgb, var(--accent-2) 60%, transparent), transparent),
+    color-mix(in srgb, var(--bg) 85%, #000);
+}
+.sp-glass .sp-card { border-radius: 8px; background: rgba(255, 255, 255, 0.1); border: 0.5px solid rgba(255, 255, 255, 0.2); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25); backdrop-filter: blur(6px); }
+.sp-flat .sp-card { background: transparent; border: 1px solid var(--line); box-shadow: none; border-radius: 3px; }
+.sp-compact { gap: 3px; }
+.sp-compact .sp-card { height: 9px; border-radius: 3px; }
+
+/* Vorschau der bewegten Hintergründe (nur Apple Glass) */
+.set-card[hidden], .look-label[hidden] { display: none; }
+.bd-preview { --a: color-mix(in srgb, var(--accent) 70%, transparent); --b: color-mix(in srgb, var(--accent-2) 65%, transparent); background-color: color-mix(in srgb, var(--bg) 85%, #000); }
+.bd-aurora {
+  background-image:
+    radial-gradient(45% 22% at 32% 62%, var(--a), transparent),
+    radial-gradient(40% 18% at 70% 48%, var(--b), transparent),
+    linear-gradient(transparent 30%, color-mix(in srgb, var(--accent) 18%, transparent) 60%, transparent 66%);
+}
+.bd-waves {
+  background-image:
+    radial-gradient(90% 40% at 25% 100%, var(--a), transparent),
+    radial-gradient(90% 34% at 80% 82%, var(--b), transparent);
+}
+.bd-embers {
+  background-image:
+    radial-gradient(5px 5px at 22% 70%, var(--accent), transparent),
+    radial-gradient(4px 4px at 48% 38%, var(--accent-2), transparent),
+    radial-gradient(6px 6px at 72% 62%, var(--accent), transparent),
+    radial-gradient(3px 3px at 84% 26%, var(--accent-2), transparent),
+    radial-gradient(4px 4px at 34% 22%, var(--accent), transparent),
+    radial-gradient(80% 40% at 50% 115%, color-mix(in srgb, var(--accent) 35%, transparent), transparent);
+}

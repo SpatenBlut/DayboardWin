@@ -76,6 +76,19 @@ export const ownStatuses = () => (Array.isArray(state.config?.ownStatuses) ? sta
 export const statusDef = (id) => ownStatuses().find((s) => s.id === id) || null
 export const noteTemplates = () => (Array.isArray(state.config?.noteTemplates) ? state.config.noteTemplates : [])
 
+/** Notiztext zum Vergleichen: ohne Rand, klein geschrieben. */
+export const normNote = (text) => (text || '').trim().toLocaleLowerCase('de-CH')
+
+/**
+ * Passender Eintrag der Notizliste zu einem Text: die Notiz mit gleichem Text,
+ * sonst „Custom“. So folgen Farbe und Sortierung immer demselben Eintrag.
+ */
+export function noteTemplateFor (text) {
+  const list = noteTemplates()
+  const note = normNote(text)
+  return list.find((t) => !t.custom && normNote(t.text) === note) || list.find((t) => t.custom) || null
+}
+
 /**
  * „Kein Status“ und „Custom“ sind feste Einträge in den Listen, damit ihre
  * Stelle und Farbe einstellbar sind. Ältere Configs bekommen sie hier dazu –

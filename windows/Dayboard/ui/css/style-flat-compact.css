@@ -1,0 +1,42 @@
+/* ---- Flach: keine Schatten und Verläufe, Karten nur mit Rahmen */
+
+:root[data-style="flat"] {
+  --shadow: none;
+  --shadow-lift: 0 0 0 1px var(--accent);
+  --radius: 10px;
+  --radius-sm: 8px;
+  --radius-card: 8px;
+}
+
+[data-style="flat"] body { background: var(--bg); }
+[data-style="flat"] .panel { background: var(--panel); }
+[data-style="flat"] .card { background: transparent; border-color: var(--line); box-shadow: none; }
+[data-style="flat"] .card::after { display: none; }
+[data-style="flat"] .card:hover { background: var(--panel-2); border-color: var(--line); transform: none; }
+[data-style="flat"] .popover,
+[data-style="flat"] .status-pop,
+[data-style="flat"] .modal { background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+[data-style="flat"] .btn-primary { box-shadow: none; }
+[data-style="flat"] .swatch { box-shadow: none !important; }
+[data-style="flat"] .brand-mark { filter: none; }
+
+/* ---- Kompakt: wie Standard, aber dichter – mehr Tickets auf einen Blick */
+
+:root[data-style="compact"] {
+  --gap: 10px;
+  --radius-card: 9px;
+}
+
+[data-style="compact"] .panel-head { padding: 8px 8px 7px 14px; }
+[data-style="compact"] .panel-head h2 { font-size: 14px; }
+[data-style="compact"] .panel-body { padding: 6px 8px 8px; gap: 4px; }
+[data-style="compact"] .card { padding: 6px 10px; gap: 8px; }
+[data-style="compact"] .card-main { gap: 1px; }
+[data-style="compact"] .card-top { margin-bottom: 0; }
+[data-style="compact"] .card-title { font-size: 12.5px; -webkit-line-clamp: 1; }
+[data-style="compact"] .card-note span { -webkit-line-clamp: 1; }
+[data-style="compact"] .card-side { gap: 2px; }
+[data-style="compact"] .ticket-group { margin-top: 2px; padding: 2px 6px; }
+[data-style="compact"] .meeting { padding: 6px 8px 6px 12px; }
+[data-style="compact"] .todo { padding: 4px 6px; }
+[data-style="compact"] .ticket-search-bar { padding: 6px 8px; }
