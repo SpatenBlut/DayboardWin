@@ -284,7 +284,6 @@
 
 /* Eingabefelder in Dialogen: Glas, Fokusring wie bei macOS */
 [data-style="glass"] .field input,
-[data-style="glass"] .field select,
 [data-style="glass"] .field .select-btn,
 [data-style="glass"] .field textarea {
   border-radius: 12px;
@@ -293,7 +292,6 @@
   box-shadow: var(--lg-edge-soft);
 }
 [data-style="glass"] .field input:focus,
-[data-style="glass"] .field select:focus,
 [data-style="glass"] .field .select-btn:focus-visible,
 [data-style="glass"] .field .select-btn.active,
 [data-style="glass"] .field textarea:focus,
@@ -301,7 +299,6 @@
   border-color: transparent;
   box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent);
 }
-[data-style="glass"] .field select option { background: var(--panel); }
 [data-style="glass"] .switch:checked { background: #30d158; border-color: #30d158; }
 
 /* Schmale, runde Scrollbalken wie unter macOS */

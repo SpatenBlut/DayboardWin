@@ -26,6 +26,32 @@ export function reportSaveResult (result, what) {
   }
 }
 
+/* ------------------------------------------------------------------ config */
+
+let configChain = Promise.resolve()
+
+/**
+ * Einziger Weg zu config.json. Speichervorgänge laufen nacheinander, jeder mit
+ * dem Stand, der beim Losschicken aktuell ist. Die Antwort des Hosts (Standards
+ * ergänzt, leerer Token behalten) übernimmt nur, wer seither nichts mehr
+ * geändert hat – sonst ginge eine schnellere zweite Änderung (Theme, dann
+ * Gruppen aus) still verloren; der nächste Speichervorgang bringt sie ohnehin mit.
+ */
+export function saveConfig (changes = {}) {
+  state.config = { ...state.config, ...changes }
+  const run = configChain.then(async () => {
+    const sent = state.config
+    const saved = ensureDefaults(await api.setConfig(sent))
+    if (state.config === sent) state.config = saved
+    return state.config
+  })
+  configChain = run.catch(() => {})
+  return run
+}
+
+/** Wartet, bis alle angestossenen Config-Speichervorgänge durch sind (beim Schliessen). */
+export const configSaved = () => configChain
+
 async function guarded (what, save) {
   try {
     reportSaveResult(await save(), what)

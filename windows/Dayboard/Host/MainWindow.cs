@@ -34,6 +34,8 @@ public sealed class MainWindow : Window
         UseAeroCaptionButtons = false
     };
     private bool _glass;
+    // Schliessen in zwei Schritten: erst die Oberfläche Offenes sichern lassen, dann wirklich zu.
+    private bool _closeRequested;
 
     public MainWindow(Updater updater)
     {
@@ -76,8 +78,26 @@ public sealed class MainWindow : Window
         StateChanged += (_, _) => OnStateChanged();
         SizeChanged += (_, _) => RememberBounds();
         LocationChanged += (_, _) => RememberBounds();
-        Closing += (_, _) =>
+        Closing += (_, e) =>
         {
+            // Erster Versuch (Alt+F4, Taskleiste, Knopf): die Oberfläche schickt noch
+            // gebündelte Speichervorgänge und offene Kommentare und ruft dann selbst
+            // window.close. Antwortet sie nicht, schliesst der Zeitgeber nach 2 s trotzdem.
+            if (!_closeRequested && _bridge is not null)
+            {
+                _closeRequested = true;
+                e.Cancel = true;
+                _bridge.Emit("app.closing", null);
+                var fallback = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                fallback.Tick += (_, _) =>
+                {
+                    fallback.Stop();
+                    Log.Line("schliessen: Oberfläche hat nicht geantwortet – schliesse trotzdem");
+                    Close();
+                };
+                fallback.Start();
+                return;
+            }
             _boundsTimer.Stop();
             WindowBounds.Save(this, WindowFile);
             _bridge?.FlushOnExit();

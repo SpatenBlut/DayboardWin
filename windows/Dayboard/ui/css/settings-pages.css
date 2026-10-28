@@ -24,7 +24,8 @@
 .edit-row.dragging { z-index: 5; cursor: grabbing; animation: none; border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); }
 .edit-row.settling { z-index: 5; animation: none; transition: transform 0.28s var(--spring), box-shadow 0.28s var(--ease); }
 
-.edit-grip { display: grid; place-items: center; width: 16px; flex: 0 0 16px; color: var(--faint); opacity: 0.7; }
+/* Grosser Griff: ziehen klappt auch bei vollen Zeilen zuverlässig */
+.edit-grip { display: grid; place-items: center; width: 26px; flex: 0 0 26px; align-self: stretch; color: var(--faint); opacity: 0.7; cursor: grab; }
 .edit-row:hover .edit-grip { opacity: 1; color: var(--muted); }
 
 .edit-row input[type="text"] {
@@ -62,33 +63,6 @@
 .edit-color::-webkit-color-swatch-wrapper { padding: 0; }
 .edit-color::-webkit-color-swatch { border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 50%; }
 
-/* Kleine Checkbox wie im Sortier-Menü */
-.edit-check { display: flex; align-items: center; gap: 6px; padding: 0 4px; font-size: 11.5px; color: var(--muted); white-space: nowrap; cursor: pointer; }
-.edit-check input {
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  display: grid;
-  place-items: center;
-  border: 1.5px solid var(--faint);
-  border-radius: 5px;
-  cursor: pointer;
-  transition: background 0.18s, border-color 0.18s;
-}
-.edit-check input::after {
-  content: "";
-  width: 8px;
-  height: 4px;
-  margin-top: -2px;
-  border: solid var(--on-accent);
-  border-width: 0 0 2px 2px;
-  transform: rotate(-45deg) scale(0);
-  transition: transform 0.22s var(--spring);
-}
-.edit-check input:hover { border-color: var(--muted); }
-.edit-check input:checked { background: var(--accent); border-color: var(--accent); }
-.edit-check input:checked::after { transform: rotate(-45deg) scale(1); }
 
 .edit-btn {
   width: 26px;
@@ -136,6 +110,7 @@
 
 .save-state { margin-right: auto; font-size: 12px; color: var(--green); opacity: 0; transform: translateX(-4px); transition: opacity 0.25s, transform 0.25s var(--spring); }
 .save-state.show { opacity: 1; transform: none; }
+.save-state.problem { color: var(--red); }
 
 .btn { border-radius: 9px; padding: 7px 16px; font-size: 12.5px; cursor: pointer; transition: filter 0.12s, transform 0.12s var(--spring); }
 .btn:active { transform: scale(0.97); }
@@ -154,8 +129,6 @@
 .edit-fixed { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 0 6px; cursor: inherit; }
 .edit-fixed-label { font-weight: 600; white-space: nowrap; }
 .edit-fixed-desc { color: var(--faint); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Größerer Griff: ziehen klappt auch bei vollen Zeilen zuverlässig */
-.edit-grip { width: 26px; flex: 0 0 26px; align-self: stretch; cursor: grab; }
 
 /* Darstellung: Kacheln für Theme und Stil */
 .look-label { margin: 4px 4px 6px; font-size: 10.5px; font-weight: 650; letter-spacing: 0.6px; text-transform: uppercase; color: var(--faint); }

@@ -25,7 +25,9 @@
     <AssemblyName>Dayboard</AssemblyName>
     <RootNamespace>Dayboard</RootNamespace>
     <ApplicationIcon>assets\dayboard.ico</ApplicationIcon>
-    <Version>3.4.0</Version>
+    <!-- release.ps1 setzt die Version bei jedem Release hier nach, damit ein
+         Entwicklungs-Build dieselbe Nummer meldet wie das letzte Release. -->
+    <Version>3.4.4</Version>
     <Product>HUB</Product>
     <AssemblyTitle>HUB</AssemblyTitle>
     <Company>SpatenBlut</Company>
@@ -51,6 +53,12 @@
   <ItemGroup>
     <Resource Include="assets\dayboard.ico" />
     <None Include="ui\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="ui" />
+  </ItemGroup>
+
+  <!-- Ideensammlung für kommende Werkzeuge: liegt im Code, wird aber nicht mitkompiliert. -->
+  <ItemGroup>
+    <Compile Remove="Ideas\**" />
+    <None Include="Ideas\**" />
   </ItemGroup>
 
 </Project>

@@ -3,7 +3,7 @@
 // je nach Tageszeit mit wechselnden Sprüchen.
 
 import { api } from './api.js'
-import { state, ensureDefaults } from './state.js'
+import { state, saveConfig } from './state.js'
 import { $, el, icon } from './util.js'
 import { BRAND_ICON } from './settings-info.js'
 
@@ -58,7 +58,7 @@ export function askNameIfMissing () {
       if (!value) return
       go.disabled = true
       try {
-        state.config = ensureDefaults(await api.setConfig({ ...state.config, userName: value }))
+        await saveConfig({ userName: value })
       } catch (err) {
         api.log(`name nicht gespeichert: ${err.message}`)
         state.config.userName = value

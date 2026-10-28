@@ -7,6 +7,18 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.4.4',
+    date: '28.10.2026',
+    items: [
+      ['Einstellungen gehen nicht mehr verloren', 'Wer die Einstellungen mit ungespeicherten Änderungen verlässt, wird jetzt gefragt: Speichern, Verwerfen oder Abbrechen. Scheitert das Speichern, steht der Grund rot unten statt still nichts zu tun.'],
+      ['Nichts geht beim Schliessen verloren', 'Auch mit Alt+F4 oder über die Taskleiste werden zuletzt verschobene Panels, Sortierung und offene Kommentare noch gespeichert.'],
+      ['Outlook bleibt in Ruhe', 'Der HUB beendet nur noch ein Outlook, das er selbst gestartet hat und das hängt – nie mehr dein eigenes, auch wenn es im Infobereich liegt.'],
+      ['Ehrliche Statuszeile', 'Klappt ein Abruf nicht, steht oben „Abruf fehlgeschlagen“ in Orange statt „aktualisiert“, und das Panel zeigt den Fehler statt ewig zu laden.'],
+      ['Token verschlüsselt', 'Der Jira-Token liegt nicht mehr im Klartext in config.json, sondern verschlüsselt für dein Windows-Konto.'],
+      ['Ruhiger und sparsamer', 'Kein doppelter Abruf mehr, wenn mehrere Aktualisierungen zusammentreffen; die Ticketliste wird nicht mehr alle 30 Sekunden neu aufgebaut; weniger Schreibvorgänge und Netzverkehr; Menüs mit Tastatur bedienbar; bei „Bewegung reduzieren“ flackert nichts mehr.']
+    ]
+  },
+  {
     version: '3.4.3',
     date: '28.10.2026',
     items: [

@@ -36,7 +36,11 @@ public sealed class Bridge
         }
     }
 
-    /// <summary>Beim Schliessen: die Oberfläche hat ihre letzten Änderungen bereits geschickt.</summary>
+    /// <summary>
+    /// Beim Schliessen. Die Oberfläche hat ihre letzten Änderungen bereits geschickt
+    /// (MainWindow wartet darauf, siehe „app.closing“), und jeder Schreibvorgang läuft
+    /// synchron auf diesem Thread – hier ist also nichts mehr offen.
+    /// </summary>
     public void FlushOnExit() => Log.Line("ENDE");
 
     private async Task OnMessage(string json)
@@ -149,7 +153,10 @@ public sealed class Bridge
             case "autostart.get":
                 return Autostart.IsEnabled();
             case "autostart.set":
-                Autostart.Set(args.Count > 0 && args[0].Bool(false));
+                // Nur die installierte App trägt sich ein – ein Test-Build aus dem
+                // Projektordner würde sonst den echten Autostart auf sich umbiegen.
+                if (_updater.CanUpdate) Autostart.Set(args.Count > 0 && args[0].Bool(false));
+                else Log.Line("autostart: Test-Build – Eintrag nicht geändert");
                 return Autostart.IsEnabled();
 
             case "app.info":

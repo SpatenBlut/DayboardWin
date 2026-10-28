@@ -26,7 +26,7 @@ export function updateSearchHits (hits, total) {
   if (box) box.textContent = searchTerms().length ? `${hits} / ${total}` : ''
 }
 
-export const isSearchOpen = () => !$('ticket-search').hidden
+const isSearchOpen = () => !$('ticket-search').hidden
 
 export function openSearch () {
   const bar = $('ticket-search')

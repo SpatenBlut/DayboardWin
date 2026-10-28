@@ -132,34 +132,32 @@ export function sortIssues (issues) {
 
 let sortSaveTimer = null
 
+/** Gebündeltes Sichern von Sortierung und Ansicht – sofort auslösbar beim Schliessen. */
+function persistView () {
+  clearTimeout(sortSaveTimer)
+  sortSaveTimer = null
+  saveConfig().catch((err) => api.log(`Ticket-Ansicht nicht gespeichert: ${err.message}`))
+}
+
+/** Steht noch ein gebündeltes Sichern aus, jetzt sofort schicken. */
+export function flushTicketView () {
+  if (sortSaveTimer) persistView()
+}
+
 function saveSort (list) {
   state.config = { ...state.config, ticketSort: list }
   renderTickets(state.issues) // sofort umsortieren – Karten gleiten an ihren Platz
   clearTimeout(sortSaveTimer)
-  sortSaveTimer = setTimeout(async () => {
-    try {
-      state.config = { ...(await api.setConfig(state.config)), ticketSort: list }
-    } catch (err) {
-      api.log(`Sortierung nicht gespeichert: ${err.message}`)
-    }
-  }, 400)
+  sortSaveTimer = setTimeout(persistView, 400)
   updateSortButton()
 }
-
-let viewSaveTimer = null
 
 /** Ansicht (Gruppen, Auf-/Zuklappen) sofort zeigen und gebündelt sichern. */
 export function saveTicketView (changes) {
   state.config = { ...state.config, ...changes }
   renderTickets(state.issues)
-  clearTimeout(viewSaveTimer)
-  viewSaveTimer = setTimeout(async () => {
-    try {
-      state.config = { ...(await api.setConfig(state.config)), ...changes }
-    } catch (err) {
-      api.log(`Ticket-Ansicht nicht gespeichert: ${err.message}`)
-    }
-  }, 400)
+  clearTimeout(sortSaveTimer)
+  sortSaveTimer = setTimeout(persistView, 400)
 }
 
 /* ------------------------------------------------------- sortier-menü */

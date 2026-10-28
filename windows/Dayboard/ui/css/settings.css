@@ -91,7 +91,6 @@
 .row { display: flex; gap: 10px; }
 .row > * { flex: 1; min-width: 0; }
 
-.field select,
 .field .select-btn {
   appearance: none;
   padding-right: 32px;
@@ -101,7 +100,6 @@
   background-position: right 12px center;
 }
 
-.field select option { background: var(--panel-2); color: var(--text); }
 .field input::placeholder { color: var(--faint); }
 
 /* Schalter statt Checkbox */

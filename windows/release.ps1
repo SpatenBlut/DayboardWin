@@ -82,6 +82,12 @@ if (-not $Version) {
   Write-Host "› neue Version: $Version"
 }
 
+# Version auch in der csproj nachführen – sonst meldet ein Entwicklungs-Build eine alte Nummer.
+$csproj = Join-Path $PSScriptRoot 'Dayboard\Dayboard.csproj'
+$projectText = [System.IO.File]::ReadAllText($csproj)
+$updated = [regex]::Replace($projectText, '<Version>[^<]*</Version>', "<Version>$Version</Version>")
+if ($updated -ne $projectText) { [System.IO.File]::WriteAllText($csproj, $updated, (New-Object System.Text.UTF8Encoding $false)) }
+
 $publish = Join-Path $PSScriptRoot 'publish'
 $releases = Join-Path $PSScriptRoot 'Releases'
 if (Test-Path $publish) { Remove-Item -Recurse -Force $publish }

@@ -14,6 +14,11 @@ export function openPopover (content, options = {}) {
 
   const pop = el('div', `popover ${options.className || ''}`)
   pop.appendChild(content)
+  // Für Screenreader: reine Menüs als „menu“, alles mit Eingabefeldern als Dialog.
+  const isMenu = !pop.querySelector('input, textarea, select')
+  pop.setAttribute('role', isMenu ? 'menu' : 'dialog')
+  if (isMenu) for (const item of pop.querySelectorAll('.menu-item')) item.setAttribute('role', 'menuitem')
+  pop.addEventListener('keydown', onPopKey)
   document.body.appendChild(pop)
 
   // Position: unter dem Anker (oder am Punkt), am Fensterrand eingeklappt.
@@ -47,12 +52,35 @@ export function openPopover (content, options = {}) {
   pop.style.top = `${top}px`
   pop.style.setProperty('--origin', `${options.align === 'right' ? 'right' : 'left'} ${originY}`)
 
-  current = { pop, anchor: options.anchor || null, onClose: options.onClose }
+  current = { pop, anchor: options.anchor || null, onClose: options.onClose, returnTo: document.activeElement }
   options.anchor?.classList.add('active')
 
   // Erst nach dem auslösenden Klick zuhören – sonst schlösse er sofort wieder.
   setTimeout(() => document.addEventListener('mousedown', onOutside, true), 0)
   return pop
+}
+
+const focusables = (pop) => [...pop.querySelectorAll('button:not(:disabled), input, textarea, select, [tabindex]:not([tabindex="-1"])')]
+  .filter((node) => node.offsetParent !== null)
+
+/** Tastatur im Menü: Tab bleibt drin, Pfeiltasten wandern durch die Einträge. */
+function onPopKey (e) {
+  const pop = e.currentTarget
+  if (e.key === 'Tab') {
+    const list = focusables(pop)
+    if (!list.length) return
+    const i = list.indexOf(document.activeElement)
+    const next = e.shiftKey ? (i <= 0 ? list.length - 1 : i - 1) : (i === list.length - 1 ? 0 : i + 1)
+    e.preventDefault()
+    list[next].focus()
+  } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.target.matches('input, textarea, select')) {
+    const items = [...pop.querySelectorAll('.menu-item:not(:disabled)')]
+    if (!items.length) return
+    const i = items.indexOf(document.activeElement)
+    const next = e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1)
+    e.preventDefault()
+    items[next].focus()
+  }
 }
 
 function onOutside (e) {
@@ -74,11 +102,13 @@ function swallowOnce (e) {
 
 export function closePopover (immediate = false) {
   if (!current) return
-  const { pop, anchor, onClose } = current
+  const { pop, anchor, onClose, returnTo } = current
   current = null
   document.removeEventListener('mousedown', onOutside, true)
   anchor?.classList.remove('active')
   onClose?.()
+  // Stand der Fokus im Menü, geht er dorthin zurück, wo er vorher war (meist der Knopf).
+  if (pop.contains(document.activeElement)) (anchor || returnTo)?.focus?.()
 
   if (immediate) {
     pop.remove()

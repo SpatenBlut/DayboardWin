@@ -249,6 +249,13 @@ Nach jedem Jira-Abruf werden die Benachrichtigungen aktualisiert.
   wird zu `outlook` (eine Mac-Config mit `system` funktioniert also).
 - `Save(next)`: **ein leeres Token-Feld überschreibt nie einen gespeicherten
   Token**; unbekannte Felder aus der Datei werden übernommen.
+- Token: in der Datei nur verschlüsselt als `jira.tokenEnc` (DPAPI, Windows-Konto
+  des Benutzers, `TokenProtection`); `Load()` liefert ihn als `jira.token` im
+  Klartext, die Oberfläche sieht `tokenEnc` nie. `ProtectStoredToken()`
+  verschlüsselt beim Start einen noch im Klartext stehenden Token. Auf einem
+  anderen Konto/Rechner ist er nicht lesbar und muss neu eingetragen werden.
+- `Load()` ist zwischengespeichert (neu gelesen, sobald sich der Zeitstempel der
+  Datei ändert); jeder Aufrufer bekommt eine eigene Kopie.
 - `JsonExt`: `At`, `Str`, `Int`, `Bool` – lesen verschachtelte Werte, ohne bei
   falschen Typen zu werfen (`cfg.Str("jira", "token")`).
 
@@ -524,8 +531,13 @@ Weitere Teile:
 | `window.startResize` | Kante (`left`, `top-right`, …) | – |
 | `log` | Text | schreibt `ui: …` ins debug.log |
 
-Ereignisse an die UI: `update.ready` (Version), `window.state`
-(`maximized`/`normal`).
+Ereignisse an die UI: `update.ready` (Version), `update.auto`, `window.state`
+(`maximized`/`normal`), `app.closing` (Schliessen angehalten – die UI schickt
+Offenes und ruft dann `window.close`; nach 2 s schliesst der Host trotzdem).
+
+Jede Anfrage aus der UI hat ein Zeitlimit von 180 s (`api.js`). `config.json`
+schreibt die UI nur über `saveConfig()` in `state.js` – eine Kette, die
+Speichervorgänge nacheinander schickt, damit sich keine überholen.
 
 **Neue Funktion hinzufügen:** Fall in `Bridge.Dispatch` ergänzen → Eintrag im
 `api`-Objekt in `api.js` → in der UI aufrufen.

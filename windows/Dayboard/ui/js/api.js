@@ -2,9 +2,12 @@
 // und wartet auf { id, ok, result | error }. Ereignisse vom Host kommen als
 // { event, data } und gehen an die mit on() registrierten Empfänger.
 //
-// Ausserhalb von WebView2 (Vorschau im Browser) übernimmt window.__mockHost.
+// Jede Anfrage hat ein Zeitlimit: Antwortet der Host nicht (hängt in Outlook,
+// Antwort beim Neuladen verloren), wird sie abgewiesen statt ewig zu warten.
 
 const webview = window.chrome?.webview
+// Länger als der längste Abruf im Host (Outlook bis 90 s, Jira mehrere Anfragen à 45 s).
+const TIMEOUT_MS = 180_000
 const pending = new Map()
 const listeners = new Map()
 let seq = 0
@@ -22,18 +25,20 @@ function receive (message) {
   const waiting = pending.get(message.id)
   if (!waiting) return
   pending.delete(message.id)
+  clearTimeout(waiting.timer)
   if (message.ok) waiting.resolve(message.result)
   else waiting.reject(new Error(message.error || 'Unbekannter Fehler'))
 }
 
 function call (method, ...args) {
-  if (!webview) {
-    const mock = window.__mockHost
-    return mock ? Promise.resolve(mock(method, args)) : Promise.reject(new Error('Kein Host'))
-  }
+  if (!webview) return Promise.reject(new Error('Kein Host'))
   return new Promise((resolve, reject) => {
     const id = ++seq
-    pending.set(id, { resolve, reject })
+    const timer = setTimeout(() => {
+      pending.delete(id)
+      reject(new Error(`Keine Antwort vom Host (${method})`))
+    }, TIMEOUT_MS)
+    pending.set(id, { resolve, reject, timer })
     webview.postMessage({ id, method, args })
   })
 }
@@ -42,7 +47,6 @@ function call (method, ...args) {
 export function on (event, fn) {
   if (!listeners.has(event)) listeners.set(event, [])
   listeners.get(event).push(fn)
-  if (!webview && window.__mockHost) window.__mockHost('__on', [event, fn])
 }
 
 export const api = {

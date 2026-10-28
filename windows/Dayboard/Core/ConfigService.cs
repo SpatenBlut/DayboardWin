@@ -49,8 +49,34 @@ public static class ConfigService
         }
     };
 
-    /// <summary>Gespeicherte Config mit Standardwerten ergänzt.</summary>
+    private static readonly object CacheGate = new();
+    private static (DateTime Stamp, JsonObject Config)? cache;
+
+    /// <summary>
+    /// Gespeicherte Config mit Standardwerten ergänzt. Zwischengespeichert –
+    /// Load läuft an heissen Stellen (jeder Link, jedes Ticket). Neu gelesen wird,
+    /// sobald die Datei sich ändert (auch von Hand bearbeitet); jeder Aufrufer
+    /// bekommt eine eigene Kopie, darf sie also verändern.
+    /// </summary>
     public static JsonObject Load()
+    {
+        var stamp = Stamp();
+        lock (CacheGate)
+        {
+            if (cache is { } c && c.Stamp == stamp) return (JsonObject)c.Config.DeepClone();
+        }
+        var cfg = Read();
+        lock (CacheGate) cache = (stamp, (JsonObject)cfg.DeepClone());
+        return cfg;
+    }
+
+    private static DateTime Stamp()
+    {
+        var file = Store.PathOf(Store.ConfigFile);
+        return File.Exists(file) ? File.GetLastWriteTimeUtc(file) : DateTime.MinValue;
+    }
+
+    private static JsonObject Read()
     {
         var saved = Store.ReadObject(Store.ConfigFile);
         var cfg = Defaults();
@@ -72,7 +98,29 @@ public static class ConfigService
         if (calendar.Str("source") != "ics") calendar["source"] = "outlook";
         if (cfg["ownStatuses"] is not JsonArray) cfg["ownStatuses"] = Defaults()["ownStatuses"]!.DeepClone();
         if (cfg["noteTemplates"] is not JsonArray) cfg["noteTemplates"] = Defaults()["noteTemplates"]!.DeepClone();
+
+        // Token: in der Datei verschlüsselt (tokenEnc), nach aussen im Klartext –
+        // die Oberfläche und der Jira-Abruf kennen nur „token“.
+        var jira = (JsonObject)cfg["jira"]!;
+        if (jira.Str("tokenEnc") is { Length: > 0 } enc)
+        {
+            if (TokenProtection.Unprotect(enc) is { } plain) jira["token"] = plain;
+            else Log.Line("config: verschlüsselter Token nicht lesbar (anderes Windows-Konto?) – bitte neu eintragen");
+        }
+        jira.Remove("tokenEnc");
         return cfg;
+    }
+
+    /// <summary>
+    /// Einmalig nach dem Update: ein noch im Klartext gespeicherter Token wird
+    /// verschlüsselt. Sonst bliebe er im Klartext, bis zum ersten Speichern.
+    /// </summary>
+    public static void ProtectStoredToken()
+    {
+        var raw = Store.ReadObject(Store.ConfigFile);
+        if (raw.Str("jira", "token").Length == 0) return;
+        Save(Load());
+        Log.Line("config: Jira-Token verschlüsselt (DPAPI)");
     }
 
     /// <summary>
@@ -101,8 +149,47 @@ public static class ConfigService
             if (!next.ContainsKey(key)) next[key] = value?.DeepClone();
         }
 
+        // Token nie im Klartext in die Datei: verschlüsselt für dieses Windows-Konto.
+        if (next["jira"] is JsonObject outJira)
+        {
+            outJira = (JsonObject)outJira.DeepClone();
+            var token = outJira.Str("token");
+            outJira.Remove("token");
+            outJira.Remove("tokenEnc");
+            if (token.Length > 0) outJira["tokenEnc"] = TokenProtection.Protect(token);
+            next["jira"] = outJira;
+        }
+
         Store.Write(Store.ConfigFile, next);
+        lock (CacheGate) cache = null; // Zeitstempel kann innerhalb derselben Auflösung liegen
         return Load();
+    }
+}
+
+/// <summary>
+/// Jira-Token mit DPAPI verschlüsseln (Windows-Konto des Benutzers). Nur dieses
+/// Konto auf diesem Rechner kann ihn wieder lesen – eine kopierte config.json
+/// verrät ihn nicht. Auf einem anderen Konto muss er neu eingetragen werden.
+/// </summary>
+internal static class TokenProtection
+{
+    private static readonly byte[] Entropy = System.Text.Encoding.UTF8.GetBytes("hub.jira-token");
+
+    public static string Protect(string token) =>
+        Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(
+            System.Text.Encoding.UTF8.GetBytes(token), Entropy, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+
+    public static string? Unprotect(string protectedToken)
+    {
+        try
+        {
+            return System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(
+                Convert.FromBase64String(protectedToken), Entropy, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+        }
+        catch
+        {
+            return null;
+        }
     }
 }
 

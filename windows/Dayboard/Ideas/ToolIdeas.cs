@@ -3,7 +3,8 @@ namespace Dayboard.Ideas;
 /// <summary>
 /// Ideensammlung für kommende Werkzeuge im HUB – noch nicht gebaut, nur
 /// festgehalten. Jede Methode steht für ein Werkzeug bzw. einen Baustein; der
-/// Kommentar beschreibt, was es tun soll. Wird nirgends aufgerufen.
+/// Kommentar beschreibt, was es tun soll. Wird nicht mitkompiliert
+/// (Dayboard.csproj: Compile Remove) – reine Notiz, landet nicht in der App.
 ///
 /// Grundsatz für alles, was in deinem Namen schreibt (Teams, Jira): erst ein
 /// Vorschlag im HUB, gesendet wird erst nach deiner Bestätigung als Admin –

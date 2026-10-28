@@ -137,6 +137,7 @@ function card (issue, index, today, animate) {
     const updated = new Date(issue.updated)
     if (!Number.isNaN(updated.getTime())) {
       const when = el('span', 'updated', relativeTime(updated))
+      when.dataset.at = issue.updated
       when.title = `Letzte Aktivität in Jira: ${fmtShortDate(updated)} ${fmtTime(updated)}`
       side.appendChild(when)
     }
@@ -193,8 +194,27 @@ function groupHeader (group, collapsed) {
  * Karten rendern. Bestehende Karten gleiten bei einer neuen Sortierung an
  * ihren Platz (FLIP); neue erscheinen gestaffelt.
  */
+let renderedDay = 0 // Tag des letzten Aufbaus – „fällig“ und Gruppen hängen am Datum
+
+/**
+ * Für die Uhr: nur „vor x Min.“ weiterzählen, statt die ganze Liste neu zu
+ * bauen. Am nächsten Tag (überfällig, Gruppen) doch komplett neu.
+ */
+export function refreshTicketTimes () {
+  if (!state.issues.length) return
+  if (startOfDay(new Date()).getTime() !== renderedDay) {
+    renderTickets(state.issues)
+    return
+  }
+  for (const node of $('tickets').querySelectorAll('.updated[data-at]')) {
+    const text = relativeTime(new Date(node.dataset.at))
+    if (node.textContent !== text) node.textContent = text
+  }
+}
+
 export function renderTickets (issues, { animate = false } = {}) {
   state.issues = issues
+  renderedDay = startOfDay(new Date()).getTime()
   const box = $('tickets')
   $('count-tickets').textContent = issues.length || ''
 

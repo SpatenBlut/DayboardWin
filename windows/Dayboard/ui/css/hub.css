@@ -286,3 +286,10 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
 .hub-tile.report .hub-tile-text { flex: 0 0 auto; }
 .report-oldest .muted,
 .report-oldest b { flex: 0 0 auto; white-space: nowrap; }
+
+/* ---- Rückfrage „Ungespeicherte Änderungen“ (settings.js → guardLeave) */
+
+.modal.confirm { width: min(400px, calc(100vw - 40px)); height: auto; padding: 22px 22px 18px; gap: 6px; }
+.modal.confirm h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.modal.confirm p { margin: 0 0 12px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }

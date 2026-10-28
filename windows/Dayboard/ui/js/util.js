@@ -9,8 +9,13 @@ export function el (tag, className, text) {
   return node
 }
 
-/** SVG-Symbol aus einem kurzen Pfad (Quelltext stammt nur aus diesem Projekt). */
+/**
+ * SVG-Symbol aus einem Literal dieses Projekts. Die einzige innerHTML-Stelle
+ * der Oberfläche – darum NIE mit Text aus Jira, Kalender oder Eingaben aufrufen.
+ * Die Prüfung fängt den offensichtlichsten Fehlgebrauch ab.
+ */
 export function icon (markup) {
+  if (typeof markup !== 'string' || !markup.trimStart().startsWith('<svg')) throw new Error('icon(): nur SVG-Literale erlaubt')
   const wrap = document.createElement('span')
   wrap.innerHTML = markup
   return wrap.firstElementChild

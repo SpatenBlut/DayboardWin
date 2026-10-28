@@ -2,12 +2,12 @@
 // Seiten des HUB (Darstellung, Verbindungen und Tokens, System, Info) und der
 // Werkzeuge (Dayboard: Ticket-Stati, Notizen, Tickets, Kalender), rechts die
 // gewählte Seite. Alle Änderungen wirken erst mit „Speichern“; wer den Reiter
-// verlässt, verwirft Ungespeichertes.
+// mit Ungespeichertem verlässt, wird gefragt (guardLeave).
 // Die Seiten mit eigener Logik liegen in settings-lists.js, settings-appearance.js
 // und settings-info.js, die Bausteine in settings-parts.js.
 
 import { api } from './api.js'
-import { state, ensureDefaults } from './state.js'
+import { state, ensureDefaults, saveConfig } from './state.js'
 import { $, el, icon, clamp, validColor } from './util.js'
 import { hint, card, field, input, select, switchRow, addButton } from './settings-parts.js'
 import { renderStatusEditor, renderTemplateEditor, carryTemplateChanges } from './settings-lists.js'
@@ -34,6 +34,7 @@ let statusDraft = []
 let templateDraft = []
 let currentPage = 'appearance'
 let mounted = null // Element, in dem die Einstellungen gerade stehen
+let snapshot = null // gespeicherter Stand beim Öffnen/Speichern – Vergleich für „ungespeichert“
 let onSaved = () => {}
 let savedTimer = null
 
@@ -254,22 +255,113 @@ export async function mountSettings (container, page) {
   showPage(currentPage)
 
   // Die Registry ist beim Autostart die Wahrheit, nicht die Config.
-  $('cfg-autostart').checked = await api.getAutostart()
-  fillInfo()
+  try {
+    const autostart = await api.getAutostart()
+    // Reiter inzwischen verlassen? Dann gibt es die Felder nicht mehr.
+    if (mounted !== container) return
+    $('cfg-autostart').checked = autostart
+  } catch (err) {
+    api.log(`autostart lesen fehlgeschlagen: ${err.message}`)
+  }
+  if (mounted !== container) return
+  snapshot = currentForm()
+  fillInfo().catch((err) => api.log(`info fehlgeschlagen: ${err.message}`))
+}
+
+/** Alles, was „Speichern“ übernehmen würde – als Text zum Vergleichen. */
+function currentForm () {
+  const fields = [...mounted.querySelectorAll('input, select')]
+    .filter((node) => node.id)
+    .map((node) => [node.id, node.type === 'checkbox' ? node.checked : node.value])
+  return JSON.stringify([fields, statusDraft, templateDraft])
+}
+
+export const isSettingsDirty = () => !!mounted && snapshot !== null && currentForm() !== snapshot
+
+/**
+ * Vor dem Verlassen der Einstellungen: bei Ungespeichertem fragen.
+ * Liefert true, wenn verlassen werden darf (gespeichert oder bewusst verworfen).
+ */
+export async function guardLeave () {
+  if (!isSettingsDirty()) return true
+  const choice = await askUnsaved()
+  if (choice === 'save') return saveSettings()
+  return choice === 'discard'
+}
+
+function askUnsaved () {
+  return new Promise((resolve) => {
+    const overlay = $('dialog')
+    const box = el('div', 'modal confirm')
+    box.setAttribute('role', 'alertdialog')
+    box.setAttribute('aria-label', 'Ungespeicherte Änderungen')
+    const done = (choice) => {
+      document.removeEventListener('keydown', onKey, true)
+      overlay.hidden = true
+      overlay.replaceChildren()
+      resolve(choice)
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done('cancel') }
+    }
+    const actions = el('div', 'confirm-actions')
+    const cancel = el('button', 'btn btn-ghost', 'Abbrechen')
+    const discard = el('button', 'btn btn-ghost', 'Verwerfen')
+    const save = el('button', 'btn btn-primary', 'Speichern')
+    cancel.addEventListener('click', () => done('cancel'))
+    discard.addEventListener('click', () => done('discard'))
+    save.addEventListener('click', () => done('save'))
+    actions.append(cancel, discard, save)
+    box.append(
+      el('h2', null, 'Ungespeicherte Änderungen'),
+      el('p', null, 'Du hast in den Einstellungen etwas geändert, aber noch nicht gespeichert.'),
+      actions)
+    overlay.replaceChildren(box)
+    overlay.hidden = false
+    document.addEventListener('keydown', onKey, true)
+    save.focus()
+  })
 }
 
 export function unmountSettings () {
   mounted?.replaceChildren()
   mounted = null
+  snapshot = null
 }
 
+/** Speichert alles; liefert true bei Erfolg. Fehler stehen sichtbar im Fussbereich und im Log. */
 async function saveSettings () {
+  try {
+    await writeSettings()
+  } catch (err) {
+    api.log(`einstellungen speichern FEHLER: ${err.message}`)
+    showSaveState(`NICHT gespeichert: ${err.message}`, true)
+    return false
+  }
+  showSaveState('Gespeichert ✓', false)
+  onSaved()
+  return true
+}
+
+function showSaveState (text, problem) {
+  const saved = $('save-state')
+  if (!saved) return
+  saved.textContent = text
+  saved.classList.toggle('problem', problem)
+  saved.classList.remove('show')
+  void saved.offsetWidth // Animation neu starten
+  saved.classList.add('show')
+  clearTimeout(savedTimer)
+  // Fehler bleiben stehen, bis erneut gespeichert wird.
+  if (!problem) savedTimer = setTimeout(() => saved.classList.remove('show'), 2500)
+}
+
+async function writeSettings () {
   const cfg = state.config
   const autostart = $('cfg-autostart').checked
   await api.setAutostart(autostart)
 
-  state.config = ensureDefaults(await api.setConfig({
-    ...cfg,
+  await saveConfig({
     autostart, // nach dem Spread, sonst gewinnt der alte Wert
     autoUpdate: $('cfg-auto-update').checked,
     // Leer lassen behält den bisherigen Namen – sonst käme beim nächsten Start wieder die Frage.
@@ -306,22 +398,16 @@ async function saveSettings () {
     noteTemplates: templateDraft
       .map(({ _from, ...t }) => ({ ...t, text: (t.text || '').trim(), color: validColor(t.color) }))
       .filter((t) => t.text)
-  }))
+  })
 
   await carryTemplateChanges(templateDraft)
 
   // Die Seite bleibt offen – weiter bearbeiten oder den Reiter wechseln.
+  if (!mounted) return
   loadDrafts()
   renderStatusEditor(statusDraft)
   renderTemplateEditor(templateDraft)
-  const saved = $('save-state')
-  saved.textContent = 'Gespeichert ✓'
-  saved.classList.remove('show')
-  void saved.offsetWidth // Animation neu starten
-  saved.classList.add('show')
-  clearTimeout(savedTimer)
-  savedTimer = setTimeout(() => saved.classList.remove('show'), 2500)
-  onSaved()
+  snapshot = currentForm()
 }
 
 export function initSettings (afterSave) {

@@ -28,6 +28,10 @@ const start = performance.now()
 let embers = []
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+// Wird „Bewegung reduzieren“ in Windows umgestellt, sofort anhalten bzw. weiterlaufen.
+reducedMotion.addEventListener('change', () => {
+  if (kind !== 'off' && !frame) draw(performance.now())
+})
 
 /** kind: eine id aus BACKDROPS; 'off' oder ein anderer Stil als Glas räumt ab. */
 export function setBackdrop (next) {

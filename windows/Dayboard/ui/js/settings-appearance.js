@@ -2,18 +2,18 @@
 // Wirkt sofort und speichert ohne „Speichern“.
 
 import { api } from './api.js'
-import { state, ensureDefaults } from './state.js'
+import { state, saveConfig } from './state.js'
 import { $, el } from './util.js'
 import { THEMES, STYLES, themeOf, styleOf, applyAppearance } from './appearance.js'
 import { BACKDROPS, backdropOf } from './backdrop.js'
 
 /** Theme oder Stil übernehmen: sofort zeigen und speichern (ohne „Speichern“). */
 async function setAppearance (changes) {
-  state.config = { ...state.config, ...changes }
+  const saving = saveConfig(changes)
   applyAppearance(state.config)
   renderAppearance()
   try {
-    state.config = ensureDefaults({ ...(await api.setConfig(state.config)), ...changes })
+    await saving
   } catch (err) {
     api.log(`Darstellung nicht gespeichert: ${err.message}`)
   }

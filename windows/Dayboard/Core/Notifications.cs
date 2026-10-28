@@ -51,6 +51,9 @@ public static partial class Notifications
     public static void Update(IReadOnlyList<JsonObject> issues, Dictionary<string, JsonArray> comments, (string Name, string Key)? me)
     {
         var state = Load();
+        // Vergleichsstand: nur schreiben, wenn sich wirklich etwas geändert hat –
+        // sonst entstünde bei jedem Jira-Abruf ein Schreibvorgang samt .bak.
+        var before = state.ToJsonString();
         var seen = (JsonObject)state["seen"]!;
         var items = (JsonArray)state["items"]!;
         var first = !state.Bool(false, "initialized");
@@ -100,6 +103,6 @@ public static partial class Notifications
 
         state["initialized"] = true;
         while (items.Count > MaxItems) items.RemoveAt(items.Count - 1);
-        Store.Write(Store.NotificationsFile, state);
+        if (state.ToJsonString() != before) Store.Write(Store.NotificationsFile, state);
     }
 }

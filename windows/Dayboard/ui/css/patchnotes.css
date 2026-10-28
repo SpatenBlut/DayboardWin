@@ -6,9 +6,7 @@
 .patchnotes-version span { margin-left: 8px; font-weight: 400; color: var(--faint); font-size: 11px; }
 .patchnotes-body ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .patchnotes-body li { position: relative; padding-left: 16px; line-height: 1.45; animation: appear 0.4s var(--spring) backwards; animation-delay: calc(var(--i, 0) * 45ms + 120ms); }
-.patchnotes-body li::before { content: ""; position: absolute; left: 3px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.patchnotes-body li::before { content: ""; position: absolute; left: 3px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .patchnotes-body li b { display: block; font-weight: 600; }
 .patchnotes-body .pn-text { display: block; color: var(--muted); font-size: 12px; }
-.patchnotes-body li::before { top: 8px; }
 .pn-new { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
-.patchnotes-version span { margin-left: 8px; }

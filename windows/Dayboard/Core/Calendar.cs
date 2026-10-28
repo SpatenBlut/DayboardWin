@@ -71,18 +71,61 @@ public static class Calendar
         if (url.Length == 0) return (new List<CalendarEvent>(), from, to);
         if (url.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase)) url = "https://" + url[9..];
 
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("Dayboard");
         string text;
         try
         {
-            text = await http.GetStringAsync(url);
+            text = await IcsFeed.Get(url);
         }
         catch (Exception err)
         {
             throw new Exception($"ICS-Feed nicht erreichbar: {err.Message}");
         }
         return (IcsParser.Parse(text, from, to), from, to);
+    }
+}
+
+/// <summary>
+/// ICS-Feed laden: ein HttpClient für alle Abrufe (ein neuer pro Abruf liesse
+/// Verbindungen in TIME_WAIT liegen) und If-Modified-Since/ETag – unveränderte
+/// Feeds kommen als 304 ohne Inhalt, der letzte Stand bleibt im Speicher.
+/// </summary>
+internal static class IcsFeed
+{
+    private static readonly HttpClient Http = CreateHttp();
+    private static readonly object Gate = new();
+    private static (string Url, string Text, DateTimeOffset? Modified, System.Net.Http.Headers.EntityTagHeaderValue? ETag)? cached;
+
+    private static HttpClient CreateHttp()
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Dayboard");
+        return http;
+    }
+
+    public static async Task<string> Get(string url)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        var last = Snapshot();
+        if (last is { } c && c.Url == url)
+        {
+            if (c.Modified is { } modified) request.Headers.IfModifiedSince = modified;
+            if (c.ETag is { } etag) request.Headers.IfNoneMatch.Add(etag);
+        }
+
+        using var response = await Http.SendAsync(request);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotModified && last is { } unchanged && unchanged.Url == url)
+        {
+            return unchanged.Text;
+        }
+        response.EnsureSuccessStatusCode();
+        var text = await response.Content.ReadAsStringAsync();
+        lock (Gate) cached = (url, text, response.Content.Headers.LastModified, response.Headers.ETag);
+        return text;
+    }
+
+    private static (string Url, string Text, DateTimeOffset? Modified, System.Net.Http.Headers.EntityTagHeaderValue? ETag)? Snapshot()
+    {
+        lock (Gate) return cached;
     }
 }
 
@@ -170,10 +213,46 @@ public static class Outlook
     }
 
     /// <summary>
+    /// PIDs der Outlook-Prozesse, die der HUB selbst per COM gestartet hat. Nur diese
+    /// dürfen beendet werden: Ein Outlook, das der Benutzer geöffnet und in den
+    /// Infobereich minimiert hat, hat ebenfalls kein Fenster-Handle – ein Abschuss
+    /// träfe sein echtes Postfach (samt Postausgang).
+    /// </summary>
+    private static readonly HashSet<int> StartedByUs = new();
+
+    private static HashSet<int> OutlookPids()
+    {
+        var pids = new HashSet<int>();
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName("OUTLOOK"))
+        {
+            pids.Add(p.Id);
+            p.Dispose();
+        }
+        return pids;
+    }
+
+    /// <summary>Startet Outlook per COM und merkt sich, welcher Prozess dabei neu dazukam.</summary>
+    private static object StartOutlook(Type type)
+    {
+        var before = OutlookPids();
+        try
+        {
+            return Activator.CreateInstance(type)!;
+        }
+        finally
+        {
+            // Auch wenn der Start scheitert: der Prozess kann trotzdem entstanden sein.
+            var started = OutlookPids();
+            started.ExceptWith(before);
+            lock (StartedByUs) StartedByUs.UnionWith(started);
+        }
+    }
+
+    /// <summary>
     /// Ein per COM gestartetes Outlook (ohne Fenster) kann hängen bleiben und nimmt dann keine
     /// Verbindungen mehr an – jeder weitere Zugriff scheitert mit 80080005, bis es beendet wird.
-    /// Beendet wird nur ein Outlook ohne Fenster, das schon eine Weile läuft; ein Outlook, das der
-    /// Benutzer geöffnet hat, hat ein Fenster und bleibt unberührt.
+    /// Beendet wird nur ein Outlook, das der HUB selbst gestartet hat, das kein Fenster hat und
+    /// schon eine Weile läuft. Ein vom Benutzer geöffnetes Outlook bleibt immer unberührt.
     /// </summary>
     private static void KillStuckHeadlessOutlook()
     {
@@ -181,11 +260,16 @@ public static class Outlook
         {
             try
             {
+                lock (StartedByUs)
+                {
+                    if (!StartedByUs.Contains(p.Id)) continue;
+                }
                 if (p.MainWindowHandle != IntPtr.Zero) continue;
                 if (DateTime.Now - p.StartTime < TimeSpan.FromSeconds(40)) continue;
                 Log.Line($"kalender: beende hängendes Outlook ohne Fenster (PID {p.Id}, gestartet {p.StartTime:HH:mm:ss})");
                 p.Kill();
                 p.WaitForExit(5000);
+                lock (StartedByUs) StartedByUs.Remove(p.Id);
             }
             catch
             {
@@ -237,7 +321,7 @@ public static class Outlook
             try
             {
                 // Ein laufendes Outlook wiederverwenden, nur sonst eines starten.
-                app = TryGetRunning(type) ?? Activator.CreateInstance(type);
+                app = TryGetRunning(type) ?? StartOutlook(type);
             }
             catch (COMException err) when (IsTransient(err))
             {

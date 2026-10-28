@@ -45,6 +45,14 @@ public static class Program
             return;
         }
         foreach (var line in migrated) Log.Line(line);
+        try
+        {
+            ConfigService.ProtectStoredToken();
+        }
+        catch (Exception err)
+        {
+            Log.Line($"config: Token verschlüsseln FEHLER: {err.Message}");
+        }
 
         var config = ConfigService.Load();
         Log.Line($"START datenordner={Store.Directory} tokenLen={config.Str("jira", "token").Length} " +

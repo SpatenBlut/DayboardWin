@@ -71,8 +71,15 @@ input, textarea, select { font: inherit; user-select: text; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.16); }
 
+/* Bewegung reduzieren: Übergänge springen sofort ans Ziel. Endlos-Animationen
+   (Puls „läuft jetzt“, Lade-Schimmer, Dreh-Symbol) laufen genau einmal und
+   bleiben dann stehen – mit 1 ms Dauer und „infinite“ würden sie flackern. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }
 
 /* ------------------------------------------------------------- titlebar */
@@ -115,6 +122,10 @@ input, textarea, select { font: inherit; user-select: text; }
 .synced { color: var(--faint); font-size: 11px; margin-right: 8px; font-variant-numeric: tabular-nums; }
 .synced:empty { display: none; }
 .synced.problem { color: var(--red); }
+.synced.stale { color: var(--amber); }
+
+/* Notfallmeldung, wenn die Oberfläche nicht starten konnte (main.js) */
+.fatal-banner { position: fixed; bottom: 16px; left: 16px; right: 16px; z-index: 300; }
 
 .icon-btn {
   position: relative;

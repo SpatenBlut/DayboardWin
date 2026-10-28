@@ -64,15 +64,24 @@ export const isStacked = () => getComputedStyle(board()).gridAutoFlow.startsWith
 
 let saveTimer = null
 
+async function persistLayout () {
+  clearTimeout(saveTimer)
+  saveTimer = null
+  try {
+    reportSaveResult(await api.setLayout(layout), 'Layout')
+  } catch {
+    reportSaveResult({ ok: false }, 'Layout')
+  }
+}
+
+/** Steht noch ein gebündeltes Sichern aus, jetzt sofort schicken (beim Schliessen). */
+export function flushLayout () {
+  if (saveTimer) persistLayout()
+}
+
 export function saveLayout () {
   clearTimeout(saveTimer)
-  saveTimer = setTimeout(async () => {
-    try {
-      reportSaveResult(await api.setLayout(layout), 'Layout')
-    } catch {
-      reportSaveResult({ ok: false }, 'Layout')
-    }
-  }, 300)
+  saveTimer = setTimeout(persistLayout, 300)
 }
 
 function columns (visible) {

@@ -5,7 +5,8 @@
 
 import { $, el, icon, fmtTime } from './util.js'
 import { state } from './state.js'
-import { mountSettings, unmountSettings } from './settings.js'
+import { api } from './api.js'
+import { mountSettings, unmountSettings, guardLeave } from './settings.js'
 import { greeting } from './welcome.js'
 import { reportTile } from './weekly-report.js'
 
@@ -66,11 +67,15 @@ export function openSettings (page) {
   if (currentView() !== 'hub') showView('hub')
   showTab('settings')
   returnTo = from
-  mountSettings($('hub-settings'), page)
+  mountSettings($('hub-settings'), page).catch((err) => api.log(`einstellungen öffnen FEHLER: ${err.message}`))
 }
 
+/** Einstellungen verlassen dürfen – bei Ungespeichertem erst nach Rückfrage. */
+const mayLeaveSettings = async () => !isSettingsOpen() || await guardLeave()
+
 /** Esc in den Einstellungen: zurück dorthin, wo man herkam. */
-export function leaveSettings () {
+export async function leaveSettings () {
+  if (!(await mayLeaveSettings())) return
   const back = returnTo
   showTab('tools')
   if (back) showView(back)
@@ -145,9 +150,16 @@ export function renderTiles () {
 }
 
 export function initHub () {
-  $('go-hub').addEventListener('click', () => { showTab('tools'); showView('hub') })
+  $('go-hub').addEventListener('click', async () => {
+    if (!(await mayLeaveSettings())) return
+    showTab('tools')
+    showView('hub')
+  })
   for (const btn of document.querySelectorAll('.hub-tabs button')) {
-    btn.addEventListener('click', () => (btn.dataset.tab === 'settings' ? openSettings() : showTab(btn.dataset.tab)))
+    btn.addEventListener('click', async () => {
+      if (btn.dataset.tab === 'settings') return openSettings()
+      if (await mayLeaveSettings()) showTab(btn.dataset.tab)
+    })
   }
   if (!document.documentElement.dataset.view) document.documentElement.dataset.view = 'hub'
   showTab('tools')
