@@ -25,13 +25,17 @@ const COLUMNS = [
   { id: 'key', label: 'Nr.', sort: (i) => Number(i.key.split('-')[1]) || 0 },
   { id: 'summary', label: 'Titel', sort: (i) => i.summary.toLocaleLowerCase('de-CH') },
   { id: 'reporter', label: 'Melder', sort: (i) => (i.reporter || '').toLocaleLowerCase('de-CH') },
+  { id: 'assignee', label: 'Bearbeiter', sort: (i) => (i.assignee || '~').toLocaleLowerCase('de-CH') },
   { id: 'status', label: 'Jira-Status', sort: (i) => i.status || '' },
+  { id: 'approval', label: 'Freigabe', sort: (i) => APPROVAL_RANK[approvalOf(i.key)?.state] ?? 9 },
   { id: 'own', label: 'Mein Status', sort: (i) => statusDef(entryOf(i.key).status)?.label || '~' },
   { id: 'note', label: 'Notiz' },
   { id: 'priority', label: 'Prio', sort: (i) => PRIO_RANK[(i.priority || '').toLowerCase()] ?? 9 },
   { id: 'created', label: 'Erstellt', sort: (i) => Date.parse(i.created || '') || 0 },
   { id: 'updated', label: 'Aktivität', sort: (i) => Date.parse(i.updated || '') || 0 }
 ]
+
+const APPROVAL_RANK = { pending: 0, declined: 1, approved: 2 }
 
 const PRIO_RANK = { blocker: 0, highest: 0, critical: 1, high: 2, medium: 3, normal: 3, low: 4, lowest: 5, minor: 5, trivial: 6 }
 
@@ -45,6 +49,7 @@ const view = {
   loading: false,
   error: '',
   sort: { col: 'created', dir: -1 },
+  approvals: new Map(), // Schlüssel → Freigaben (Liste), nachgeladen
   selected: null, // Schlüssel des offenen Tickets
   detail: null,
   detailError: ''
@@ -78,6 +83,55 @@ async function load ({ quiet = false } = {}) {
   view.loading = false
   $('tt-refresh').classList.remove('spinning')
   render()
+  loadApprovals()
+}
+
+/**
+ * Freigaben nachladen – nur für Tickets, die eine haben können (Typ „… with
+ * Approvals“ oder Status mit „approval“), in Paketen, ohne die Liste aufzuhalten.
+ */
+async function loadApprovals () {
+  const keys = view.items
+    .filter((i) => /approv/i.test(`${i.type} ${i.status}`))
+    .map((i) => i.key)
+  for (let i = 0; i < keys.length; i += 25) {
+    try {
+      const res = await api.ticketApprovals(keys.slice(i, i + 25))
+      if (!res.ok) break
+      for (const [key, list] of Object.entries(res.approvals)) view.approvals.set(key, list)
+      renderList()
+    } catch (err) {
+      api.log(`freigaben laden FEHLER: ${err.message}`)
+      break
+    }
+  }
+}
+
+/** Kurzfassung: der neueste Freigabe-Schritt eines Tickets. */
+function approvalOf (key) {
+  const list = view.approvals.get(key)
+  if (!list?.length) return null
+  const last = list[list.length - 1]
+  const pending = last.approvers.filter((a) => a.decision === 'pending').map((a) => a.name)
+  const decided = last.approvers.filter((a) => a.decision === last.decision).map((a) => a.name)
+  return { state: last.decision, pending, decided, name: last.name, at: last.completed }
+}
+
+const APPROVAL_TEXT = { approved: 'Genehmigt', declined: 'Abgelehnt', pending: 'Ausstehend' }
+
+function approvalCell (issue) {
+  const cell = el('span', 'tt-approval')
+  const a = approvalOf(issue.key)
+  if (!a) return cell
+  const chip = el('span', `tt-appr ${a.state}`)
+  const who = a.state === 'pending' ? a.pending : a.decided
+  chip.append(el('span', 'tt-appr-mark', a.state === 'approved' ? '✓' : a.state === 'declined' ? '✕' : '⏳'),
+    el('span', null, a.state === 'pending' && who.length ? who[0] + (who.length > 1 ? ` +${who.length - 1}` : '') : APPROVAL_TEXT[a.state]))
+  chip.title = `${a.name || 'Freigabe'}: ${APPROVAL_TEXT[a.state]}` +
+    (who.length ? `\n${a.state === 'pending' ? 'Wartet auf' : 'Von'}: ${who.join(', ')}` : '') +
+    (a.at ? `\n${fmtDateTime(a.at)}` : '')
+  cell.appendChild(chip)
+  return cell
 }
 
 async function loadDetail (key) {
@@ -176,7 +230,9 @@ function row (issue) {
     key,
     title,
     el('span', 'tt-reporter', issue.reporter || ''),
+    el('span', 'tt-assignee', issue.assignee || '–'),
     el('span', 'tt-status', issue.status || ''),
+    approvalCell(issue),
     own,
     noteCell(issue),
     prio,
@@ -281,38 +337,134 @@ function metaRow (label, value) {
   return wrap
 }
 
-const HISTORY_LABEL = { status: 'Status', assignee: 'Bearbeiter', priority: 'Priorität', resolution: 'Lösung', queue: 'Queue' }
+// Vom Host (JiraText.Clean) markiert: Erwähnungen als \u0001Name\u0002,
+// eingebettete Bilder als \u0003Dateiname\u0004.
+const MARKS = /\u0001([^\u0002]*)\u0002|\u0003([^\u0004]*)\u0004/g
 
-/** Kommentare und Änderungen in zeitlicher Reihenfolge – wie ein Gesprächsverlauf. */
-function timeline (t) {
-  const entries = [
-    ...t.comments.map((c) => ({ at: Date.parse(c.created), kind: 'comment', c })),
-    ...t.history.map((h) => ({ at: Date.parse(h.created), kind: 'change', h }))
-  ].sort((a, b) => a.at - b.at)
-
-  const box = el('div', 'tt-timeline')
-  if (!entries.length) box.appendChild(el('p', 'tt-muted', 'Noch keine Kommentare.'))
-  for (const e of entries) {
-    if (e.kind === 'change') {
-      const h = e.h
-      const line = el('div', 'tt-change')
-      const label = HISTORY_LABEL[h.field.toLowerCase()] || h.field
-      line.append(
-        el('span', null, `${label}: `),
-        el('s', null, h.from || '–'),
-        el('span', null, ' → '),
-        el('b', null, h.to || '–'),
-        el('span', 'tt-muted', ` · ${h.author} · ${fmtDateTime(h.created)}`))
-      box.appendChild(line)
-      continue
+/** Text mit Erwähnungen und Bildern als Knoten – nur textContent, kein HTML. */
+function richText (text, className = 'tt-text') {
+  const node = el('div', className)
+  const source = text || ''
+  let last = 0
+  for (const m of source.matchAll(MARKS)) {
+    if (m.index > last) node.appendChild(document.createTextNode(source.slice(last, m.index)))
+    if (m[1] !== undefined) {
+      node.appendChild(el('span', 'tt-mention', `@${m[1]}`))
+    } else {
+      // Bild aus den Anhängen dieses Tickets; ohne passenden Anhang nur der Name.
+      const file = view.detail?.attachments?.find((a) => a.name === m[2] && isImage(a))
+      node.appendChild(file ? imageThumb(file, 'tt-inline-img') : el('span', 'tt-muted', `[Bild: ${m[2]}]`))
     }
-    const c = e.c
+    last = m.index + m[0].length
+  }
+  if (last < source.length) node.appendChild(document.createTextNode(source.slice(last)))
+  return node
+}
+
+/* -------------------------------------------------------------- bilder */
+
+const isImage = (a) => /^image\/(png|jpe?g|gif|webp|bmp)$/i.test(a.mime || '') ||
+  (!a.mime && /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.name || ''))
+
+const imageCache = new Map() // URL → Promise<data:-URL>
+
+/** Bild über den Host laden (mit Token, als data:-URL) – jedes nur einmal. */
+function loadImage (url) {
+  if (!imageCache.has(url)) {
+    const p = api.ticketImage(url).then((res) => {
+      if (!res.ok) throw new Error(res.error)
+      return res.dataUrl
+    })
+    p.catch(() => imageCache.delete(url)) // beim nächsten Mal erneut versuchen
+    imageCache.set(url, p)
+  }
+  return imageCache.get(url)
+}
+
+/** Vorschaubild; ein Klick zeigt es gross. */
+function imageThumb (a, className = 'tt-thumb') {
+  const btn = el('button', className)
+  btn.type = 'button'
+  btn.title = `${a.name} – gross anzeigen`
+  const img = el('img')
+  img.alt = a.name
+  img.decoding = 'async'
+  btn.appendChild(img)
+  if (className === 'tt-thumb') btn.appendChild(el('span', 'tt-thumb-name', a.name))
+  // Im Text das ganze Bild, im Raster das kleinere Vorschaubild von Jira.
+  loadImage(className === 'tt-thumb' && a.thumbnail ? a.thumbnail : a.url)
+    .then((src) => { img.src = src })
+    .catch(() => { btn.classList.add('broken'); img.replaceWith(el('span', 'tt-muted', 'Bild nicht ladbar')) })
+  btn.addEventListener('click', () => openLightbox(a))
+  return btn
+}
+
+function openLightbox (a) {
+  const overlay = el('div', 'tt-lightbox')
+  overlay.setAttribute('role', 'dialog')
+  overlay.setAttribute('aria-label', a.name)
+  const img = el('img')
+  img.alt = a.name
+  const bar = el('div', 'tt-lightbox-bar')
+  const open = el('button', 'btn btn-ghost', 'Im Browser öffnen')
+  open.type = 'button'
+  open.addEventListener('click', (e) => { e.stopPropagation(); api.openInBrowser(a.url) })
+  bar.append(el('span', null, a.name), open)
+  overlay.append(img, bar)
+  const close = () => {
+    document.removeEventListener('keydown', onKey, true)
+    overlay.remove()
+  }
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close() }
+  }
+  overlay.addEventListener('click', close)
+  document.addEventListener('keydown', onKey, true)
+  document.body.appendChild(overlay)
+  loadImage(a.url).then((src) => { img.src = src }).catch(() => img.replaceWith(el('p', 'tt-muted', 'Bild nicht ladbar')))
+}
+
+/* ----------------------------------------------------------- freigaben */
+
+const DECISION_TEXT = { approved: 'genehmigt', declined: 'abgelehnt', pending: 'ausstehend' }
+
+function approvalSection (approvals) {
+  const box = el('section', 'tt-section')
+  box.appendChild(el('h3', null, 'Freigabe'))
+  for (const a of approvals) {
+    const card = el('div', `tt-approval-card ${a.decision}`)
+    const head = el('div', 'tt-approval-head')
+    head.append(el('b', null, a.name || 'Freigabe'),
+      el('span', `tt-appr ${a.decision}`, APPROVAL_TEXT[a.decision] || a.decision))
+    if (a.completed) head.appendChild(el('span', 'tt-muted', fmtDateTime(a.completed)))
+    const people = el('div', 'tt-approvers')
+    for (const p of a.approvers) {
+      const person = el('span', `tt-approver ${p.decision}`)
+      person.append(el('span', null, p.name), el('span', 'tt-muted', DECISION_TEXT[p.decision] || p.decision))
+      people.appendChild(person)
+    }
+    card.append(head, people)
+    box.appendChild(card)
+  }
+  return box
+}
+
+/**
+ * Kommentare in zeitlicher Reihenfolge – wie ein Gesprächsverlauf. Status- und
+ * Bearbeiterwechsel (t.history) werden bewusst nicht gezeigt; sie bleiben in den
+ * Daten für die Ticket-KI.
+ */
+function timeline (t) {
+  const comments = [...t.comments].sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
+  const box = el('div', 'tt-timeline')
+  if (!comments.length) box.appendChild(el('p', 'tt-muted', 'Noch keine Kommentare.'))
+  for (const c of comments) {
     const node = el('div', `tt-comment${c.mine ? ' mine' : ''}${c.public === false ? ' internal' : ''}`)
     const head = el('div', 'tt-comment-head')
     head.append(el('b', null, c.author || 'Unbekannt'), el('span', 'tt-muted', fmtDateTime(c.created)))
     if (c.public === false) head.appendChild(el('span', 'tt-badge internal', 'Intern'))
     else if (c.public === true) head.appendChild(el('span', 'tt-badge public', 'Öffentlich'))
-    node.append(head, el('div', 'tt-text', c.body || ''))
+    node.append(head, richText(c.body))
     box.appendChild(node)
   }
   return box
@@ -441,15 +593,26 @@ function renderDetail () {
       el('p', null, entry.aiSummary || 'Kommt mit der Ticket-KI: worum es geht, was bisher passiert ist und was als Nächstes zu tun ist.'))
 
     const desc = el('section', 'tt-section')
-    desc.append(el('h3', null, 'Beschreibung'), el('div', 'tt-text', t.description || 'Keine Beschreibung.'))
+    desc.append(el('h3', null, 'Beschreibung'), richText(t.description || 'Keine Beschreibung.'))
 
-    body.append(meta, ai, desc)
+    body.append(meta, ai)
+    if (t.approvals?.length) {
+      view.approvals.set(t.key, t.approvals) // Liste gleich mitaktualisieren
+      body.appendChild(approvalSection(t.approvals))
+    }
+    body.appendChild(desc)
 
     if (t.attachments?.length) {
       const files = el('section', 'tt-section')
       files.appendChild(el('h3', null, `Anhänge (${t.attachments.length})`))
+      const images = t.attachments.filter(isImage)
+      if (images.length) {
+        const grid = el('div', 'tt-thumbs')
+        for (const a of images) grid.appendChild(imageThumb(a))
+        files.appendChild(grid)
+      }
       const list = el('div', 'tt-files')
-      for (const a of t.attachments) {
+      for (const a of t.attachments.filter((x) => !isImage(x))) {
         const file = el('button', 'tt-file')
         file.type = 'button'
         file.title = 'Im Browser öffnen'
@@ -457,7 +620,7 @@ function renderDetail () {
         file.addEventListener('click', () => api.openInBrowser(a.url))
         list.appendChild(file)
       }
-      files.appendChild(list)
+      if (list.childElementCount) files.appendChild(list)
       body.appendChild(files)
     }
 

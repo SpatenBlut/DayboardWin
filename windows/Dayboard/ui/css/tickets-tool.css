@@ -97,7 +97,7 @@
 
 .tt-row {
   display: grid;
-  grid-template-columns: 112px minmax(220px, 2.6fr) minmax(110px, 1fr) minmax(110px, 0.9fr) 150px minmax(130px, 1.4fr) 76px 64px 92px;
+  grid-template-columns: 112px minmax(220px, 2.6fr) minmax(110px, 1fr) minmax(100px, 0.9fr) minmax(110px, 0.9fr) 130px 150px minmax(130px, 1.3fr) 76px 64px 92px;
   align-items: center;
   gap: 12px;
   min-height: 36px;
@@ -108,16 +108,21 @@
   transition: background 0.12s;
 }
 /* Je nach Breite der Liste (Laptop, offenes Detail) weniger wichtige Spalten ausblenden.
-   Reihenfolge der Zellen: Nr., Titel, Melder, Jira-Status, Mein Status, Notiz, Prio, Erstellt, Aktivität */
-@container (max-width: 1180px) {
-  .tt-row { grid-template-columns: 104px minmax(180px, 2.4fr) minmax(100px, 1fr) 146px minmax(110px, 1.3fr) 70px 84px; }
-  .tt-row > :nth-child(4),
-  .tt-row > :nth-child(8) { display: none; }
+   Zellen: 1 Nr., 2 Titel, 3 Melder, 4 Bearbeiter, 5 Jira-Status, 6 Freigabe, 7 Mein Status,
+   8 Notiz, 9 Prio, 10 Erstellt, 11 Aktivität */
+@container (max-width: 1480px) {
+  .tt-row { grid-template-columns: 108px minmax(200px, 2.4fr) minmax(100px, 1fr) minmax(100px, 0.9fr) 124px 148px minmax(120px, 1.3fr) 70px 86px; }
+  .tt-row > :nth-child(5),
+  .tt-row > :nth-child(10) { display: none; }
 }
-@container (max-width: 860px) {
-  .tt-row { grid-template-columns: 98px minmax(140px, 2fr) 140px minmax(90px, 1fr) 80px; }
+@container (max-width: 1180px) {
+  .tt-row { grid-template-columns: 104px minmax(170px, 2.2fr) minmax(90px, 0.9fr) 118px 144px minmax(100px, 1.1fr) 82px; }
   .tt-row > :nth-child(3),
-  .tt-row > :nth-child(7),
+  .tt-row > :nth-child(9) { display: none; }
+}
+@container (max-width: 880px) {
+  .tt-row { grid-template-columns: 98px minmax(140px, 2fr) 112px 140px minmax(80px, 1fr) 78px; }
+  .tt-row > :nth-child(4),
   .tt-type { display: none; }
 }
 
@@ -156,6 +161,8 @@ button.tt-th { cursor: pointer; }
 button.tt-th:hover,
 .tt-th.sorted { color: var(--text); }
 
+.tt-row > .tt-key { overflow: visible; } /* sonst schneidet die Zelle den Leuchtring des Punkts ab */
+.tt-key > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .tt-key { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--key); font-variant-numeric: tabular-nums; }
 .tt-new-dot { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: transparent; }
 .tt-row.is-new .tt-new-dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -166,7 +173,28 @@ button.tt-th:hover,
 /* Der Typ weicht zuerst: er schrumpft zehnmal schneller als der Titel. */
 .tt-type { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--faint); font-size: 11px; }
 .tt-reporter,
+.tt-assignee,
 .tt-status { color: var(--muted); }
+
+/* Freigabe: Kapsel in Grün/Bernstein/Rot */
+.tt-approval { overflow: visible; }
+.tt-appr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 20px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tt-appr > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.tt-appr.approved { color: var(--green); background: color-mix(in srgb, var(--green) 15%, transparent); }
+.tt-appr.pending { color: var(--amber); background: color-mix(in srgb, var(--amber) 15%, transparent); }
+.tt-appr.declined { color: var(--red); background: color-mix(in srgb, var(--red) 15%, transparent); }
+.tt-appr-mark { font-size: 10px; }
 .tt-status { font-size: 12px; }
 .tt-own { overflow: visible; }
 .tt-note { display: flex; align-items: center; gap: 6px; color: var(--muted); }
@@ -211,13 +239,62 @@ button.tt-th:hover,
 .tt-muted { color: var(--faint); font-size: 11.5px; }
 
 .tt-files { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-thumbs + .tt-files { margin-top: 8px; }
+
+/* Bilder: Vorschauen bei den Anhängen, eingebettet im Text, gross per Klick */
+.tt-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.tt-thumb {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--muted);
+  cursor: zoom-in;
+}
+.tt-thumb img { width: 100%; height: 96px; object-fit: cover; border-radius: 7px; background: var(--bg); }
+.tt-thumb-name { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.tt-thumb:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.tt-inline-img { display: block; margin: 6px 0; padding: 0; border: none; background: none; cursor: zoom-in; max-width: 100%; }
+.tt-inline-img img { display: block; max-width: min(100%, 520px); max-height: 360px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.tt-inline-img img:not([src]),
+.tt-thumb img:not([src]) { min-height: 60px; min-width: 120px; animation: shimmer 1.3s linear infinite; background: linear-gradient(90deg, var(--panel-2), var(--panel-3), var(--panel-2)); background-size: 200% 100%; }
+
+.tt-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px;
+  background: rgba(4, 5, 8, 0.82);
+  backdrop-filter: blur(10px);
+  cursor: zoom-out;
+  animation: fade-in 0.18s both;
+}
+.tt-lightbox img { max-width: 100%; max-height: calc(100% - 60px); border-radius: 12px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6); }
+.tt-lightbox-bar { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12.5px; }
+
+/* Freigabe im Detail */
+.tt-approval-card { padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line-soft); }
+.tt-approval-card + .tt-approval-card { margin-top: 6px; }
+.tt-approval-head { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.tt-approvers { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 12px; }
+.tt-approver { display: inline-flex; align-items: center; gap: 6px; }
+.tt-approver::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.tt-approver.approved::before { background: var(--green); }
+.tt-approver.declined::before { background: var(--red); }
 .tt-file { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--text); font-size: 12px; cursor: pointer; }
 .tt-file span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tt-file:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 
 .tt-timeline { display: flex; flex-direction: column; gap: 8px; }
-.tt-change { padding: 0 4px; color: var(--muted); font-size: 11.5px; }
-.tt-change s { color: var(--faint); }
+.tt-mention { padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--text); font-weight: 600; white-space: nowrap; }
 .tt-comment { padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line-soft); }
 .tt-comment.mine { background: color-mix(in srgb, var(--accent) 12%, var(--panel-2)); }
 .tt-comment.internal { border-color: color-mix(in srgb, var(--amber) 40%, transparent); }
@@ -286,6 +363,8 @@ button.tt-th:hover,
 [data-style="glass"] .tt-composer { border-color: rgba(255, 255, 255, 0.07); }
 [data-style="glass"] .tt-composer { background: rgba(255, 255, 255, 0.03); }
 [data-style="glass"] .tt-comment,
+[data-style="glass"] .tt-approval-card,
+[data-style="glass"] .tt-thumb,
 [data-style="glass"] .tt-file { background: color-mix(in srgb, var(--lg-hue) 6%, transparent); border-color: transparent; box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .tt-comment { border-radius: 16px; }
 [data-style="glass"] .tt-comment.mine { background: color-mix(in srgb, var(--accent) 18%, transparent); }

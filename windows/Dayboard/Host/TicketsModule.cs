@@ -28,6 +28,13 @@ internal static class TicketsModule
                 }
                 case "tickets.detail":
                     return new JsonObject { ["ok"] = true, ["ticket"] = await jira.TicketDetail(Arg(0)) };
+                case "tickets.approvals":
+                {
+                    var keys = ((args.Count > 0 ? args[0] as JsonArray : null) ?? new JsonArray()).Select(k => k.Str()).ToList();
+                    return new JsonObject { ["ok"] = true, ["approvals"] = await jira.ApprovalSummaries(keys) };
+                }
+                case "tickets.image":
+                    return new JsonObject { ["ok"] = true, ["dataUrl"] = await jira.ImageDataUrl(Arg(0)) };
                 case "tickets.comment":
                     await jira.AddComment(Arg(0), Arg(1), args.Count > 2 && args[2].Bool(false));
                     return new JsonObject { ["ok"] = true };

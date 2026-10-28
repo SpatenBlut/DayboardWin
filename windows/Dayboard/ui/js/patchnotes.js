@@ -7,6 +7,18 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.5.1',
+    date: '28.10.2026',
+    items: [
+      ['Freigabe auf einen Blick', 'In „Tickets“ zeigt die neue Spalte „Freigabe“, ob ein Ticket genehmigt, abgelehnt oder noch ausstehend ist – und bei ausstehenden, wer noch genehmigen muss. Im Detail stehen alle Genehmigenden mit ihrem Entscheid.'],
+      ['Wer es machen muss', 'Neue Spalte „Bearbeiter“ in der Liste.'],
+      ['Bilder', 'Bilder aus Beschreibung und Kommentaren erscheinen direkt im Ticket, Bild-Anhänge als Vorschau. Ein Klick zeigt sie gross, Esc schliesst.'],
+      ['Erwähnungen mit Namen', 'Aus „@tiz“ wird der richtige Name, hervorgehoben wie in Jira.'],
+      ['Ruhigerer Verlauf', 'Im Verlauf stehen nur noch die Kommentare – keine Status- und Bearbeiterwechsel mehr.'],
+      ['Kleinigkeiten', 'Die Zahl auf der Kachel „Tickets“ ist wieder ganz sichtbar, und die Punkte bei neuen Tickets werden nicht mehr abgeschnitten.']
+    ]
+  },
+  {
     version: '3.5.0',
     date: '28.10.2026',
     items: [

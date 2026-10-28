@@ -27,7 +27,7 @@ const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="
  */
 const TOOLS = [
   { id: 'dayboard', title: 'Dayboard', desc: 'Tickets, Meetings und Todos an einem Ort.', size: 'large', icon: DAYBOARD_ICON, stats: dayboardStats },
-  { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf, Kommentaren und Notizen.', size: 'wide', icon: TICKETS_ICON, stats: ticketsStats },
+  { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf und Kommentaren.', size: 'wide', icon: TICKETS_ICON, stats: ticketsStats },
   { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Tickets automatisch analysieren und lösen lassen.', size: 'wide', icon: AI_ICON, soon: true }
 ]
 

@@ -71,7 +71,8 @@ public sealed partial class JiraClient
         var f = issue["fields"];
 
         var detail = MapIssue(issue);
-        detail["description"] = JiraText.Clean(f.Str("description"));
+        var users = await ResolveMentions([f.Str("description"), .. (f.At("comment", "comments") as JsonArray ?? new JsonArray()).Select(c => c.Str("body"))]);
+        detail["description"] = JiraText.Clean(f.Str("description"), users);
         detail["reporterEmail"] = NullIfEmpty(f.Str("reporter", "emailAddress"));
         detail["resolution"] = NullIfEmpty(f.Str("resolution", "name"));
         detail["resolved"] = NullIfEmpty(f.Str("resolutiondate"));
@@ -85,12 +86,15 @@ public sealed partial class JiraClient
                 ["name"] = a.Str("filename"),
                 ["size"] = a.Int(0, "size"),
                 ["url"] = a.Str("content"),
+                ["thumbnail"] = NullIfEmpty(a.Str("thumbnail")),
+                ["mime"] = a.Str("mimeType"),
                 ["created"] = NullIfEmpty(a.Str("created")),
                 ["author"] = a.Str("author", "displayName")
             }).ToArray());
 
+        detail["approvals"] = await Approvals(key);
         var me = await CurrentUser();
-        detail["comments"] = await Comments(key, f, me);
+        detail["comments"] = await Comments(key, f, me, users);
         detail["history"] = History(issue);
         return detail;
     }
@@ -100,7 +104,7 @@ public sealed partial class JiraClient
     /// Kommentar öffentlich (für den Kunden sichtbar) oder intern ist. Geht das
     /// nicht, die normalen Jira-Kommentare ohne diese Angabe.
     /// </summary>
-    private async Task<JsonArray> Comments(string key, JsonNode? fields, (string Name, string Key)? me)
+    private async Task<JsonArray> Comments(string key, JsonNode? fields, (string Name, string Key)? me, IReadOnlyDictionary<string, string> users)
     {
         JsonObject Map(JsonNode c, string created, bool? isPublic) => new()
         {
@@ -109,7 +113,7 @@ public sealed partial class JiraClient
             ["mine"] = me is { } self && IsMine(c, self),
             ["created"] = created,
             ["public"] = isPublic is { } p ? p : null,
-            ["body"] = JiraText.Clean(c.Str("body"))
+            ["body"] = JiraText.Clean(c.Str("body"), users)
         };
 
         try
@@ -139,6 +143,132 @@ public sealed partial class JiraClient
                 .Where(c => c is not null)
                 .Select(c => (JsonNode?)Map(c!, c!.Str("created"), null)).ToArray());
         }
+    }
+
+    /* -------------------------------------------------------------- bilder */
+
+    private const int MaxImageBytes = 10 * 1024 * 1024;
+
+    /// <summary>
+    /// Bild aus Jira (Anhang oder Vorschaubild) mit dem Token laden und als
+    /// data:-URL zurückgeben – die Oberfläche darf nichts direkt aus dem Netz
+    /// laden (CSP), und Jira verlangt ohnehin die Anmeldung. Nur Adressen dieses
+    /// Jira und nur Bilder, höchstens 10 MB.
+    /// </summary>
+    public async Task<string> ImageDataUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var target)
+            || !Uri.TryCreate(_baseUrl, UriKind.Absolute, out var jira)
+            || !string.Equals(target.Host, jira.Host, StringComparison.OrdinalIgnoreCase)
+            || target.Scheme != Uri.UriSchemeHttps && target.Scheme != jira.Scheme)
+        {
+            throw new Exception("Nur Bilder aus dem eigenen Jira");
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, target);
+        if (_token.Length > 0) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _token);
+        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        if (!response.IsSuccessStatusCode) throw new Exception($"Bild nicht ladbar (HTTP {(int)response.StatusCode})");
+        var type = response.Content.Headers.ContentType?.MediaType ?? "";
+        if (!type.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || type.Contains("svg", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new Exception("Kein Bild");
+        }
+        if (response.Content.Headers.ContentLength is > MaxImageBytes) throw new Exception("Bild zu gross");
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        if (bytes.Length > MaxImageBytes) throw new Exception("Bild zu gross");
+        return $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+    }
+
+    /* ---------------------------------------------------------- freigaben */
+
+    /// <summary>
+    /// Freigaben (Approvals) des Service Desks: je Freigabe der Entscheid
+    /// (approved/declined/pending) und wer genehmigen muss bzw. entschieden hat.
+    /// Tickets ohne Freigabe liefern eine leere Liste.
+    /// </summary>
+    public async Task<JsonArray> Approvals(string key)
+    {
+        if (!IsIssueKey(key)) return new JsonArray();
+        try
+        {
+            var data = await GetJson($"{_baseUrl}/rest/servicedeskapi/request/{key}/approval?limit=50");
+            return new JsonArray((data["values"] as JsonArray ?? new JsonArray())
+                .Where(a => a is not null)
+                .Select(a => (JsonNode?)new JsonObject
+                {
+                    ["name"] = a.Str("name"),
+                    ["decision"] = a.Str("finalDecision") is { Length: > 0 } d ? d : "pending",
+                    ["created"] = Millis(a!.At("createdDate", "epochMillis")),
+                    ["completed"] = Millis(a.At("completedDate", "epochMillis")),
+                    ["approvers"] = new JsonArray((a["approvers"] as JsonArray ?? new JsonArray())
+                        .Where(x => x is not null)
+                        .Select(x => (JsonNode?)new JsonObject
+                        {
+                            ["name"] = x.Str("approver", "displayName"),
+                            ["decision"] = x.Str("approverDecision") is { Length: > 0 } ad ? ad : "pending"
+                        }).ToArray())
+                }).ToArray());
+        }
+        catch (Exception err)
+        {
+            // Kein Service-Desk-Ticket oder keine Rechte – dann eben ohne Freigabe.
+            Log.Line($"tickets: Freigaben für {key} nicht lesbar: {err.Message}");
+            return new JsonArray();
+        }
+    }
+
+    private static string? Millis(JsonNode? node) =>
+        node is JsonValue v && v.TryGetValue<long>(out var ms) && ms > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(ms).ToString("o") : null;
+
+    /// <summary>
+    /// Kurzfassung der Freigaben für viele Tickets (Liste): höchstens 6 Abrufe
+    /// gleichzeitig, damit Jira nicht überrannt wird.
+    /// </summary>
+    public async Task<JsonObject> ApprovalSummaries(IReadOnlyList<string> keys)
+    {
+        var result = new JsonObject();
+        using var gate = new SemaphoreSlim(6);
+        var tasks = keys.Where(IsIssueKey).Distinct().Select(async key =>
+        {
+            await gate.WaitAsync();
+            try { return (key, list: await Approvals(key)); }
+            finally { gate.Release(); }
+        }).ToList();
+        foreach (var (key, list) in await Task.WhenAll(tasks)) result[key] = list;
+        return result;
+    }
+
+    /// <summary>Benutzername/-schlüssel → Anzeigename; über alle Abrufe gemerkt.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> UserNames = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Erwähnungen ([~name] bzw. [~JIRAUSER123]) in Anzeigenamen auflösen. Unbekannte
+    /// bleiben, wie sie sind – lieber „@tiz“ als ein Fehler.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, string>> ResolveMentions(IEnumerable<string> texts)
+    {
+        foreach (var name in texts.SelectMany(JiraText.Mentions).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (UserNames.ContainsKey(name)) continue;
+            foreach (var param in new[] { "username", "key" })
+            {
+                try
+                {
+                    var user = await GetJson($"{_baseUrl}/rest/api/2/user?{param}={Uri.EscapeDataString(name)}");
+                    if (user.Str("displayName") is { Length: > 0 } display)
+                    {
+                        UserNames[name] = display;
+                        break;
+                    }
+                }
+                catch
+                {
+                    // nächster Versuch bzw. Name bleibt stehen
+                }
+            }
+        }
+        return UserNames;
     }
 
     /// <summary>Verlauf: nur die Änderungen, die für die Bearbeitung zählen.</summary>
@@ -191,18 +321,31 @@ public static partial class JiraText
     [GeneratedRegex(@"\{(color|panel|quote|noformat|code)(:[^}]*)?\}", RegexOptions.IgnoreCase)] private static partial Regex Blocks();
     [GeneratedRegex(@"\[([^\]|]+)\|([^\]]+)\]")] private static partial Regex NamedLink();
     [GeneratedRegex(@"\[~([^\]]+)\]")] private static partial Regex Mention();
+
+    /// <summary>Alle erwähnten Benutzer im Text (Name oder Schlüssel).</summary>
+    public static IEnumerable<string> Mentions(string text) =>
+        string.IsNullOrEmpty(text) ? [] : Mention().Matches(text).Select(m => m.Groups[1].Value);
     [GeneratedRegex(@"!([^!|\s]+)(\|[^!]*)?!")] private static partial Regex Image();
     [GeneratedRegex(@"^h[1-6]\.\s*", RegexOptions.Multiline)] private static partial Regex Heading();
     [GeneratedRegex(@"\n{3,}")] private static partial Regex BlankLines();
 
-    public static string Clean(string text)
+    /// <summary>
+    /// Erwähnungen werden zu \u0001Anzeigename\u0002 – die Oberfläche zeichnet sie
+    /// als Kapsel. Zeichen, die im Jira-Text nicht vorkommen.
+    /// </summary>
+    public static string Clean(string text, IReadOnlyDictionary<string, string>? users = null)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
         var t = text.Replace("\r\n", "\n").Replace('\r', '\n');
         t = Blocks().Replace(t, "");
         t = NamedLink().Replace(t, "$1 ($2)");
-        t = Mention().Replace(t, "@$1");
-        t = Image().Replace(t, "[Bild: $1]");
+        t = Mention().Replace(t, m =>
+        {
+            var name = m.Groups[1].Value;
+            return $"\u0001{(users is not null && users.TryGetValue(name, out var display) ? display : name)}\u0002";
+        });
+        // Eingebettetes Bild: \u0003Dateiname\u0004 – die Oberfläche zeigt den passenden Anhang.
+        t = Image().Replace(t, "\u0003$1\u0004");
         t = Heading().Replace(t, "");
         t = BlankLines().Replace(t, "\n\n");
         return t.Trim();

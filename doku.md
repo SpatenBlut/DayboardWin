@@ -519,6 +519,10 @@ Weitere Teile:
   `tickets.*` (Bridge leitet sie weiter), die Abrufe stehen in
   [JiraTickets.cs](windows/Dayboard/Core/JiraTickets.cs) (Teil von `JiraClient`).
   `JiraText.Clean` macht aus Jira-Wiki-Markup lesbaren Text – die Oberfläche zeigt nur Text.
+  Erwähnungen kommen als `Anzeigename` (Namen über `/rest/api/2/user` aufgelöst
+  und gemerkt), eingebettete Bilder als `Dateiname`; `richText()` im JS macht
+  daraus Kapseln bzw. Bilder. Bilder lädt der Host (`tickets.image`) und gibt sie als
+  data:-URL weiter – die CSP erlaubt nur `img-src 'self' data:`.
 - Spalten blenden sich je nach Breite der Liste aus (`@container` in der CSS).
 - Neue Werkzeuge nach demselben Muster: Eintrag in `TOOLS`, `.<id>-only`-Markup,
   eigenes JS-Modul mit `onView`, eigenes Host-Modul mit Präfix.
@@ -537,6 +541,8 @@ Weitere Teile:
 | `tickets.list` | mode (`queue`/`open`/`done`/`search`), Suchtext | `{ ok, total, items | error }` – höchstens 200, neueste zuerst |
 | `tickets.detail` | key | `{ ok, ticket | error }` – mit `description`, `comments` (`public`, `mine`), `history`, `attachments` |
 | `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API |
+| `tickets.approvals` | Array von keys | `{ ok, approvals: { key: [ { name, decision, approvers:[{name, decision}], completed } ] } }` – höchstens 6 Abrufe gleichzeitig |
+| `tickets.image` | URL (nur eigenes Jira) | `{ ok, dataUrl | error }` – Bild mit Token geladen, höchstens 10 MB, kein SVG |
 | `notifications.get` / `.markRead` / `.clear` | – / id / – | Array |
 | `ticket.open` | url, key | öffnet je nach `openTicketsInBrowser` |
 | `ticket.openInBrowser` / `ticket.openInWindow` | url (, key) | – |

@@ -216,6 +216,7 @@ function onKey (e) {
   const ctrl = e.ctrlKey || e.metaKey
 
   if (e.key === 'Escape') {
+    if (document.querySelector('.tt-lightbox')) return // die Bildansicht schliesst sich selbst
     // Offenes Menü (z. B. ein Auswahlfeld) schliesst nur sich selbst.
     if (isPopoverOpen()) return closePopover()
     if (isSettingsOpen()) leaveSettings()
