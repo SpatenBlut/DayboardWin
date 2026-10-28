@@ -7,6 +7,7 @@ import { $, el, icon, fmtTime } from './util.js'
 import { state } from './state.js'
 import { mountSettings, unmountSettings } from './settings.js'
 import { greeting } from './welcome.js'
+import { reportTile } from './weekly-report.js'
 
 const VIEW_KEY = 'hub.view'
 
@@ -128,9 +129,14 @@ function tile (tool, index) {
 export function renderTiles () {
   if (currentView() !== 'hub' || tab !== 'tools') return
   const grid = $('hub-grid')
-  grid.replaceChildren(...TOOLS.map(tile))
+  // Neu zeichnen (z. B. nach dem Laden der Zahlen) ohne die Kacheln erneut einfliegen zu lassen.
+  grid.classList.toggle('settled', grid.childElementCount > 0)
+  const tiles = TOOLS.map(tile)
+  // Wochenbericht direkt unter dem Dayboard.
+  tiles.splice(1, 0, reportTile(1))
+  grid.replaceChildren(...tiles)
   const more = el('div', 'hub-tile size-small more')
-  more.style.setProperty('--i', String(TOOLS.length))
+  more.style.setProperty('--i', String(tiles.length))
   more.append(icon(PLUS_ICON), el('span', null, 'Weitere Werkzeuge folgen'))
   grid.appendChild(more)
 

@@ -56,6 +56,7 @@ export const api = {
   setLayout: (layout) => call('layout.set', layout),
   fetchJira: () => call('jira.fetch'),
   fetchCalendar: () => call('calendar.fetch'),
+  fetchWeekly: () => call('jira.weekly'),
   openTicket: (url, key) => call('ticket.open', url, key),
   openInBrowser: (url) => call('ticket.openInBrowser', url),
   openInWindow: (url, key) => call('ticket.openInWindow', url, key),

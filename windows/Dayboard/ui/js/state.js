@@ -10,7 +10,8 @@ export const state = {
   ticketStatus: {},
   issues: [],
   events: [],
-  range: null
+  range: null,
+  weekly: null // Zahlen für den Wochenbericht im HUB (jira.weekly)
 }
 
 /** Meldet einen fehlgeschlagenen Schreibvorgang sichtbar in der Titelleiste. */

@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.4.3',
+    date: '28.10.2026',
+    items: [
+      ['Wochenbericht im HUB', 'Direkt unter dem Dayboard: wie viele Tickets du diese Woche erledigt hast (mit Vergleich zur letzten Woche), wie viele offen sind und auf den Kunden warten, wie lange sie im Schnitt schon offen sind – und das älteste Ticket mit einem Klick zum Öffnen.']
+    ]
+  },
+  {
     version: '3.4.2',
     date: '28.10.2026',
     items: [

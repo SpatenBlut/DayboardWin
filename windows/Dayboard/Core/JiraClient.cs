@@ -105,6 +105,7 @@ public sealed partial class JiraClient
             ["assignee"] = NullIfEmpty(f.Str("assignee", "displayName")),
             ["reporter"] = NullIfEmpty(f.Str("reporter", "displayName")),
             ["updated"] = NullIfEmpty(f.Str("updated")),
+            ["created"] = NullIfEmpty(f.Str("created")),
             ["due"] = NullIfEmpty(f.Str("duedate")),
             ["url"] = $"{_baseUrl}/browse/{key}"
         };
@@ -138,7 +139,7 @@ public sealed partial class JiraClient
         if (keys.Count == 0) return;
 
         var jql = $"key in ({string.Join(",", keys)})";
-        const string fields = "priority,assignee,reporter,duedate,issuetype,status,updated";
+        const string fields = "priority,assignee,reporter,duedate,issuetype,status,updated,created";
         var url = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults={keys.Count}&fields={fields}";
 
         try
@@ -160,6 +161,7 @@ public sealed partial class JiraClient
                 Fill(issue, "type", f.Str("issuetype", "name"));
                 Fill(issue, "status", f.Str("status", "name"));
                 Fill(issue, "updated", f.Str("updated"));
+                Fill(issue, "created", f.Str("created"));
                 if (issue.Str("statusCategory") == "undefined" && f.Str("status", "statusCategory", "key") is { Length: > 0 } cat)
                 {
                     issue["statusCategory"] = cat;
@@ -209,10 +211,45 @@ public sealed partial class JiraClient
             return DropClosed(issues);
         }
 
-        const string fields = "summary,status,priority,issuetype,assignee,reporter,updated,duedate";
+        const string fields = "summary,status,priority,issuetype,assignee,reporter,updated,duedate,created";
         var searchUrl = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(_jira.Str("jql"))}&maxResults={limit}&fields={fields}";
         var result = await GetJson(searchUrl);
         return DropClosed((result["issues"] as JsonArray ?? new JsonArray()).Where(i => i is not null).Select(i => MapIssue(i!)).ToList());
+    }
+
+    /* ------------------------------------------------------- wochenbericht */
+
+    /// <summary>
+    /// Zahlen für den Wochenbericht im HUB: wie viele Tickets du diese und letzte
+    /// Woche erledigt hast (Bearbeiter = du, im Projekt der Queue). Die Woche
+    /// beginnt am Montag – bewusst als Datum statt startOfWeek(), das in Jira je
+    /// nach Spracheinstellung am Sonntag beginnt.
+    /// </summary>
+    public async Task<JsonObject> WeeklyReport()
+    {
+        if (_baseUrl.Length == 0 || _token.Length == 0) throw new Exception("Jira nicht verbunden");
+        var project = _jira.Str("projectKey") is { Length: > 0 } p ? p : "SUP";
+        var today = DateTime.Today;
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var lastMonday = monday.AddDays(-7);
+        string Day(DateTime d) => d.ToString("yyyy-MM-dd");
+
+        async Task<int> Count(string jql)
+        {
+            var data = await GetJson($"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults=0");
+            return data.Int(0, "total");
+        }
+
+        var mine = $"project = \"{project}\" AND assignee = currentUser()";
+        var thisWeek = await Count($"{mine} AND resolved >= \"{Day(monday)}\"");
+        var lastWeek = await Count($"{mine} AND resolved >= \"{Day(lastMonday)}\" AND resolved < \"{Day(monday)}\"");
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["weekStart"] = Day(monday),
+            ["resolvedThisWeek"] = thisWeek,
+            ["resolvedLastWeek"] = lastWeek
+        };
     }
 
     /* ----------------------------------------------- für Benachrichtigungen */

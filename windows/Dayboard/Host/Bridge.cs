@@ -106,6 +106,16 @@ public sealed class Bridge
                 return await FetchJira();
             case "calendar.fetch":
                 return await FetchCalendar();
+            case "jira.weekly":
+                try
+                {
+                    return await new JiraClient(ConfigService.Load()).WeeklyReport();
+                }
+                catch (Exception err)
+                {
+                    Log.Line($"wochenbericht FEHLER: {err.Message}");
+                    return new JsonObject { ["ok"] = false, ["error"] = err.Message };
+                }
 
             case "notifications.get":
                 return Notifications.Items();

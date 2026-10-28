@@ -250,3 +250,39 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
 .modal.welcome .btn:disabled { opacity: 0.5; cursor: default; }
 [data-style="glass"] .modal.welcome input { border: none; border-radius: 999px; background: rgba(255, 255, 255, 0.08); box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .modal.welcome input:focus { box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* ---- Wochenbericht (js/weekly-report.js): direkt unter der Dayboard-Kachel */
+
+.hub-grid.settled .hub-tile { animation: none; }
+.hub-tile.report { grid-column: 1 / span 2; }
+.hub-tile.report .hub-tile-head { gap: 14px; }
+.hub-tile.report .hub-tile-text p { margin-top: 1px; }
+.hub-tile.report .hub-stats { margin-top: auto; flex-wrap: nowrap; }
+.hub-tile.report .hub-stat { flex: 1; min-width: 90px; }
+.hub-stat em { color: var(--faint); font-size: 10.5px; font-style: normal; }
+.report-oldest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-left: auto;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 50%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.report-oldest:hover { background: var(--panel-2); }
+.report-oldest .muted { color: var(--muted); }
+.report-oldest span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hub-tile.report .hub-stat { padding: 7px 12px; }
+[data-style="glass"] .report-oldest { border-radius: 999px; background: color-mix(in srgb, var(--lg-hue) 7%, transparent); box-shadow: var(--lg-edge-soft); }
+[data-style="glass"] .report-oldest:hover { background: color-mix(in srgb, var(--lg-hue) 12%, transparent); }
+.hub-tile.report .hub-tile-text { flex: 0 0 auto; }
+.report-oldest .muted,
+.report-oldest b { flex: 0 0 auto; white-space: nowrap; }

@@ -34,6 +34,11 @@ async function loadTickets () {
   if (res.ok) {
     applyAutoStatus(res.items)
     renderTickets(res.items, { animate: firstLoad })
+    // Wochenbericht im HUB nebenher nachladen – der Ticket-Abruf wartet nicht darauf.
+    api.fetchWeekly().then((weekly) => {
+      state.weekly = weekly
+      renderTiles()
+    }).catch(() => {})
   }
   else renderState($('tickets'), 'error', res.error, loadTickets)
 }
