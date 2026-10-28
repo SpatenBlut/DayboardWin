@@ -25,6 +25,12 @@ internal static class ToolIdeas
         //    Stand der Erinnerungen (keine / 1. gesendet / 2. gesendet).
         //  - Braucht: Zugriff auf Teams (Microsoft Graph, Chat an Benutzer senden).
 
+        // Knopf „✦ Mit KI verbessern“ im Kommentarfeld (Werkzeug „Tickets“, schon sichtbar):
+        //  - Entwurf umformulieren, Rechtschreibung, freundlicher/kürzer; Ergebnis erst als
+        //    Vorschlag ins Feld, gesendet wird nur per „Intern senden“/„An Kunde senden“.
+        //  - Anbieter noch offen: Firmen-KI (Copilot / Azure OpenAI) oder Claude-API mit
+        //    Schlüssel unter Einstellungen → Verbindungen. Ticketinhalte verlassen dabei den PC.
+
         // Idee 5: Status automatisch setzen
         //  - Die KI liest Ticketverlauf und Kommentare und schaut auf Teams nach, ob du mit
         //    dem Benutzer schon etwas besprochen hast (z. B. Abholtermin, „kommt vorbei“).
