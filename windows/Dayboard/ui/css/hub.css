@@ -318,7 +318,5 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
   pointer-events: none;
   transition: transform 0.42s var(--spring), width 0.42s var(--spring), opacity 0.2s;
 }
-.tt-visibility.segmented .seg-pill { top: 2px; bottom: 2px; border-radius: 7px; background: var(--panel-3); box-shadow: none; }
-.tt-composer.public .tt-visibility .seg-pill { background: color-mix(in srgb, var(--green) 25%, transparent); }
 [data-style="glass"] .seg-pill { border-radius: 999px; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
 [data-style="flat"] .seg-pill { box-shadow: none; }

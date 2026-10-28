@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.6.1',
+    date: '28.10.2026',
+    items: [
+      ['Zwei Sende-Knöpfe', 'Unter dem Kommentarfeld eines Tickets gibt es jetzt „Intern senden“ und – grün – „An Kunde senden“ statt des Umschalters. Strg+Enter sendet sicherheitshalber intern.'],
+      ['Platz für die KI', 'Links steht schon „✦ Mit KI verbessern“ – die Funktion kommt mit der Ticket-KI.'],
+      ['Kleines Fenster repariert', 'Ist der HUB nicht im Vollbild, legt sich das Ticket-Detail über die Liste – jetzt undurchsichtig, statt dass die Liste durchscheint und alles übereinander steht.']
+    ]
+  },
+  {
     version: '3.6.0',
     date: '28.10.2026',
     items: [

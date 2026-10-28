@@ -478,65 +478,73 @@ function timeline (t) {
   return box
 }
 
+/**
+ * Kommentarfeld: links „Mit KI verbessern“ (kommt mit der Ticket-KI), rechts
+ * zwei Sende-Knöpfe – intern (nur Team) und an den Kunden (er bekommt eine Mail).
+ * Strg+Enter sendet sicherheitshalber intern.
+ */
 function composer (t) {
   const wrap = el('form', 'tt-composer')
   wrap.autocomplete = 'off'
   const text = el('textarea')
-  text.placeholder = 'Kommentar schreiben …  (Strg+Enter sendet)'
+  text.placeholder = 'Kommentar schreiben …  (Strg+Enter sendet intern)'
   text.rows = 3
   text.setAttribute('aria-label', 'Kommentar')
 
-  let isPublic = false
-  const toggle = el('div', 'tt-visibility')
-  toggle.setAttribute('role', 'radiogroup')
-  const internal = el('button', 'active', 'Intern')
-  const customer = el('button', null, 'An Kunde')
-  const send = el('button', 'btn btn-primary', 'Intern senden')
-  const setVisibility = (pub) => {
-    isPublic = pub
-    internal.classList.toggle('active', !pub)
-    customer.classList.toggle('active', pub)
-    send.textContent = pub ? 'An Kunde senden' : 'Intern senden'
-    wrap.classList.toggle('public', pub)
-  }
-  for (const btn of [internal, customer]) btn.type = 'button'
-  internal.title = 'Nur für das Team sichtbar'
-  customer.title = 'Der Kunde sieht den Kommentar und bekommt eine Mail'
-  internal.addEventListener('click', () => setVisibility(false))
-  customer.addEventListener('click', () => setVisibility(true))
-  toggle.append(internal, customer)
-
-  // Kapsel erst setzen, wenn das Feld im Fenster steht (vorher hat es keine Masse).
-  requestAnimationFrame(() => initSegmented(toggle))
+  const improve = el('button', 'btn btn-ghost tt-ai-btn')
+  improve.type = 'button'
+  improve.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' Mit KI verbessern'))
+  improve.title = 'Text umformulieren, Rechtschreibung prüfen, freundlicher machen – kommt mit der Ticket-KI'
 
   const status = el('span', 'tt-send-state')
-  send.type = 'submit'
+  const internal = el('button', 'btn btn-ghost tt-send-internal', 'Intern senden')
+  internal.type = 'button'
+  internal.title = 'Nur für das Team sichtbar (Strg+Enter)'
+  const customer = el('button', 'btn btn-primary tt-send-public', 'An Kunde senden')
+  customer.type = 'button'
+  customer.title = 'Der Kunde sieht den Kommentar und bekommt eine Mail'
+
   const foot = el('div', 'tt-composer-foot')
-  foot.append(toggle, status, send)
+  foot.append(improve, status, internal, customer)
   wrap.append(text, foot)
 
-  text.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); wrap.requestSubmit() }
+  /** kind: 'ok' (grün), 'problem' (rot) oder 'info' (grau). */
+  const showStatus = (message, kind = 'ok') => {
+    status.textContent = message
+    status.classList.toggle('problem', kind === 'problem')
+    status.classList.toggle('info', kind === 'info')
+  }
+
+  improve.addEventListener('click', () => {
+    showStatus('Die KI-Verbesserung kommt mit der Ticket-KI.', 'info')
   })
-  wrap.addEventListener('submit', async (e) => {
-    e.preventDefault()
+
+  async function send (isPublic) {
     const body = text.value.trim()
-    if (!body) return
-    send.disabled = true
-    status.textContent = 'Wird gesendet …'
-    status.classList.remove('problem')
+    if (!body) {
+      text.focus()
+      return
+    }
+    internal.disabled = customer.disabled = true
+    showStatus('Wird gesendet …', 'info')
     try {
       const res = await api.ticketComment(t.key, body, isPublic)
       if (!res.ok) throw new Error(res.error)
       text.value = ''
-      status.textContent = isPublic ? 'An Kunde gesendet ✓' : 'Intern gespeichert ✓'
+      showStatus(isPublic ? 'An Kunde gesendet ✓' : 'Intern gespeichert ✓')
       await loadDetail(t.key)
     } catch (err) {
-      status.textContent = `NICHT gesendet: ${err.message}`
-      status.classList.add('problem')
+      showStatus(`NICHT gesendet: ${err.message}`, 'problem')
       api.log(`kommentar ${t.key} FEHLER: ${err.message}`)
     }
-    send.disabled = false
+    internal.disabled = customer.disabled = false
+  }
+
+  internal.addEventListener('click', () => send(false))
+  customer.addEventListener('click', () => send(true))
+  wrap.addEventListener('submit', (e) => { e.preventDefault(); send(false) })
+  text.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(false) }
   })
   return wrap
 }

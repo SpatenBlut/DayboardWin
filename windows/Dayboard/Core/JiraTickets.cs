@@ -201,7 +201,7 @@ public sealed partial class JiraClient
                     ["decision"] = a.Str("finalDecision") is { Length: > 0 } d ? d : "pending",
                     ["created"] = Millis(a!.At("createdDate", "epochMillis")),
                     ["completed"] = Millis(a.At("completedDate", "epochMillis")),
-                    ["approvers"] = new JsonArray((a["approvers"] as JsonArray ?? new JsonArray())
+                    ["approvers"] = new JsonArray((a.At("approvers") as JsonArray ?? new JsonArray())
                         .Where(x => x is not null)
                         .Select(x => (JsonNode?)new JsonObject
                         {
