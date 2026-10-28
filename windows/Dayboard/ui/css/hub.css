@@ -3,11 +3,14 @@
    den Einstellungen als zweitem Reiter. <html data-view="hub|dayboard">
    blendet die Teile der jeweils anderen Ansicht aus (js/hub.js). */
 
-[data-view="hub"] .dayboard-only,
-[data-view="dayboard"] .hub-only { display: none !important; }
+/* Jede Ansicht zeigt nur ihre Teile: .hub-only, .<werkzeug>-only, .tool-only (alle Werkzeuge). */
+:root:not([data-view="dayboard"]) .dayboard-only,
+:root:not([data-view="tickets"]) .tickets-only,
+[data-view="hub"] .tool-only,
+:root:not([data-view="hub"]) .hub-only { display: none !important; }
 
-/* Ohne Werkzeugkapsel schieben sich die Fensterknöpfe selbst nach rechts. */
-[data-view="hub"] .window-controls { margin-left: auto; }
+/* Ohne Werkzeugkapsel (nur das Dayboard hat eine) schieben sich die Fensterknöpfe selbst nach rechts. */
+:root:not([data-view="dayboard"]) .window-controls { margin-left: auto; }
 
 /* ---- Titelleiste: HUB-Knopf, Brotkrume, Reiter */
 
@@ -22,7 +25,7 @@ button.brand {
   cursor: pointer;
   transition: background 0.15s;
 }
-[data-view="dayboard"] button.brand:hover { background: var(--panel-2); }
+:root:not([data-view="hub"]) button.brand:hover { background: var(--panel-2); }
 [data-view="hub"] button.brand { cursor: default; }
 
 .crumb { color: var(--faint); margin: 0 -6px; }

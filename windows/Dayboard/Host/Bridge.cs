@@ -208,6 +208,8 @@ public sealed class Bridge
                 return null;
 
             default:
+                // Werkzeuge mit eigenem Modul
+                if (method.StartsWith(TicketsModule.Prefix, StringComparison.Ordinal)) return await TicketsModule.Handle(method, args);
                 throw new Exception($"Unbekannte Funktion: {method}");
         }
     }

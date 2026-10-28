@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.5.0',
+    date: '28.10.2026',
+    items: [
+      ['Neues Werkzeug: Tickets', 'Im HUB gibt es jetzt „Tickets“ – der Service Desk für grosse Bildschirme: alle Tickets dicht untereinander wie in Jira, neueste oben (frische mit Punkt markiert), mit Jira-Status, deinem Status, Notiz, Prio und Aktivität. Spalten zum Sortieren anklicken.'],
+      ['Queue, alle offenen, erledigt', 'Oben umschalten zwischen deiner Queue, allen offenen Tickets im Projekt und den in 14 Tagen erledigten. Tippen filtert sofort, Enter sucht im ganzen Projekt – auch nach der Nummer.'],
+      ['Ticket rechts im Detail', 'Ein Klick zeigt Melder (Mail mit einem Klick kopieren), Beschreibung, Anhänge und den ganzen Verlauf mit Kommentaren und Statuswechseln – intern und öffentlich markiert. Darunter direkt kommentieren: intern oder an den Kunden. Pfeiltasten wechseln das Ticket, Esc schliesst.'],
+      ['Bereit für die Ticket-KI', 'Platz für ihre Zusammenfassung im Detail und ihre Notizen in der Liste ist schon da.']
+    ]
+  },
+  {
     version: '3.4.4',
     date: '28.10.2026',
     items: [

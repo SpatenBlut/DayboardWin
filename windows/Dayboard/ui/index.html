@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="css/settings-pages.css" />
   <link rel="stylesheet" href="css/patchnotes.css" />
   <link rel="stylesheet" href="css/hub.css" />
+  <link rel="stylesheet" href="css/tickets-tool.css" />
   <link rel="stylesheet" href="css/themes.css" />
   <link rel="stylesheet" href="css/style-glass.css" />
   <link rel="stylesheet" href="css/style-flat-compact.css" />
@@ -30,8 +31,8 @@
 
   <header class="titlebar">
     <button class="brand" id="go-hub" type="button" title="Zum HUB"><svg class="brand-mark" width="20" height="20" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="bm-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa7ff"/><stop offset="1" stop-color="#6a4cf5"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#bm-bg)"/><rect x="56" y="56" width="84" height="84" rx="22" fill="#fff"/><rect x="152" y="56" width="48" height="84" rx="18" fill="#fff" opacity=".75"/><rect x="56" y="152" width="48" height="48" rx="16" fill="#fff" opacity=".75"/><rect x="116" y="152" width="84" height="48" rx="16" fill="#fff" opacity=".9"/></svg>HUB</button>
-    <span class="crumb dayboard-only" aria-hidden="true">›</span>
-    <span class="crumb-title dayboard-only">Dayboard</span>
+    <span class="crumb tool-only" aria-hidden="true">›</span>
+    <span class="crumb-title tool-only" id="crumb-title"></span>
     <nav class="hub-tabs hub-only" role="tablist" aria-label="HUB">
       <button type="button" role="tab" data-tab="tools">Werkzeuge</button>
       <button type="button" role="tab" data-tab="settings">Einstellungen</button>
@@ -129,6 +130,26 @@
     </section>
 
     <div class="drop-slot" id="drop-slot"></div>
+  </main>
+
+  <!-- Werkzeug „Tickets“ (js/tickets-tool.js): Liste links, gewähltes Ticket rechts -->
+  <main class="tickets-tool tickets-only" id="tickets-tool">
+    <div class="tt-bar">
+      <div class="tt-modes" role="tablist" aria-label="Auswahl"></div>
+      <span class="tt-query" id="tt-query" hidden><span></span><button class="icon-btn" id="tt-query-clear" type="button" title="Suche aufheben" aria-label="Suche aufheben"><svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1 1l7 7M8 1L1 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button></span>
+      <label class="tt-search">
+        <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <input id="tt-search" type="search" placeholder="Filtern …  Enter sucht im ganzen Projekt (Strg+F)" autocomplete="off" spellcheck="false" aria-label="Tickets filtern oder suchen">
+      </label>
+      <span class="tt-count" id="tt-count"></span>
+      <button class="icon-btn" id="tt-refresh" type="button" title="Aktualisieren (Strg+R)" aria-label="Aktualisieren">
+        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.6 1.6v3.2H9.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <div class="tt-body">
+      <div class="tt-list" id="tt-list" role="table" aria-label="Tickets"></div>
+      <aside class="tt-detail" id="tt-detail" hidden aria-label="Ticket"></aside>
+    </div>
   </main>
 
   <div class="zoom-toast" id="zoom-toast" aria-live="polite"></div>

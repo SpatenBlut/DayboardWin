@@ -5,7 +5,8 @@ try {
   const saved = JSON.parse(localStorage.getItem('dayboard.appearance') || '{}')
   if (saved.theme) document.documentElement.dataset.theme = saved.theme
   if (saved.style) document.documentElement.dataset.style = saved.style
-  document.documentElement.dataset.view = localStorage.getItem('hub.view') === 'dayboard' ? 'dayboard' : 'hub'
+  // Unbekannte Werte prüft hub.js (VIEWS) – hier nur übernehmen, damit nichts aufblitzt.
+  document.documentElement.dataset.view = localStorage.getItem('hub.view') || 'hub'
 } catch {
   // Kein Zwischenspeicher – dann gilt der Standard bis die Config geladen ist.
   document.documentElement.dataset.view = 'hub'

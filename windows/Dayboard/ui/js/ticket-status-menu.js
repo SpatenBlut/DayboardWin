@@ -19,7 +19,8 @@ export function flushPendingNote () {
 
 export const isStatusMenuOpen = () => isPopoverOpen('status-pop')
 
-export function openStatusMenu (anchor, key) {
+/** onClose: zusätzlich nach dem Schliessen (z. B. das Werkzeug „Tickets“ neu zeichnen). */
+export function openStatusMenu (anchor, key, onClose) {
   const menu = el('div', 'status-menu')
   const entry = entryOf(key)
   const syncers = []
@@ -168,6 +169,7 @@ export function openStatusMenu (anchor, key) {
       clearTimeout(savedTimer)
       flushPendingNote() // erst sichern, dann wegräumen
       renderTickets(state.issues) // Status/Kommentar sofort auf der Karte zeigen
+      onClose?.()
     }
   })
   setTimeout(() => note.focus(), 30)

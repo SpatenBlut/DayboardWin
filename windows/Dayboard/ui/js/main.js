@@ -16,6 +16,7 @@ import { renderTodos, initTodos } from './todos.js'
 import { initSettings } from './settings.js'
 import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles } from './hub.js'
 import { askNameIfMissing } from './welcome.js'
+import { initTicketsTool } from './tickets-tool.js'
 import { initNotifications, loadNotifications } from './notifications.js'
 import { closePopover, isPopoverOpen } from './popover.js'
 import { renderState } from './panels.js'
@@ -260,6 +261,7 @@ async function init () {
   initTicketSearch()
   initNotifications()
   initUpdates()
+  initTicketsTool()
   showPatchNotes().catch(() => {})
   initSettings(() => {
     // Geänderte Stati und Notizen sofort auf den Karten zeigen – nicht erst,

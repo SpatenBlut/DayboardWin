@@ -43,14 +43,15 @@ function openContextMenu (issue, x, y) {
 
 /* ------------------------------------------------------------- karten */
 
-function prioClass (priority) {
+export function prioClass (priority) {
   if (/^(highest|blocker|critical|high)$/i.test(priority)) return 'p-high'
   if (/^(medium|normal)$/i.test(priority)) return 'p-mid'
   if (/^(low|lowest|minor|trivial)$/i.test(priority)) return 'p-low'
   return ''
 }
 
-function statusChip (issue) {
+/** Eigener Status als Kapsel; Klick öffnet das Status-Menü. onChange: nach dem Schliessen des Menüs. */
+export function statusChip (issue, onChange) {
   const own = entryOf(issue.key).status
   const def = own ? statusDef(own) : null
   const chip = el('button', 'own-status')
@@ -83,7 +84,7 @@ function statusChip (issue) {
 
   chip.addEventListener('click', (e) => {
     e.stopPropagation() // sonst öffnet sich zusätzlich das Ticket
-    openStatusMenu(chip, issue.key)
+    openStatusMenu(chip, issue.key, onChange)
   })
   chip.addEventListener('contextmenu', (e) => e.stopPropagation())
   return chip

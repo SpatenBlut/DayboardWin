@@ -45,10 +45,15 @@ public sealed partial class JiraClient
 
     /* -------------------------------------------------------------- http */
 
-    public async Task<JsonNode> GetJson(string url)
+    public Task<JsonNode> GetJson(string url) => SendJson(HttpMethod.Get, url, null);
+
+    public Task<JsonNode> PostJson(string url, JsonNode body) => SendJson(HttpMethod.Post, url, body);
+
+    private async Task<JsonNode> SendJson(HttpMethod method, string url, JsonNode? body)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using var request = new HttpRequestMessage(method, url);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        if (body is not null) request.Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
         if (_token.Length > 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
 
         HttpResponseMessage response;
@@ -63,13 +68,13 @@ public sealed partial class JiraClient
 
         using (response)
         {
-            var body = await response.Content.ReadAsStringAsync();
+            var text = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
             {
-                var detail = body.Length > 300 ? body[..300] : body;
+                var detail = text.Length > 300 ? text[..300] : text;
                 try
                 {
-                    var parsed = JsonNode.Parse(body);
+                    var parsed = JsonNode.Parse(text);
                     var messages = new List<string>();
                     if (parsed?["errorMessages"] is JsonArray list) messages.AddRange(list.Select(m => m?.ToString() ?? ""));
                     if (parsed?["errors"] is JsonObject errors) messages.AddRange(errors.Select(e => e.Value?.ToString() ?? ""));
@@ -84,7 +89,7 @@ public sealed partial class JiraClient
                 var hint = status is 401 or 403 ? " (Token ungültig oder abgelaufen? Siehe Einstellungen)" : "";
                 throw new Exception($"HTTP {status}{hint}: {detail}");
             }
-            return JsonNode.Parse(body) ?? new JsonObject();
+            return string.IsNullOrWhiteSpace(text) ? new JsonObject() : JsonNode.Parse(text) ?? new JsonObject();
         }
     }
 

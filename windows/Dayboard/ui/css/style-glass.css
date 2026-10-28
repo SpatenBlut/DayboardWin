@@ -88,7 +88,7 @@
   padding: 3px 4px;
   border-radius: 999px;
 }
-[data-view="hub"][data-style="glass"] .window-controls { margin-left: auto; }
+:root[data-style="glass"]:not([data-view="dayboard"]) .window-controls { margin-left: auto; }
 [data-style="glass"] .win-btn { width: 30px; height: 30px; border-radius: 50%; cursor: pointer; }
 [data-style="glass"] .win-btn:hover { background: rgba(255, 255, 255, 0.13); }
 [data-style="glass"] .win-btn.close:hover { background: #ff5f57; color: #fff; }

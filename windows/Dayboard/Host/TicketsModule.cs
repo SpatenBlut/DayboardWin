@@ -1,0 +1,44 @@
+using System.Text.Json.Nodes;
+using Dayboard.Core;
+
+namespace Dayboard;
+
+/// <summary>
+/// Brücken-Methoden des Werkzeugs „Tickets“ (alle „tickets.*“). Eigene Datei,
+/// damit Bridge.Dispatch nicht jedes Werkzeug einzeln kennen muss – weitere
+/// Werkzeuge bekommen ihr eigenes Modul nach demselben Muster.
+/// Fehler kommen als { ok: false, error } zurück, damit die Oberfläche sie zeigt.
+/// </summary>
+internal static class TicketsModule
+{
+    public const string Prefix = "tickets.";
+
+    public static async Task<JsonNode?> Handle(string method, JsonArray args)
+    {
+        string Arg(int i) => i < args.Count ? args[i].Str() : "";
+        try
+        {
+            var jira = new JiraClient(ConfigService.Load());
+            switch (method)
+            {
+                case "tickets.list":
+                {
+                    var (items, total) = await jira.ListTickets(Arg(0), Arg(1));
+                    return new JsonObject { ["ok"] = true, ["total"] = total, ["items"] = new JsonArray(items.Select(i => (JsonNode)i).ToArray()) };
+                }
+                case "tickets.detail":
+                    return new JsonObject { ["ok"] = true, ["ticket"] = await jira.TicketDetail(Arg(0)) };
+                case "tickets.comment":
+                    await jira.AddComment(Arg(0), Arg(1), args.Count > 2 && args[2].Bool(false));
+                    return new JsonObject { ["ok"] = true };
+                default:
+                    throw new Exception($"Unbekannte Funktion: {method}");
+            }
+        }
+        catch (Exception err)
+        {
+            Log.Line($"{method} FEHLER: {err.Message}");
+            return new JsonObject { ["ok"] = false, ["error"] = err.Message };
+        }
+    }
+}

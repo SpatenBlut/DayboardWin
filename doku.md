@@ -509,6 +509,20 @@ Weitere Teile:
 `--spring`, `--titlebar 44px`). Die Titelleiste nutzt `app-region: drag`
 (dafür ist `IsNonClientRegionSupportEnabled` im Host an).
 
+### Werkzeug „Tickets“
+
+- Oberfläche: [tickets-tool.js](windows/Dayboard/ui/js/tickets-tool.js) und
+  `css/tickets-tool.css`, Markup `<main class="tickets-tool tickets-only">` in
+  `index.html`. Ansicht `data-view="tickets"`; `hub.js` kennt die Werkzeuge in
+  `TOOLS`, die Ansichten in `VIEWS` und meldet Wechsel über `onView()`.
+- Host: [TicketsModule.cs](windows/Dayboard/Host/TicketsModule.cs) bedient alle
+  `tickets.*` (Bridge leitet sie weiter), die Abrufe stehen in
+  [JiraTickets.cs](windows/Dayboard/Core/JiraTickets.cs) (Teil von `JiraClient`).
+  `JiraText.Clean` macht aus Jira-Wiki-Markup lesbaren Text – die Oberfläche zeigt nur Text.
+- Spalten blenden sich je nach Breite der Liste aus (`@container` in der CSS).
+- Neue Werkzeuge nach demselben Muster: Eintrag in `TOOLS`, `.<id>-only`-Markup,
+  eigenes JS-Modul mit `onView`, eigenes Host-Modul mit Präfix.
+
 ### 3.5 Bridge-Methoden (Referenz)
 
 | Methode | Argumente | Ergebnis |
@@ -519,6 +533,10 @@ Weitere Teile:
 | `layout.get` / `layout.set` | – / Objekt | Objekt / `{ok}` |
 | `jira.fetch` | – | `{ ok, items | error }` |
 | `calendar.fetch` | – | `{ ok, items, range:{from,to} | error }` |
+| `jira.weekly` | – | `{ ok, weekStart, resolvedThisWeek, resolvedLastWeek }` |
+| `tickets.list` | mode (`queue`/`open`/`done`/`search`), Suchtext | `{ ok, total, items | error }` – höchstens 200, neueste zuerst |
+| `tickets.detail` | key | `{ ok, ticket | error }` – mit `description`, `comments` (`public`, `mine`), `history`, `attachments` |
+| `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API |
 | `notifications.get` / `.markRead` / `.clear` | – / id / – | Array |
 | `ticket.open` | url, key | öffnet je nach `openTicketsInBrowser` |
 | `ticket.openInBrowser` / `ticket.openInWindow` | url (, key) | – |
@@ -765,6 +783,10 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
   "SUP-1234": { "status": "waiting", "note": "warten auf NB rückgabe", "noteColor": "#d9a548" }
 }
 ```
+
+Für die Ticket-KI reserviert (heute nur gelesen): `aiNote` (kurze Notiz, steht im
+Werkzeug „Tickets“ in der Spalte „Notiz“ mit ✦ statt der eigenen Notiz) und
+`aiSummary` (Zusammenfassung im Detail des Tickets).
 
 `status` ist die **ID** eines Eintrags aus `ownStatuses`. Ist der Status in
 den Einstellungen gelöscht worden, bleibt die ID erhalten und die Karte zeigt

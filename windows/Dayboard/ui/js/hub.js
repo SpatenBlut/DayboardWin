@@ -1,7 +1,7 @@
 // HUB: Startseite mit den Werkzeugen als Kacheln und den Einstellungen als
-// zweitem Reiter. Die Ansicht steht als data-view auf <html> („hub“ oder
-// „dayboard“) – CSS blendet damit .hub-only / .dayboard-only aus. boot.js
-// setzt die zuletzt offene Ansicht schon vor dem ersten Bild.
+// zweitem Reiter. Die Ansicht steht als data-view auf <html> („hub“ oder die
+// id eines Werkzeugs) – CSS blendet damit .hub-only / .<id>-only / .tool-only
+// aus. boot.js setzt die zuletzt offene Ansicht schon vor dem ersten Bild.
 
 import { $, el, icon, fmtTime } from './util.js'
 import { state } from './state.js'
@@ -17,6 +17,8 @@ const DAYBOARD_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hi
 
 const AI_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-ai" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6a5ff"/><stop offset="1" stop-color="#7a5bff"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-ai)"/><path d="M128 52l16 44 44 16-44 16-16 44-16-44-44-16 44-16z" fill="#fff"/><path d="M186 156l7 19 19 7-19 7-7 19-7-19-19-7 19-7z" fill="#fff" opacity=".8"/></svg>'
 
+const TICKETS_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-tk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb86b"/><stop offset="1" stop-color="#ff6b8b"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-tk)"/><rect x="52" y="64" width="152" height="30" rx="10" fill="#fff"/><rect x="52" y="113" width="152" height="30" rx="10" fill="#fff" opacity=".85"/><rect x="52" y="162" width="104" height="30" rx="10" fill="#fff" opacity=".7"/><circle cx="70" cy="79" r="7" fill="#ff6b8b"/></svg>'
+
 const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
 
 /**
@@ -25,24 +27,35 @@ const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="
  */
 const TOOLS = [
   { id: 'dayboard', title: 'Dayboard', desc: 'Tickets, Meetings und Todos an einem Ort.', size: 'large', icon: DAYBOARD_ICON, stats: dayboardStats },
+  { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf, Kommentaren und Notizen.', size: 'wide', icon: TICKETS_ICON, stats: ticketsStats },
   { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Tickets automatisch analysieren und lösen lassen.', size: 'wide', icon: AI_ICON, soon: true }
 ]
 
 let tab = 'tools'
 let returnTo = null // Ansicht, aus der die Einstellungen geöffnet wurden (Esc führt dorthin zurück)
 
-export const currentView = () => document.documentElement.dataset.view === 'dayboard' ? 'dayboard' : 'hub'
+/** Ansichten, die es gibt: der HUB selbst und jedes verfügbare Werkzeug. */
+export const VIEWS = ['hub', ...TOOLS.filter((t) => !t.soon).map((t) => t.id)]
+
+export const currentView = () => (VIEWS.includes(document.documentElement.dataset.view) ? document.documentElement.dataset.view : 'hub')
 export const isSettingsOpen = () => currentView() === 'hub' && tab === 'settings'
 
+const viewListeners = []
+/** Werkzeuge melden sich hier an, um zu erfahren, wann sie sichtbar werden (z. B. zum Laden). */
+export const onView = (fn) => viewListeners.push(fn)
+
 export function showView (view) {
+  if (!VIEWS.includes(view)) view = 'hub'
   document.documentElement.dataset.view = view
   try {
     localStorage.setItem(VIEW_KEY, view)
   } catch {
     // Ohne Zwischenspeicher startet die App im HUB.
   }
+  $('crumb-title').textContent = TOOLS.find((t) => t.id === view)?.title || ''
   if (view === 'hub') renderTiles()
   else if (tab === 'settings') showTab('tools')
+  for (const fn of viewListeners) fn(view)
 }
 
 export function showTab (next) {
@@ -82,6 +95,13 @@ export async function leaveSettings () {
 }
 
 /* ------------------------------------------------------------- kacheln */
+
+function ticketsStats () {
+  const fresh = state.issues.filter((i) => Date.now() - Date.parse(i.created || '') < 86_400_000).length
+  const stats = [[String(state.issues.length), 'in der Queue']]
+  if (fresh) stats.push([String(fresh), fresh === 1 ? 'neu heute' : 'neu seit gestern'])
+  return stats
+}
 
 function dayboardStats () {
   const stats = []
@@ -161,6 +181,7 @@ export function initHub () {
       if (await mayLeaveSettings()) showTab(btn.dataset.tab)
     })
   }
-  if (!document.documentElement.dataset.view) document.documentElement.dataset.view = 'hub'
   showTab('tools')
+  // Ansicht vom letzten Start (boot.js) übernehmen und alle Werkzeuge informieren.
+  showView(currentView())
 }
