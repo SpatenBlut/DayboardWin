@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.6.0',
+    date: '28.10.2026',
+    items: [
+      ['Neu: Desktop', 'Im HUB gibt es zwischen Werkzeuge und Einstellungen den Reiter „Desktop“. Rechtsklick auf die freie Fläche öffnet Fenster: Kalender, Tickets, Todos und Termine. Fenster lassen sich frei ziehen und an den Rändern in der Grösse ändern; der HUB merkt sich die Anordnung.'],
+      ['Einrasten wie bei Windows', 'Das Raster-Symbol im Fensterkopf (oder Rechtsklick darauf) rastet ein: Hälften, Drittel, zwei Drittel, Viertel oder ganze Fläche. Oder das Fenster an den Rand ziehen – links/rechts für Hälften, in die Ecken für Viertel, nach oben für die ganze Fläche. Doppelklick auf den Kopf: ganze Fläche und zurück.'],
+      ['Kalender wie in Outlook', 'Das Kalender-Fenster zeigt deine Woche mit Stundenraster: ganztägige Termine oben, gleichzeitige Termine nebeneinander, eine Linie für jetzt. Heute, Woche vor/zurück, 5 oder 7 Tage. Ein Klick auf einen Termin zeigt Zeit und Ort.'],
+      ['Alles verbunden', 'Tickets, Todos und Termine auf dem Desktop sind dieselben wie im Dayboard und im Werkzeug „Tickets“ – Änderungen erscheinen überall sofort. Ein Klick auf ein Ticket öffnet es im Werkzeug „Tickets“.']
+    ]
+  },
+  {
     version: '3.5.3',
     date: '28.10.2026',
     items: [

@@ -100,6 +100,13 @@ public sealed class Bridge
                 return result;
             }
 
+            case "desktop.get":
+                return Store.Read(Store.DesktopFile);
+            case "desktop.set":
+                return Store.TryWrite(Store.DesktopFile, Arg(args, 0), "desktop:set");
+            case "calendar.range":
+                return await FetchCalendarRange(ArgStr(args, 0), ArgStr(args, 1));
+
             case "layout.get":
                 return Store.Read(Store.LayoutFile);
             case "layout.set":
@@ -243,6 +250,31 @@ public sealed class Bridge
         catch (Exception err)
         {
             Log.Line($"jira FEHLER: {err.Message}");
+            return new JsonObject { ["ok"] = false, ["error"] = err.Message };
+        }
+    }
+
+    /// <summary>Termine von–bis (ISO-Zeitpunkte aus der Oberfläche), höchstens 6 Wochen.</summary>
+    private static async Task<JsonNode> FetchCalendarRange(string fromIso, string toIso)
+    {
+        try
+        {
+            if (!DateTime.TryParse(fromIso, null, System.Globalization.DateTimeStyles.RoundtripKind, out var from)
+                || !DateTime.TryParse(toIso, null, System.Globalization.DateTimeStyles.RoundtripKind, out var to)
+                || to <= from || (to - from).TotalDays > 42)
+            {
+                throw new Exception("Ungültiger Zeitraum");
+            }
+            var items = await Calendar.FetchRange(ConfigService.Load(), from.ToLocalTime(), to.ToLocalTime());
+            return new JsonObject
+            {
+                ["ok"] = true,
+                ["items"] = new JsonArray(items.Select(e => (JsonNode)e.ToJson()).ToArray())
+            };
+        }
+        catch (Exception err)
+        {
+            Log.Line($"kalender (zeitraum) FEHLER: {err.Message}");
             return new JsonObject { ["ok"] = false, ["error"] = err.Message };
         }
     }

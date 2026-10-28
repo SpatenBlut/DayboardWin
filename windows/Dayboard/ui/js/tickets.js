@@ -2,7 +2,7 @@
 // Sortierung, Status-Menü, Suche und automatischer Status liegen in ticket-*.js.
 
 import { api } from './api.js'
-import { state, entryOf, ownStatuses, statusDef, noteTemplateFor } from './state.js'
+import { state, entryOf, ownStatuses, statusDef, noteTemplateFor, dataChanged } from './state.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, startOfDay, stagger, validColor, HEX_COLOR } from './util.js'
 import { openPopover, menuItem, menuSep } from './popover.js'
 import { renderState } from './panels.js'
@@ -215,6 +215,7 @@ export function refreshTicketTimes () {
 
 export function renderTickets (issues, { animate = false } = {}) {
   state.issues = issues
+  dataChanged()
   renderedDay = startOfDay(new Date()).getTime()
   const box = $('tickets')
   $('count-tickets').textContent = issues.length || ''

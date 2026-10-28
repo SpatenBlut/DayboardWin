@@ -17,6 +17,7 @@ import { initSettings } from './settings.js'
 import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles } from './hub.js'
 import { askNameIfMissing } from './welcome.js'
 import { initTicketsTool } from './tickets-tool.js'
+import { initDesktop, flushDesktop } from './desktop.js'
 import { initNotifications, loadNotifications } from './notifications.js'
 import { closePopover, isPopoverOpen } from './popover.js'
 import { renderState } from './panels.js'
@@ -196,6 +197,7 @@ function flushAll () {
   flushPendingNote()
   flushLayout()
   flushTicketView()
+  flushDesktop()
   return Promise.race([configSaved(), new Promise((resolve) => setTimeout(resolve, 2000))])
 }
 
@@ -263,6 +265,7 @@ async function init () {
   initNotifications()
   initUpdates()
   initTicketsTool()
+  initDesktop()
   showPatchNotes().catch(() => {})
   initSettings(() => {
     // Geänderte Stati und Notizen sofort auf den Karten zeigen – nicht erst,

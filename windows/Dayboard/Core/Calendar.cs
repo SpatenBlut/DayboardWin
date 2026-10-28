@@ -58,17 +58,21 @@ public static class Calendar
 
     public static async Task<(List<CalendarEvent> Items, DateTime From, DateTime To)> Fetch(JsonObject config)
     {
-        var calendar = config["calendar"];
-        var (from, to) = Range(calendar);
+        var (from, to) = Range(config["calendar"]);
+        return (await FetchRange(config, from, to), from, to);
+    }
 
+    /// <summary>Termine in einem frei gewählten Zeitraum (z. B. die Woche im Kalender-Fenster des Desktops).</summary>
+    public static async Task<List<CalendarEvent>> FetchRange(JsonObject config, DateTime from, DateTime to)
+    {
+        var calendar = config["calendar"];
         if (calendar.Str("source") != "ics")
         {
-            var items = await Outlook.Read(from, to);
-            return (items, from, to);
+            return await Outlook.Read(from, to);
         }
 
         var url = calendar.Str("icsUrl").Trim();
-        if (url.Length == 0) return (new List<CalendarEvent>(), from, to);
+        if (url.Length == 0) return new List<CalendarEvent>();
         if (url.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase)) url = "https://" + url[9..];
 
         string text;
@@ -80,7 +84,7 @@ public static class Calendar
         {
             throw new Exception($"ICS-Feed nicht erreichbar: {err.Message}");
         }
-        return (IcsParser.Parse(text, from, to), from, to);
+        return IcsParser.Parse(text, from, to);
     }
 }
 

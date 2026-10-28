@@ -26,6 +26,30 @@ export function reportSaveResult (result, what) {
   }
 }
 
+/* ------------------------------------------------------------- änderungen */
+
+const dataListeners = new Set()
+let dataQueued = false
+
+/**
+ * Wer Tickets, Termine oder Todos zeigt (z. B. die Fenster auf dem Desktop),
+ * meldet sich hier an. Mehrere Änderungen kurz hintereinander lösen nur einen
+ * Aufruf aus. Liefert die Abmeldung.
+ */
+export function onData (fn) {
+  dataListeners.add(fn)
+  return () => dataListeners.delete(fn)
+}
+
+export function dataChanged () {
+  if (dataQueued) return
+  dataQueued = true
+  queueMicrotask(() => {
+    dataQueued = false
+    for (const fn of dataListeners) fn()
+  })
+}
+
 /* ------------------------------------------------------------------ config */
 
 let configChain = Promise.resolve()
@@ -95,7 +119,10 @@ export function setEntry (key, changes) {
 
 /* ------------------------------------------------------------------ todos */
 
-export const saveTodos = () => guarded('Todos', () => api.setTodos(state.todos))
+export const saveTodos = () => {
+  dataChanged()
+  return guarded('Todos', () => api.setTodos(state.todos))
+}
 
 /* ------------------------------------------------------------- stati/vorlagen */
 

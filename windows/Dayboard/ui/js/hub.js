@@ -32,6 +32,8 @@ const TOOLS = [
   { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Tickets automatisch analysieren und lösen lassen.', size: 'wide', icon: AI_ICON, soon: true }
 ]
 
+const TAB_KEY = 'hub.tab'
+const TABS = ['tools', 'desktop', 'settings']
 let tab = 'tools'
 let returnTo = null // Ansicht, aus der die Einstellungen geöffnet wurden (Esc führt dorthin zurück)
 
@@ -59,7 +61,13 @@ export function showView (view) {
   for (const fn of viewListeners) fn(view)
 }
 
+const tabListeners = []
+/** Wer wissen muss, wann ein Reiter sichtbar wird (z. B. der Desktop zum Laden). */
+export const onTab = (fn) => tabListeners.push(fn)
+export const currentTab = () => tab
+
 export function showTab (next) {
+  if (!TABS.includes(next)) next = 'tools'
   if (next !== 'settings') returnTo = null
   if (tab === 'settings' && next !== 'settings') unmountSettings()
   tab = next
@@ -69,8 +77,14 @@ export function showTab (next) {
     btn.setAttribute('aria-selected', String(active))
   }
   $('hub-tools').hidden = next !== 'tools'
+  $('hub-desktop').hidden = next !== 'desktop'
   $('hub-settings').hidden = next !== 'settings'
+  // Werkzeuge oder Desktop merken – wer den Desktop nutzt, landet beim nächsten Start dort.
+  if (next !== 'settings') {
+    try { localStorage.setItem(TAB_KEY, next) } catch { /* nur Komfort */ }
+  }
   if (next === 'tools') renderTiles()
+  for (const fn of tabListeners) fn(next)
 }
 
 /** Einstellungen im HUB öffnen – auf einer bestimmten Seite oder der zuletzt gewählten. */
@@ -173,7 +187,7 @@ export function renderTiles () {
 export function initHub () {
   $('go-hub').addEventListener('click', async () => {
     if (!(await mayLeaveSettings())) return
-    showTab('tools')
+    if (tab === 'settings') showTab('tools')
     showView('hub')
   })
   for (const btn of document.querySelectorAll('.hub-tabs button')) {
@@ -183,7 +197,9 @@ export function initHub () {
     })
   }
   initSegmented(document.querySelector('.hub-tabs'))
-  showTab('tools')
+  let saved = 'tools'
+  try { saved = localStorage.getItem(TAB_KEY) || 'tools' } catch { /* Standard */ }
+  showTab(saved === 'desktop' ? 'desktop' : 'tools')
   // Ansicht vom letzten Start (boot.js) übernehmen und alle Werkzeuge informieren.
   showView(currentView())
 }

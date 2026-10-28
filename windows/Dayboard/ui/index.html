@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="css/patchnotes.css" />
   <link rel="stylesheet" href="css/hub.css" />
   <link rel="stylesheet" href="css/tickets-tool.css" />
+  <link rel="stylesheet" href="css/desktop.css" />
   <link rel="stylesheet" href="css/themes.css" />
   <link rel="stylesheet" href="css/style-glass.css" />
   <link rel="stylesheet" href="css/style-flat-compact.css" />
@@ -35,6 +36,7 @@
     <span class="crumb-title tool-only" id="crumb-title"></span>
     <nav class="hub-tabs hub-only" role="tablist" aria-label="HUB">
       <button type="button" role="tab" data-tab="tools">Werkzeuge</button>
+      <button type="button" role="tab" data-tab="desktop">Desktop</button>
       <button type="button" role="tab" data-tab="settings">Einstellungen</button>
     </nav>
     <span class="today dayboard-only" id="today"></span>
@@ -74,6 +76,8 @@
       </div>
       <div class="hub-grid" id="hub-grid"></div>
     </section>
+    <!-- Desktop (js/desktop.js): Fenster frei verschieben, Rechtsklick öffnet Fenster -->
+    <section class="hub-desktop" id="hub-desktop" hidden aria-label="Desktop"></section>
     <section class="hub-settings" id="hub-settings" hidden></section>
   </main>
 

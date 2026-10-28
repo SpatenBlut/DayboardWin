@@ -1,12 +1,13 @@
 // Meetings: alle Tage des eingestellten Zeitraums mit Überschrift – auch
 // leere, damit die Woche auf einen Blick lesbar bleibt.
 
-import { state } from './state.js'
+import { state, dataChanged } from './state.js'
 import { $, el, fmtTime, dayLabel, startOfDay, stagger } from './util.js'
 import { renderState } from './panels.js'
 
 export function renderMeetings (events, range, { animate = false } = {}) {
   state.events = events
+  dataChanged()
   if (range) state.range = range
   const box = $('meetings')
   $('count-meetings').textContent = events.length || ''

@@ -28,6 +28,8 @@ public static class Store
     public const string LayoutFile = @"dayboard\layout.json";
     public const string NotificationsFile = @"dayboard\notifications.json";
     public const string TicketWindowFile = @"dayboard\ticket-window.json";
+    /// <summary>Fenster auf dem Desktop des HUB (Art, Lage, Grösse) – gehört dem HUB, nicht einem Werkzeug.</summary>
+    public const string DesktopFile = "desktop.json";
 
     private static readonly object Gate = new();
 

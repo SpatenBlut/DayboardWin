@@ -8,7 +8,7 @@
 import { api } from './api.js'
 import { state, entryOf, statusDef } from './state.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, validColor } from './util.js'
-import { onView, currentView } from './hub.js'
+import { onView, currentView, showView } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { isPopoverOpen } from './popover.js'
 import { initSegmented } from './segmented.js'
@@ -134,6 +134,12 @@ function approvalCell (issue) {
     (a.at ? `\n${fmtDateTime(a.at)}` : '')
   cell.appendChild(chip)
   return cell
+}
+
+/** Von aussen (z. B. Desktop): Werkzeug öffnen und dieses Ticket im Detail zeigen. */
+export function showTicketInTool (key) {
+  showView('tickets')
+  loadDetail(key)
 }
 
 async function loadDetail (key) {

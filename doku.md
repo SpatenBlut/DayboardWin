@@ -527,6 +527,20 @@ Weitere Teile:
 - Neue Werkzeuge nach demselben Muster: Eintrag in `TOOLS`, `.<id>-only`-Markup,
   eigenes JS-Modul mit `onView`, eigenes Host-Modul mit Präfix.
 
+### Desktop (Reiter im HUB)
+
+- [desktop.js](windows/Dayboard/ui/js/desktop.js): Fenster-Manager. Fenster stehen als
+  Anteile (0–1) der Fläche in `desktop.json` an der HUB-Wurzel (`desktop.get`/`desktop.set`),
+  `snap` = Einrast-Position (`left`, `third-2`, `q-tr`, `full`, `grid` …) oder `null`.
+  Ziehen an Ränder/Ecken rastet ein (`edgeSnap`), das Raster-Menü bietet alle `SNAPS`.
+- [desktop-widgets.js](windows/Dayboard/ui/js/desktop-widgets.js): Inhalte (`WIDGETS`:
+  calendar, tickets, todos, meetings). Neue Fensterart = Eintrag mit `title`, `icon`,
+  `create(body)` → `{ show?, destroy? }`. Aktualisieren über `onData()` aus `state.js`
+  (ausgelöst von `renderTickets`, `renderMeetings`, `saveTodos`).
+- Der Kalender holt seine Woche selbst über `calendar.range` (Outlook bzw. ICS, höchstens 6 Wochen).
+- `hub.js`: Reiter `tools`/`desktop`/`settings`, `onTab()`; der zuletzt genutzte Reiter
+  (Werkzeuge oder Desktop) steht in localStorage `hub.tab`.
+
 ### 3.5 Bridge-Methoden (Referenz)
 
 | Methode | Argumente | Ergebnis |
@@ -538,6 +552,8 @@ Weitere Teile:
 | `jira.fetch` | – | `{ ok, items | error }` |
 | `calendar.fetch` | – | `{ ok, items, range:{from,to} | error }` |
 | `jira.weekly` | – | `{ ok, weekStart, resolvedThisWeek, resolvedLastWeek }` |
+| `calendar.range` | von, bis (ISO) | `{ ok, items | error }` – Termine eines frei gewählten Zeitraums |
+| `desktop.get` / `desktop.set` | – / Objekt | `{ windows: [...] }` / `{ok}` |
 | `tickets.list` | mode (`queue`/`open`/`done`/`search`), Suchtext | `{ ok, total, items | error }` – höchstens 200, neueste zuerst |
 | `tickets.detail` | key | `{ ok, ticket | error }` – mit `description`, `comments` (`public`, `mine`), `history`, `attachments` |
 | `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API |
