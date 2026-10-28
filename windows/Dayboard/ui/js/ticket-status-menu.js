@@ -165,6 +165,7 @@ export function openStatusMenu (anchor, key, onClose) {
   openPopover(menu, {
     anchor,
     className: 'status-pop',
+    dragHandle: '.sm-head',
     onClose: () => {
       clearTimeout(savedTimer)
       flushPendingNote() // erst sichern, dann wegräumen

@@ -1,6 +1,7 @@
 /* ------------------------------------------------------------ settings */
 
 .overlay {
+  app-region: no-drag; /* Dialoge über der Titelleiste verschieben nicht das Fenster */
   position: fixed;
   inset: 0;
   z-index: 120;

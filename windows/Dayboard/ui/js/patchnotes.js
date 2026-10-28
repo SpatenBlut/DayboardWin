@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.5.2',
+    date: '28.10.2026',
+    items: [
+      ['Status-Menü verschieben', 'Das Menü für Status und Kommentar lässt sich an seiner Kopfzeile (mit der Ticketnummer) verschieben. Liegt es oben am Fensterrand, verschiebt ein Ziehen nicht mehr aus Versehen das ganze Fenster – das gilt auch für alle anderen Menüs und Dialoge.'],
+      ['Freigabe schlichter', 'Noch nicht genehmigte Tickets heissen in der Liste einfach „Ausstehend“; wer noch genehmigen muss, steht beim Darüberfahren und im Detail.']
+    ]
+  },
+  {
     version: '3.5.1',
     date: '28.10.2026',
     items: [

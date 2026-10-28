@@ -7,7 +7,8 @@ let current = null
 
 /**
  * @param {HTMLElement} content Inhalt des Menüs
- * @param {{ anchor?: Element, x?: number, y?: number, align?: 'left'|'right', className?: string, onClose?: () => void }} options
+ * @param {{ anchor?: Element, x?: number, y?: number, align?: 'left'|'right', className?: string, onClose?: () => void, dragHandle?: string }} options
+ *   dragHandle: Selektor im Inhalt, an dem sich das Menü verschieben lässt (z. B. die Kopfzeile).
  */
 export function openPopover (content, options = {}) {
   closePopover(true)
@@ -53,11 +54,38 @@ export function openPopover (content, options = {}) {
   pop.style.setProperty('--origin', `${options.align === 'right' ? 'right' : 'left'} ${originY}`)
 
   current = { pop, anchor: options.anchor || null, onClose: options.onClose, returnTo: document.activeElement }
+  const handle = options.dragHandle ? pop.querySelector(options.dragHandle) : null
+  if (handle) makeDraggable(pop, handle)
   options.anchor?.classList.add('active')
 
   // Erst nach dem auslösenden Klick zuhören – sonst schlösse er sofort wieder.
   setTimeout(() => document.addEventListener('mousedown', onOutside, true), 0)
   return pop
+}
+
+/** Menü an handle mit der Maus verschieben – innerhalb des Fensters. Knöpfe im Griff bleiben klickbar. */
+function makeDraggable (pop, handle) {
+  handle.classList.add('pop-handle')
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button, input, textarea, select')) return
+    e.preventDefault()
+    const start = { x: e.clientX, y: e.clientY, left: pop.offsetLeft, top: pop.offsetTop }
+    try { handle.setPointerCapture(e.pointerId) } catch { /* ohne Capture zieht es nur langsamer nach */ }
+    pop.classList.add('dragging')
+    const move = (ev) => {
+      const left = Math.max(0, Math.min(window.innerWidth - pop.offsetWidth, start.left + ev.clientX - start.x))
+      const top = Math.max(0, Math.min(window.innerHeight - pop.offsetHeight, start.top + ev.clientY - start.y))
+      pop.style.left = `${left}px`
+      pop.style.top = `${top}px`
+    }
+    const up = () => {
+      handle.removeEventListener('pointermove', move)
+      pop.classList.remove('dragging')
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', up, { once: true })
+    handle.addEventListener('pointercancel', up, { once: true })
+  })
 }
 
 const focusables = (pop) => [...pop.querySelectorAll('button:not(:disabled), input, textarea, select, [tabindex]:not([tabindex="-1"])')]

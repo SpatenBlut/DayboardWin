@@ -263,6 +263,7 @@ button.tt-th:hover,
 .tt-thumb img:not([src]) { min-height: 60px; min-width: 120px; animation: shimmer 1.3s linear infinite; background: linear-gradient(90deg, var(--panel-2), var(--panel-3), var(--panel-2)); background-size: 200% 100%; }
 
 .tt-lightbox {
+  app-region: no-drag;
   position: fixed;
   inset: 0;
   z-index: 250;

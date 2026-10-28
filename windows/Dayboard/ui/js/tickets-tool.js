@@ -125,8 +125,9 @@ function approvalCell (issue) {
   if (!a) return cell
   const chip = el('span', `tt-appr ${a.state}`)
   const who = a.state === 'pending' ? a.pending : a.decided
-  chip.append(el('span', 'tt-appr-mark', a.state === 'approved' ? '✓' : a.state === 'declined' ? '✕' : '⏳'),
-    el('span', null, a.state === 'pending' && who.length ? who[0] + (who.length > 1 ? ` +${who.length - 1}` : '') : APPROVAL_TEXT[a.state]))
+  // Ausstehend schlicht als Text – wer noch genehmigen muss, steht im Tooltip und im Detail.
+  if (a.state !== 'pending') chip.appendChild(el('span', 'tt-appr-mark', a.state === 'approved' ? '✓' : '✕'))
+  chip.appendChild(el('span', null, APPROVAL_TEXT[a.state]))
   chip.title = `${a.name || 'Freigabe'}: ${APPROVAL_TEXT[a.state]}` +
     (who.length ? `\n${a.state === 'pending' ? 'Wartet auf' : 'Von'}: ${who.join(', ')}` : '') +
     (a.at ? `\n${fmtDateTime(a.at)}` : '')
