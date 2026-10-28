@@ -9,6 +9,7 @@ import { api } from './api.js'
 import { mountSettings, unmountSettings, guardLeave } from './settings.js'
 import { greeting } from './welcome.js'
 import { reportTile } from './weekly-report.js'
+import { initSegmented } from './segmented.js'
 
 const VIEW_KEY = 'hub.view'
 
@@ -181,6 +182,7 @@ export function initHub () {
       if (await mayLeaveSettings()) showTab(btn.dataset.tab)
     })
   }
+  initSegmented(document.querySelector('.hub-tabs'))
   showTab('tools')
   // Ansicht vom letzten Start (boot.js) übernehmen und alle Werkzeuge informieren.
   showView(currentView())

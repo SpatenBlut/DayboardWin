@@ -11,6 +11,7 @@ import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, validColor } f
 import { onView, currentView } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { isPopoverOpen } from './popover.js'
+import { initSegmented } from './segmented.js'
 
 const DAY = 86_400_000
 
@@ -499,6 +500,9 @@ function composer (t) {
   customer.addEventListener('click', () => setVisibility(true))
   toggle.append(internal, customer)
 
+  // Kapsel erst setzen, wenn das Feld im Fenster steht (vorher hat es keine Masse).
+  requestAnimationFrame(() => initSegmented(toggle))
+
   const status = el('span', 'tt-send-state')
   send.type = 'submit'
   const foot = el('div', 'tt-composer-foot')
@@ -678,11 +682,14 @@ export function initTicketsTool () {
       view.mode = m.id
       view.query = ''
       view.items = []
+      renderModes() // Kapsel gleitet sofort, nicht erst nach dem Laden
       closeDetail()
       load()
     })
     modes.appendChild(btn)
   }
+
+  initSegmented(modes)
 
   const search = $('tt-search')
   search.addEventListener('input', () => {
@@ -697,11 +704,13 @@ export function initTicketsTool () {
     view.filter = ''
     search.value = ''
     view.items = []
+    renderModes()
     load()
   })
   $('tt-query-clear').addEventListener('click', () => {
     view.query = ''
     view.items = []
+    renderModes()
     load()
   })
   $('tt-refresh').addEventListener('click', () => load())

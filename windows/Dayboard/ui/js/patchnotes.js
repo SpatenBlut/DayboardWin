@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.5.3',
+    date: '28.10.2026',
+    items: [
+      ['Umschalter wie bei iOS', 'Bei Werkzeuge/Einstellungen, Queue/Alle offenen/Erledigt und Intern/An Kunde gleitet die Markierung jetzt federnd zur Auswahl, statt zu springen.']
+    ]
+  },
+  {
     version: '3.5.2',
     date: '28.10.2026',
     items: [
