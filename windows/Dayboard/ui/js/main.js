@@ -176,7 +176,6 @@ async function init () {
     scheduleRefresh()
     refreshAll()
   })
-  $('open-settings').addEventListener('click', () => openSettings('status'))
 
   renderTodos({ animate: true })
   updateClock()

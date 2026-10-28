@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.4.1',
+    date: '28.10.2026',
+    items: [
+      ['Fensterknöpfe zurück', 'Bei Apple Glass sitzen Minimieren, Maximieren und Schliessen jetzt als runde Knöpfe in einer eigenen Glaskapsel oben rechts – im HUB und im Dayboard.'],
+      ['Einstellungen nur im HUB', 'Das Zahnrad im Dayboard ist weg – Einstellungen öffnest du über „HUB“ → „Einstellungen“ oder mit Strg+,. Die Werkzeugleiste ist dadurch schmaler.']
+    ]
+  },
+  {
     version: '3.4.0',
     date: '28.10.2026',
     items: [

@@ -113,6 +113,7 @@ input, textarea, select { font: inherit; user-select: text; }
 }
 
 .synced { color: var(--faint); font-size: 11px; margin-right: 8px; font-variant-numeric: tabular-nums; }
+.synced:empty { display: none; }
 .synced.problem { color: var(--red); }
 
 .icon-btn {

@@ -76,11 +76,22 @@
 }
 [data-style="glass"] .backdrop[hidden] { display: none; }
 
-/* ---- Titelleiste: keine Fensterknöpfe, die Werkzeugkapsel sitzt ganz rechts.
-   Schliessen mit Alt+F4, Maximieren per Doppelklick auf die Titelleiste. */
+/* ---- Titelleiste: Werkzeuge und Fensterknöpfe als zwei Glaskapseln rechts,
+   die Fensterknöpfe rund wie bei macOS-Werkzeugleisten. */
 
-[data-style="glass"] .window-controls { display: none; }
 [data-style="glass"] .titlebar { padding-right: 10px; }
+[data-style="glass"] .window-controls {
+  position: relative;
+  align-self: center;
+  gap: 2px;
+  margin-left: 8px;
+  padding: 3px 4px;
+  border-radius: 999px;
+}
+[data-view="hub"][data-style="glass"] .window-controls { margin-left: auto; }
+[data-style="glass"] .win-btn { width: 30px; height: 30px; border-radius: 50%; cursor: pointer; }
+[data-style="glass"] .win-btn:hover { background: rgba(255, 255, 255, 0.13); }
+[data-style="glass"] .win-btn.close:hover { background: #ff5f57; color: #fff; }
 [data-style="glass"] .titlebar-actions { padding: 3px 4px; border-radius: 999px; }
 [data-style="glass"] .synced { margin: 0 8px 0 10px; }
 
@@ -89,6 +100,7 @@
 [data-style="glass"] .panel,
 [data-style="glass"] .panel-head,
 [data-style="glass"] .titlebar-actions,
+[data-style="glass"] .window-controls,
 [data-style="glass"] .ticket-search,
 [data-style="glass"] .todo-add,
 [data-style="glass"] .clear-done {
@@ -113,6 +125,7 @@
 [data-style="glass"] .panel::after,
 [data-style="glass"] .panel-head::after,
 [data-style="glass"] .titlebar-actions::after,
+[data-style="glass"] .window-controls::after,
 [data-style="glass"] .ticket-search::after,
 [data-style="glass"] .todo-add::after,
 [data-style="glass"] .clear-done::after,
