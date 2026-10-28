@@ -133,7 +133,8 @@
 
   <div class="zoom-toast" id="zoom-toast" aria-live="polite"></div>
 
-  <div class="update-toast" id="update-toast" hidden>
+  <!-- Update-Hinweis nur im HUB (hub-only) – im Dayboard stört er nicht beim Arbeiten. -->
+  <div class="update-toast hub-only" id="update-toast" hidden>
     <span>Version <b id="update-version"></b> ist bereit.</span>
     <button class="btn btn-primary" id="update-apply">Jetzt neu starten</button>
     <button class="icon-btn" id="update-later" title="Später" aria-label="Später">
@@ -142,6 +143,7 @@
   </div>
 
   <div class="overlay" id="patchnotes" hidden></div>
+  <div class="overlay" id="welcome" hidden></div>
 
   <div class="resize-edge" data-edge="top"></div>
   <div class="resize-edge" data-edge="bottom"></div>

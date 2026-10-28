@@ -163,6 +163,7 @@ function build () {
 
   // System
   page.system.append(
+    card(field('Dein Name (für die Begrüssung im HUB)', input('cfg-user-name', cfg.userName, { placeholder: 'z. B. Boss' }))),
     card(
       switchRow('cfg-autostart', 'Mit Windows starten', 'Der HUB öffnet sich nach der Anmeldung.', cfg.autostart !== false),
       switchRow('cfg-auto-update', 'Updates automatisch installieren', 'Beim Start nach Updates suchen und sie gleich installieren. Ohne Schalter erscheint nur ein Hinweis.', cfg.autoUpdate !== false)),
@@ -271,6 +272,8 @@ async function saveSettings () {
     ...cfg,
     autostart, // nach dem Spread, sonst gewinnt der alte Wert
     autoUpdate: $('cfg-auto-update').checked,
+    // Leer lassen behält den bisherigen Namen – sonst käme beim nächsten Start wieder die Frage.
+    userName: $('cfg-user-name').value.trim() || cfg.userName,
     openTicketsInBrowser: $('cfg-open-browser').checked,
     browser: $('cfg-browser').value,
     jira: {

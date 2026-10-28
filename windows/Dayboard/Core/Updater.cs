@@ -54,7 +54,7 @@ public sealed class Updater
         {
             var info = await _manager.CheckForUpdatesAsync();
             if (info is null) return;
-            // Schon geladen und gemeldet – nicht alle 5 Minuten erneut herunterladen.
+            // Schon geladen und gemeldet – nicht bei jeder Prüfung erneut herunterladen.
             if (_ready is not null && _ready.TargetFullRelease.Version == info.TargetFullRelease.Version) return;
 
             await _manager.DownloadUpdatesAsync(info, null, CancellationToken.None);

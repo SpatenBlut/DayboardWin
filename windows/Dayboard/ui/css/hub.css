@@ -220,3 +220,33 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
 
 [data-style="compact"] .hub-grid { grid-auto-rows: 140px; }
 [data-style="compact"] .hub-tile { padding: 14px 16px; }
+
+/* ---- Willkommen: beim ersten Start nach dem Namen fragen (js/welcome.js) */
+
+.modal.welcome {
+  width: min(420px, calc(100vw - 40px));
+  height: auto;
+  align-items: center;
+  gap: 10px;
+  padding: 30px 30px 26px;
+  text-align: center;
+}
+.modal.welcome svg { width: 64px; height: 64px; filter: drop-shadow(0 8px 20px color-mix(in srgb, var(--accent) 40%, transparent)); }
+.modal.welcome h2 { margin: 6px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -0.3px; font-family: var(--font-apple-display, inherit); }
+.modal.welcome p { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.modal.welcome input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 14px;
+  text-align: center;
+  outline: none;
+}
+.modal.welcome input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.modal.welcome .btn { width: 100%; padding: 10px; margin-top: 4px; font-size: 13px; }
+.modal.welcome .btn:disabled { opacity: 0.5; cursor: default; }
+[data-style="glass"] .modal.welcome input { border: none; border-radius: 999px; background: rgba(255, 255, 255, 0.08); box-shadow: var(--lg-edge-soft); }
+[data-style="glass"] .modal.welcome input:focus { box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent); }

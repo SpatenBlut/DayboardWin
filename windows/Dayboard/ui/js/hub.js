@@ -6,6 +6,7 @@
 import { $, el, icon, fmtTime } from './util.js'
 import { state } from './state.js'
 import { mountSettings, unmountSettings } from './settings.js'
+import { greeting } from './welcome.js'
 
 const VIEW_KEY = 'hub.view'
 
@@ -133,8 +134,7 @@ export function renderTiles () {
   more.append(icon(PLUS_ICON), el('span', null, 'Weitere Werkzeuge folgen'))
   grid.appendChild(more)
 
-  const hour = new Date().getHours()
-  $('hub-greeting').textContent = hour < 11 ? 'Guten Morgen' : hour < 17 ? 'Guten Tag' : 'Guten Abend'
+  $('hub-greeting').textContent = greeting()
   $('hub-date').textContent = new Date().toLocaleDateString('de-CH', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
 }
 

@@ -24,8 +24,8 @@ public sealed class MainWindow : Window
     private readonly Updater _updater;
     private Bridge? _bridge;
     private readonly DispatcherTimer _boundsTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    // Alle 5 Minuten nach Updates sehen – ein neues Release erscheint so fast sofort.
-    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    // Alle 30 Sekunden nach Updates sehen – ein neues Release erscheint so fast sofort.
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly WindowChrome _chrome = new()
     {
         CaptionHeight = 0,

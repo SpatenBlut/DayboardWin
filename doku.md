@@ -178,7 +178,7 @@ windows/
   - Jede Navigation weg von `app.dayboard` und jedes neue Fenster wird
     abgefangen und im externen Browser geöffnet.
 - **Updates:** 8 s nach dem Start erster `Updater.Check()`, danach alle
-  **5 Minuten**. Ist ein Update bereit, geht das Ereignis `update.ready` an die
+  **30 Sekunden**. Ist ein Update bereit, geht das Ereignis `update.ready` an die
   Oberfläche.
 
 #### Bridge ([Bridge.cs](windows/Dayboard/Host/Bridge.cs))
@@ -331,7 +331,7 @@ Minimaler eigener Parser: `VEVENT`, gefaltete Zeilen, `DTSTART`/`DTEND`
   keinen `UpdateManager`.
 - `Check()`: prüft GitHub; neue Version wird **im Hintergrund geladen** und
   `UpdateReady` gefeuert. Ist dieselbe Version schon geladen, passiert nichts
-  (kein erneuter Download alle 5 Minuten).
+  (kein erneuter Download bei jeder Prüfung).
 - `ApplyAndRestart()`: installiert erst nach Klick im Hinweis und startet neu.
   Velopack ersetzt nur `%LOCALAPPDATA%\Dayboard\current` – die Daten in
   `%APPDATA%\HUB` bleiben unberührt.

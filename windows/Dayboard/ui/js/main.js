@@ -15,6 +15,7 @@ import { renderMeetings } from './meetings.js'
 import { renderTodos, initTodos } from './todos.js'
 import { initSettings } from './settings.js'
 import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles } from './hub.js'
+import { askNameIfMissing } from './welcome.js'
 import { initNotifications, loadNotifications } from './notifications.js'
 import { closePopover, isPopoverOpen } from './popover.js'
 import { renderState } from './panels.js'
@@ -159,6 +160,9 @@ async function init () {
     api.log(`status-ablauf eingerichtet: ${state.config.ownStatuses.map((s) => s.id).join(', ')}`)
     state.config = ensureDefaults(await api.setConfig(state.config))
   }
+  // Erster Start (auch nach dem Update auf den HUB): nach dem Namen fragen.
+  await askNameIfMissing()
+  renderTiles()
   state.todos = await api.getTodos()
   state.ticketStatus = normalizeTicketStatus(await api.getTicketStatus())
 

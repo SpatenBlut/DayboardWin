@@ -84,8 +84,8 @@ zeigt Windows evtl. „Der Computer wurde durch Windows geschützt“ (die App i
 nicht signiert) → „Weitere Informationen“ → „Trotzdem ausführen“.
 
 Die Versionsnummer muss jedes Mal höher sein. Die installierte App prüft beim
-Start und danach alle 5 Minuten, lädt das Update im Hintergrund und zeigt unten
-rechts „Version 3.0.2 ist bereit – Jetzt neu starten“. Erst der Klick
+Start und danach alle 30 Sekunden, lädt das Update im Hintergrund und zeigt unten
+rechts im HUB „Version 3.0.2 ist bereit – Jetzt neu starten“. Erst der Klick
 installiert. In den Einstellungen unter *Info* steht die aktuelle Version und
 „Nach Updates suchen“.
 

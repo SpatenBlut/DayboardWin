@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.4.2',
+    date: '28.10.2026',
+    items: [
+      ['Persönliche Begrüssung', 'Beim ersten Start fragt der HUB nach deinem Namen und grüsst dich danach je nach Tageszeit – „Guten Morgen, …“, „Hi, …“, „Noch fleissig, …?“. Ändern unter Einstellungen → System.'],
+      ['Update-Hinweis nur im HUB', '„Version … ist bereit“ erscheint nur noch auf der HUB-Startseite und in den Einstellungen – im Dayboard bleibt die Fläche frei.'],
+      ['Updates alle 30 Sekunden', 'Der HUB sieht jetzt alle 30 Sekunden nach einer neuen Version statt alle 5 Minuten.']
+    ]
+  },
+  {
     version: '3.4.1',
     date: '28.10.2026',
     items: [
