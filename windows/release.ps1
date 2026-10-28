@@ -1,4 +1,7 @@
-﻿# Baut Dayboard, verpackt es mit Velopack und lädt es optional als GitHub-Release hoch.
+﻿# Baut den HUB (früher Dayboard), verpackt ihn mit Velopack und lädt ihn optional als GitHub-Release hoch.
+#
+# Paket-ID, exe und Setup heissen bewusst weiter „Dayboard“ – installierte Apps
+# suchen ihre Updates unter diesem Namen. Sichtbar (Titel, Verknüpfung) heisst es HUB.
 #
 #   .\release.ps1 -Version 3.0.1            nur bauen  -> Releases\Dayboard-win-Setup.exe
 #   .\release.ps1 -Version 3.0.1 -Upload    bauen und als Release auf GitHub veröffentlichen
@@ -15,7 +18,7 @@
 #   DAYBOARD_REPO          anderes Repo als https://github.com/SpatenBlut/DayboardWin
 #
 # Die Versionsnummer muss bei jedem Release höher sein als die vorherige.
-# Notizen, Stati, Todos und Einstellungen liegen in %APPDATA%\Dayboard und werden von keinem
+# Notizen, Stati, Todos und Einstellungen liegen in %APPDATA%\HUB und werden von keinem
 # Update berührt.
 
 #   Ohne -Version wird die zuletzt veröffentlichte Version auf GitHub um eins erhöht
@@ -83,7 +86,7 @@ $publish = Join-Path $PSScriptRoot 'publish'
 $releases = Join-Path $PSScriptRoot 'Releases'
 if (Test-Path $publish) { Remove-Item -Recurse -Force $publish }
 
-Write-Host "› baue Dayboard $Version"
+Write-Host "› baue HUB $Version"
 dotnet publish Dayboard\Dayboard.csproj -c Release -r win-x64 --self-contained true `
   -p:Version=$Version -p:PublishReadyToRun=true `
   "-p:DayboardUpdateRepo=$repo" "-p:DayboardUpdateToken=$readToken" `
@@ -98,15 +101,15 @@ if ($Upload) {
 
 Write-Host '› verpacke'
 & $vpk pack -u Dayboard -v $Version -r win-x64 -p $publish -e Dayboard.exe -o $releases `
-  --packTitle Dayboard --packAuthors SpatenBlut --icon Dayboard\assets\dayboard.ico | Out-Host
+  --packTitle HUB --packAuthors SpatenBlut --icon Dayboard\assets\dayboard.ico | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Verpacken fehlgeschlagen' }
 
 if ($Upload) {
   Write-Host '› lade auf GitHub hoch'
   & $vpk upload github --repoUrl $repo --token $uploadToken -o $releases `
-    --publish --releaseName "Dayboard $Version" --tag "v$Version" | Out-Host
+    --publish --releaseName "HUB $Version" --tag "v$Version" | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'Upload fehlgeschlagen' }
-  Write-Host "✓ Dayboard $Version ist veröffentlicht. Installierte Apps zeigen den Hinweis beim nächsten Prüfen (Start bzw. spätestens nach 5 Minuten)."
+  Write-Host "✓ HUB $Version ist veröffentlicht. Installierte Apps zeigen den Hinweis beim nächsten Prüfen (Start bzw. spätestens nach 5 Minuten)."
 } else {
   Write-Host "✓ Fertig: $releases\Dayboard-win-Setup.exe"
 }

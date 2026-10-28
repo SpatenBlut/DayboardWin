@@ -12,8 +12,10 @@ namespace Dayboard.Core;
 /// Hinweis. Installiert wird erst nach dem Klick darauf.
 ///
 /// Sicher für die Daten: Velopack ersetzt nur den Programmordner
-/// (%LOCALAPPDATA%\Dayboard\current). Notizen, Stati, Todos und Einstellungen
-/// liegen in %APPDATA%\Dayboard und werden dabei nie angefasst.
+/// (%LOCALAPPDATA%\Dayboard\current – Paketname und exe heissen weiter
+/// „Dayboard“, sonst fänden installierte Apps ihre Updates nicht mehr).
+/// Notizen, Stati, Todos und Einstellungen liegen in %APPDATA%\HUB und werden
+/// dabei nie angefasst.
 /// </summary>
 public sealed class Updater
 {

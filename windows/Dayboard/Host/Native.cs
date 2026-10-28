@@ -161,11 +161,13 @@ internal static class WebViewEnv
     private static Task<CoreWebView2Environment>? _env;
 
     /// <summary>
-    /// Mit DAYBOARD_DATA_DIR (Tests) liegt auch der Browser-Speicher dort –
+    /// Mit HUB_DATA_DIR/DAYBOARD_DATA_DIR (Tests) liegt auch der Browser-Speicher dort –
     /// zwei Instanzen dürfen sich keinen WebView2-Ordner mit anderen Optionen teilen.
+    /// Der Name „Dayboard-WebView2“ bleibt: darin stecken die Jira-Anmeldung des
+    /// Ticket-Fensters und der Zwischenspeicher der Oberfläche.
     /// </summary>
     public static string UserDataFolder { get; } =
-        string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DAYBOARD_DATA_DIR"))
+        !Store.IsOverridden
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dayboard-WebView2")
             : Path.Combine(Store.Directory, "WebView2");
 

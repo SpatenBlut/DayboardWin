@@ -1,0 +1,222 @@
+/* ------------------------------------------------------------------ hub
+   Startseite mit den Werkzeugen als Kacheln (Bento-Raster wie bei Apple) und
+   den Einstellungen als zweitem Reiter. <html data-view="hub|dayboard">
+   blendet die Teile der jeweils anderen Ansicht aus (js/hub.js). */
+
+[data-view="hub"] .dayboard-only,
+[data-view="dayboard"] .hub-only { display: none !important; }
+
+/* Ohne Werkzeugkapsel schieben sich die Fensterknöpfe selbst nach rechts. */
+[data-view="hub"] .window-controls { margin-left: auto; }
+
+/* ---- Titelleiste: HUB-Knopf, Brotkrume, Reiter */
+
+button.brand {
+  app-region: no-drag;
+  margin-left: -8px;
+  padding: 5px 9px 5px 8px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+[data-view="dayboard"] button.brand:hover { background: var(--panel-2); }
+[data-view="hub"] button.brand { cursor: default; }
+
+.crumb { color: var(--faint); margin: 0 -6px; }
+.crumb-title { font-weight: 650; letter-spacing: 0.2px; }
+
+.hub-tabs {
+  app-region: no-drag;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+  border: 1px solid var(--line-soft);
+}
+
+.hub-tabs button {
+  padding: 5px 14px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.hub-tabs button:hover { color: var(--text); }
+.hub-tabs button.active { background: var(--panel-2); color: var(--text); font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+
+/* ---- Inhalt */
+
+.hub {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 2px var(--gap) var(--gap);
+}
+
+.hub-tools { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 10px 10px; }
+.hub-tools[hidden],
+.hub-settings[hidden] { display: none; }
+
+.hub-hello { max-width: 1100px; margin: 0 auto 22px; }
+.hub-hello h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.4px; font-family: var(--font-apple-display, inherit); }
+.hub-hello p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+
+.hub-grid {
+  max-width: 1100px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 170px;
+  grid-auto-flow: dense;
+  gap: var(--gap);
+}
+
+@media (max-width: 900px) {
+  .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.hub-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px 20px;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  color: var(--text);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 120px), var(--panel);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 6px);
+  box-shadow: var(--shadow);
+  animation: tile-in 0.45s var(--spring) both;
+  animation-delay: calc(var(--i, 0) * 50ms);
+  transition: transform 0.25s var(--spring), box-shadow 0.25s var(--ease), border-color 0.25s var(--ease);
+}
+
+@keyframes tile-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+
+.hub-tile.size-large { grid-column: span 2; grid-row: span 2; padding: 24px 26px; }
+.hub-tile.size-wide { grid-column: span 2; }
+
+button.hub-tile { font: inherit; cursor: pointer; }
+button.hub-tile:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: var(--shadow-lift); }
+button.hub-tile:active { transform: scale(0.985); }
+button.hub-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.hub-tile-head { display: flex; align-items: center; gap: 10px; width: 100%; }
+.hub-tile-head svg { flex: 0 0 auto; filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--accent) 35%, transparent)); }
+.size-large .hub-tile-head svg { width: 56px; height: 56px; }
+
+.hub-badge {
+  margin-left: auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.hub-tile-text h3 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.1px; }
+.size-large .hub-tile-text h3 { font-size: 24px; letter-spacing: -0.4px; }
+.hub-tile-text p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+
+.hub-tile.soon { opacity: 0.7; }
+.hub-tile.soon .hub-tile-head svg { filter: grayscale(0.35); }
+
+/* Live-Zahlen auf der Dayboard-Kachel */
+.hub-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; width: 100%; }
+.hub-stat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 70%, transparent);
+}
+.hub-stat strong { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hub-stat span { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.hub-open { position: absolute; top: 20px; right: 22px; color: var(--accent); font-size: 12px; font-weight: 600; opacity: 0; transform: translateX(-4px); transition: opacity 0.2s, transform 0.25s var(--spring); }
+button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
+
+.hub-tile.more {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--faint);
+  background: none;
+  border: 1.5px dashed var(--line);
+  box-shadow: none;
+  font-size: 12px;
+}
+
+/* ---- Einstellungen als Seite im HUB */
+
+.hub-settings { flex: 1; min-height: 0; display: flex; }
+
+.hub-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--raised), var(--panel) 120px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  animation: page-in 0.28s var(--ease) both;
+}
+
+.settings-nav-group {
+  padding: 12px 10px 4px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+.settings-nav-group:first-child { padding-top: 2px; }
+
+/* ---- Stile */
+
+[data-style="glass"] .hub-tabs {
+  border: none;
+  border-radius: 999px;
+  background: var(--lg-fill);
+  box-shadow: var(--lg-edge), 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+[data-style="glass"] .hub-tabs button { border-radius: 999px; }
+[data-style="glass"] .hub-tabs button.active { background: rgba(255, 255, 255, 0.16); box-shadow: none; }
+[data-style="glass"] button.brand { border-radius: 999px; }
+[data-style="glass"] .hub-tile,
+[data-style="glass"] .hub-card {
+  border: none;
+  background: color-mix(in srgb, var(--lg-hue) 5%, transparent);
+  box-shadow: var(--lg-edge), var(--shadow);
+}
+[data-style="glass"] .hub-tile { border-radius: 30px; }
+[data-style="glass"] .hub-card { border-radius: 28px; }
+[data-style="glass"] button.hub-tile:hover { background: color-mix(in srgb, var(--lg-hue) 9%, transparent); box-shadow: var(--lg-edge), var(--shadow-lift); }
+[data-style="glass"] .hub-tile.more { background: none; box-shadow: none; border: 1.5px dashed rgba(255, 255, 255, 0.16); }
+[data-style="glass"] .hub-stat { background: color-mix(in srgb, var(--lg-hue) 8%, transparent); box-shadow: var(--lg-edge-soft); border-radius: 16px; }
+[data-style="glass"] .hub-tile-text h3 { font-family: var(--font-apple-display); }
+
+[data-style="flat"] .hub-tile,
+[data-style="flat"] .hub-card { background: var(--panel); box-shadow: none; }
+[data-style="flat"] button.hub-tile:hover { box-shadow: 0 0 0 1px var(--accent); transform: none; }
+[data-style="flat"] .hub-tabs button.active { box-shadow: none; }
+
+[data-style="compact"] .hub-grid { grid-auto-rows: 140px; }
+[data-style="compact"] .hub-tile { padding: 14px 16px; }

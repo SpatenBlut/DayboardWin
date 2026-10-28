@@ -1,4 +1,4 @@
-// Start der Oberfläche: Daten laden, Panels füllen, Fenster und Tastatur.
+// Start der Oberfläche: HUB, Daten laden, Panels des Dayboards füllen, Fenster und Tastatur.
 
 import { api, on } from './api.js'
 import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel } from './state.js'
@@ -13,9 +13,10 @@ import { applyAutoStatus } from './ticket-auto-status.js'
 import { initTicketSearch, openSearch } from './ticket-search.js'
 import { renderMeetings } from './meetings.js'
 import { renderTodos, initTodos } from './todos.js'
-import { initSettings, openSettings, closeSettings, isSettingsOpen } from './settings.js'
+import { initSettings } from './settings.js'
+import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles } from './hub.js'
 import { initNotifications, loadNotifications } from './notifications.js'
-import { closePopover } from './popover.js'
+import { closePopover, isPopoverOpen } from './popover.js'
 import { renderState } from './panels.js'
 import { showPatchNotes } from './patchnotes.js'
 import { applyAppearance } from './appearance.js'
@@ -53,6 +54,7 @@ async function refreshAll () {
   btn.classList.remove('spinning')
   const info = $('synced')
   if (!info.classList.contains('problem')) info.textContent = `aktualisiert ${fmtTime(new Date())}`
+  renderTiles() // Zahlen auf der Dayboard-Kachel
 }
 
 function scheduleRefresh () {
@@ -132,20 +134,24 @@ function onKey (e) {
   const ctrl = e.ctrlKey || e.metaKey
 
   if (e.key === 'Escape') {
-    closePopover()
-    if (isSettingsOpen()) closeSettings()
-    else if (layout.expanded && !document.activeElement?.matches('input, textarea')) toggleExpanded(layout.expanded)
+    // Offenes Menü (z. B. ein Auswahlfeld) schliesst nur sich selbst.
+    if (isPopoverOpen()) return closePopover()
+    if (isSettingsOpen()) leaveSettings()
+    else if (currentView() === 'dayboard' && layout.expanded && !document.activeElement?.matches('input, textarea')) toggleExpanded(layout.expanded)
   }
+  if (ctrl && e.key === ',') { e.preventDefault(); openSettings() }
+  // Ab hier nur im Dayboard.
+  if (currentView() !== 'dayboard') return
   if (ctrl && e.key.toLowerCase() === 'r') { e.preventDefault(); refreshAll() }
   if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); $('todo-input').focus() }
-  if (ctrl && e.key === ',') { e.preventDefault(); openSettings() }
-  if (ctrl && e.key.toLowerCase() === 'f' && !isSettingsOpen()) { e.preventDefault(); closePopover(); openSearch() }
+  if (ctrl && e.key.toLowerCase() === 'f') { e.preventDefault(); closePopover(); openSearch() }
 }
 
 /* ------------------------------------------------------------- start */
 
 async function init () {
   initWindow()
+  initHub()
 
   state.config = ensureDefaults(await api.getConfig())
   applyAppearance(state.config)
@@ -170,6 +176,7 @@ async function init () {
     scheduleRefresh()
     refreshAll()
   })
+  $('open-settings').addEventListener('click', () => openSettings('status'))
 
   renderTodos({ animate: true })
   updateClock()
@@ -187,8 +194,8 @@ async function init () {
 
   if (!state.config.jira.token) {
     renderTickets([])
+    openSettings('connections')
     await loadMeetings()
-    openSettings()
   } else {
     await refreshAll()
   }
@@ -196,5 +203,5 @@ async function init () {
 
 init().catch((err) => {
   api.log(`init FEHLER: ${err.message}`)
-  document.body.insertAdjacentHTML('beforeend', '<div class="error" style="position:fixed;bottom:16px;left:16px;right:16px">Dayboard konnte nicht starten. Details in debug.log.</div>')
+  document.body.insertAdjacentHTML('beforeend', '<div class="error" style="position:fixed;bottom:16px;left:16px;right:16px">HUB konnte nicht starten. Details in debug.log.</div>')
 })

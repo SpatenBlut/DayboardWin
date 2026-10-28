@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.4.0',
+    date: '28.10.2026',
+    items: [
+      ['Dayboard heisst jetzt HUB', 'Die App ist jetzt ein HUB für mehrere Werkzeuge. Die Startseite zeigt sie als Kacheln – das Dayboard ist das erste, mit Tickets, Todos und dem nächsten Meeting auf einen Blick. Ein Klick öffnet es, „HUB“ oben links führt zurück.'],
+      ['Einstellungen als Reiter', 'Alle Einstellungen liegen jetzt im HUB unter „Einstellungen“: oben was für alle Werkzeuge gilt (Darstellung, Verbindungen mit dem Jira-Token, System, Info), darunter die des Dayboards. Das Zahnrad im Dayboard führt direkt dorthin.'],
+      ['Daten umgezogen', 'Notizen, Stati, Todos und Einstellungen liegen jetzt in %APPDATA%\\HUB (die des Dayboards im Unterordner dayboard). Sie wurden beim ersten Start unverändert übernommen und der alte Ordner danach gelöscht.']
+    ]
+  },
+  {
     version: '3.3.9',
     date: '19.10.2026',
     items: [

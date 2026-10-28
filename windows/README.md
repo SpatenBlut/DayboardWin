@@ -13,8 +13,9 @@ Jira-Tickets, Meetings und Todos in einem Fenster.
 
 | Was | Wo | Von Updates berührt? |
 | --- | --- | --- |
-| Notizen, Stati, Todos, Einstellungen, Layout | `%APPDATA%\Dayboard` | **nein** |
-| Tägliche Sicherung (30 Tage) | `%APPDATA%\Dayboard\backup` | nein |
+| Einstellungen und Tokens | `%APPDATA%\HUB\config.json` | **nein** |
+| Notizen, Stati, Todos, Layout (Dayboard) | `%APPDATA%\HUB\dayboard` | **nein** |
+| Tägliche Sicherung (30 Tage) | `%APPDATA%\HUB\backup` | nein |
 | Jira-Anmeldung im Ticket-Fenster | `%LOCALAPPDATA%\Dayboard-WebView2` | nein |
 | Programm | `%LOCALAPPDATA%\Dayboard\current` | ja – nur das |
 
@@ -114,8 +115,9 @@ und Position des Fensters (`window.json`) und des Ticket-Fensters.
 dotnet build Dayboard -c Debug
 ```
 
-`DAYBOARD_DATA_DIR` verlegt den Datenordner – zum Testen immer mit einer Kopie
-arbeiten, nie mit den echten Daten:
+`HUB_DATA_DIR` verlegt den Datenordner; `DAYBOARD_DATA_DIR` zeigt auf eine Kopie
+eines alten Dayboard-Ordners, die beim Start daneben nach `HUB` umgezogen wird.
+Zum Testen immer mit einer Kopie arbeiten, nie mit den echten Daten:
 
 ```powershell
 $env:DAYBOARD_DATA_DIR = "C:\temp\dayboard-test"

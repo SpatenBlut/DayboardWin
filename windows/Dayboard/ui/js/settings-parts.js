@@ -1,6 +1,7 @@
 // Bausteine der Einstellungen: Felder, Schalter, Knöpfe, ziehbare Zeilen.
 
 import { el, icon, ICONS, validColor, startRowDrag } from './util.js'
+import { openPopover, menuItem } from './popover.js'
 
 export const hint = (text) => el('p', 'hint', text)
 
@@ -25,16 +26,55 @@ export function input (id, value, { type = 'text', placeholder = '' } = {}) {
   return node
 }
 
+/**
+ * Auswahlfeld mit eigenem Menü statt der grauen Windows-Liste. Das echte
+ * <select> bleibt unsichtbar dabei und trägt id, Wert und „change“ – der
+ * übrige Code liest es wie bisher.
+ */
 export function select (id, options, value) {
   const node = el('select')
   node.id = id
+  node.hidden = true
   for (const [v, label] of options) {
     const option = el('option', null, label)
     option.value = String(v)
     node.appendChild(option)
   }
   node.value = String(value)
-  return node
+
+  const btn = el('button', 'select-btn')
+  btn.type = 'button'
+  btn.setAttribute('aria-haspopup', 'listbox')
+  const label = () => { btn.textContent = node.selectedOptions[0]?.textContent || '' }
+  const choose = (v) => {
+    if (node.value === v) return
+    node.value = v
+    node.dispatchEvent(new Event('change'))
+  }
+  node.addEventListener('change', label)
+  label()
+
+  btn.addEventListener('click', (e) => {
+    e.preventDefault()
+    const list = el('div', 'select-list')
+    list.style.minWidth = `${btn.offsetWidth - 12}px`
+    for (const option of node.options) {
+      list.appendChild(menuItem(option.textContent, () => choose(option.value), { mark: option.value === node.value ? '✓' : '' }))
+    }
+    openPopover(list, { anchor: btn, className: 'select-pop' })
+    list.querySelector('.menu-item .mark:not(:empty)')?.parentElement.focus()
+  })
+  // Pfeiltasten blättern wie beim normalen Auswahlfeld, ohne das Menü zu öffnen.
+  btn.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const next = node.selectedIndex + (e.key === 'ArrowDown' ? 1 : -1)
+    if (next >= 0 && next < node.options.length) choose(node.options[next].value)
+  })
+
+  const wrap = el('span', 'select')
+  wrap.append(btn, node)
+  return wrap
 }
 
 /** Zeile mit Text links und Schalter rechts. */

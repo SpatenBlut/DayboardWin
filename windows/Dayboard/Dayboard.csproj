@@ -1,7 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Dayboard für Windows: C#-Host (WPF) mit WebView2-Oberfläche.
+    HUB für Windows (früher Dayboard): C#-Host (WPF) mit WebView2-Oberfläche.
+    Der HUB sammelt die Werkzeuge – das Dayboard ist eines davon.
+
+    Assembly, exe und Velopack-Paket heissen bewusst weiter „Dayboard“:
+    installierte Apps suchen ihre Updates unter diesem Namen.
 
     Die Oberfläche (ui/) ist HTML/CSS/JS und läuft im in Windows eingebauten
     WebView2 – kein mitgeliefertes Chromium. Alles andere (Jira, Outlook,
@@ -21,11 +25,12 @@
     <AssemblyName>Dayboard</AssemblyName>
     <RootNamespace>Dayboard</RootNamespace>
     <ApplicationIcon>assets\dayboard.ico</ApplicationIcon>
-    <Version>3.0.0</Version>
-    <Product>Dayboard</Product>
+    <Version>3.4.0</Version>
+    <Product>HUB</Product>
+    <AssemblyTitle>HUB</AssemblyTitle>
     <Company>SpatenBlut</Company>
     <Copyright>SpatenBlut</Copyright>
-    <Description>Jira-Tickets, Meetings und Todos an einem Ort.</Description>
+    <Description>HUB – Dayboard und weitere Werkzeuge an einem Ort.</Description>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
     <!-- Eigene Main-Methode (Velopack muss vor allem anderen laufen). -->
     <StartupObject>Dayboard.Program</StartupObject>

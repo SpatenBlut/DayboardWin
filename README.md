@@ -7,7 +7,11 @@ Jira-Tickets, Meetings und Todos in einem Fenster.
 | [`windows/`](windows/README.md) | Windows-Fassung in **C#** (WPF + WebView2) mit Auto-Update über GitHub. Installieren: `Dayboard-win-Setup.exe`; neue Version: `Neues Release.cmd` doppelklicken |
 | [`mac/`](mac/README.md) | macOS-Fassung (Swift/SwiftUI). Bauen auf einem Mac: `./build.sh --install` |
 
+Die Windows-App heisst seit 3.4.0 **HUB**: eine Startseite mit Werkzeugen als
+Kacheln, das Dayboard ist eines davon. Exe, Velopack-Paket und Repo heissen
+weiter „Dayboard“, damit Updates ankommen.
+
 Beide Fassungen verwenden dieselben Dateiformate (`config.json`, `todos.json`,
-`ticket-status.json`, `layout.json`) im selben Datenordner
-(`%APPDATA%\Dayboard` bzw. `~/Library/Application Support/Dayboard`) – ein
-Wechsel zwischen ihnen verliert keine Notizen oder Stati.
+`ticket-status.json`, `layout.json`). Windows legt sie in `%APPDATA%\HUB` ab
+(Dayboard-Dateien im Unterordner `dayboard\`, beim ersten Start aus
+`%APPDATA%\Dayboard` übernommen), macOS in `~/Library/Application Support/Dayboard`.

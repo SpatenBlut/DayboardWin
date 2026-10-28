@@ -29,6 +29,23 @@ public static class Program
             return;
         }
 
+        // Vor allem anderen (auch vor dem Log): Daten aus %APPDATA%\Dayboard übernehmen.
+        List<string> migrated;
+        try
+        {
+            migrated = DataMigration.Run();
+        }
+        catch (Exception err)
+        {
+            Log.Line($"umzug FEHLER: {err}");
+            MessageBox.Show(
+                "Deine Daten aus dem bisherigen Dayboard-Ordner konnten nicht in den HUB übernommen werden. " +
+                "Es wurde nichts gelöscht – beim nächsten Start wird es erneut versucht.\n\n" + err.Message,
+                "HUB", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        foreach (var line in migrated) Log.Line(line);
+
         var config = ConfigService.Load();
         Log.Line($"START datenordner={Store.Directory} tokenLen={config.Str("jira", "token").Length} " +
                  $"version={typeof(Program).Assembly.GetName().Version?.ToString(3)} exe={Environment.ProcessPath}");

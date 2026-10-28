@@ -54,7 +54,7 @@ verlieren. Früher gab es zusätzlich eine Electron-Fassung, die entfernt wurde
 | Ticket-Fenster | WebView2 mit Profil „jira“ | `WKWebView` |
 | Autostart | Registry `HKCU\…\Run` | `SMAppService` (Anmeldeobjekt) |
 | Updates | Velopack über GitHub Releases | keine (DMG/ZIP weitergeben) |
-| Datenordner | `%APPDATA%\Dayboard` | `~/Library/Application Support/Dayboard` |
+| Datenordner | `%APPDATA%\HUB` (Dayboard-Dateien in `dayboard\`) | `~/Library/Application Support/Dayboard` |
 
 ### Grundidee der Daten
 
@@ -83,11 +83,24 @@ verlieren. Früher gab es zusätzlich eine Electron-Fassung, die entfernt wurde
 | `*.bak` | Stand vor dem letzten Schreiben | Store |
 | `backup/<name>-JJJJ-MM-TT.json` | tägliche Sicherung (30 Tage) von config, todos, ticket-status | Store (Windows) |
 
-Die Umgebungsvariable **`DAYBOARD_DATA_DIR`** verlegt den Datenordner – für
-Tests immer mit einer Kopie arbeiten. Unter Windows liegt dann auch der
-WebView2-Speicher dort (`<DATA_DIR>\WebView2`), und die Einzelinstanz-Sperre
-gilt pro Datenordner, sodass eine Test-Instanz neben der installierten App
-laufen kann.
+Windows (seit 3.4.0, „HUB“): An der Wurzel von `%APPDATA%\HUB` liegen
+`config.json` (alle Einstellungen und Tokens), `window.json`, `debug.log`,
+`seen-version.txt` und `backup\`; die Dateien des Dayboards (`todos.json`,
+`ticket-status.json`, `layout.json`, `notifications.json`, `ticket-window.json`)
+im Unterordner `dayboard\`. Die Formate sind unverändert.
+[DataMigration.cs](windows/Dayboard/Core/DataMigration.cs) übernimmt beim
+ersten Start `%APPDATA%\Dayboard`: kopieren und byte-genau vergleichen, dann
+an den Platz schieben, Merker `migration.json` schreiben, erst dann den alten
+Ordner löschen (Browser-Reste der Electron-Fassung kommen nicht mit). Schlägt
+das Kopieren fehl, bleibt alles Alte stehen und die App beendet sich mit einem Hinweis.
+
+Umgebungsvariablen für Tests (immer mit einer Kopie arbeiten):
+**`HUB_DATA_DIR`** verlegt den HUB-Ordner. **`DAYBOARD_DATA_DIR`** zeigt auf
+einen alten Dayboard-Ordner, der umgezogen wird – allein gesetzt liegt der
+HUB-Ordner daneben als `HUB`. Ist nur `HUB_DATA_DIR` gesetzt, wird nie etwas
+umgezogen. Mit einer der beiden liegt auch der WebView2-Speicher im
+Datenordner (`<DATA_DIR>\WebView2`), und die Einzelinstanz-Sperre gilt pro
+Datenordner, sodass eine Test-Instanz neben der installierten App laufen kann.
 
 ---
 
@@ -210,7 +223,7 @@ Nach jedem Jira-Abruf werden die Benachrichtigungen aktualisiert.
 
 #### Store und Log ([Store.cs](windows/Dayboard/Core/Store.cs))
 
-- `Store.Directory`: `DAYBOARD_DATA_DIR` oder `%APPDATA%\Dayboard`.
+- `Store.Directory`: `HUB_DATA_DIR`, sonst `HUB` neben dem alten Ordner (`DAYBOARD_DATA_DIR` bzw. `%APPDATA%\Dayboard`), also `%APPDATA%\HUB`.
 - `Read(name)`: versucht die Datei, dann `.bak`. Wird die Sicherung verwendet,
   repariert sie die Hauptdatei. Jeder Lesefehler wird geloggt (ein still
   verschluckter Fehler sähe sonst aus wie „nichts konfiguriert“). JSON darf
@@ -321,7 +334,7 @@ Minimaler eigener Parser: `VEVENT`, gefaltete Zeilen, `DTSTART`/`DTEND`
   (kein erneuter Download alle 5 Minuten).
 - `ApplyAndRestart()`: installiert erst nach Klick im Hinweis und startet neu.
   Velopack ersetzt nur `%LOCALAPPDATA%\Dayboard\current` – die Daten in
-  `%APPDATA%\Dayboard` bleiben unberührt.
+  `%APPDATA%\HUB` bleiben unberührt.
 
 ### 3.4 Oberfläche (ui/)
 
@@ -523,7 +536,7 @@ Entwickeln:
 
 ```powershell
 dotnet build windows/Dayboard -c Debug
-$env:DAYBOARD_DATA_DIR = "C:\temp\dayboard-test"     # immer mit einer Kopie testen
+$env:DAYBOARD_DATA_DIR = "C:\temp\dayboard-test"     # Kopie des alten Ordners – wird nach C:\temp\HUB umgezogen
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
 .\windows\Dayboard\bin\Debug\net10.0-windows\Dayboard.exe
 ```

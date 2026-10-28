@@ -1,12 +1,14 @@
-// Einstellungen: Ticket-Stati, Notizen, Darstellung, Jira, Kalender, System, Info.
-// Links eine Seitenleiste, rechts die gewählte Seite. Alle Änderungen wirken
-// erst mit „Speichern“; das Fenster bleibt danach offen, „Schliessen“ verwirft Ungespeichertes.
+// Einstellungen – ein Reiter im HUB (hub.js). Links eine Seitenleiste mit den
+// Seiten des HUB (Darstellung, Verbindungen und Tokens, System, Info) und der
+// Werkzeuge (Dayboard: Ticket-Stati, Notizen, Tickets, Kalender), rechts die
+// gewählte Seite. Alle Änderungen wirken erst mit „Speichern“; wer den Reiter
+// verlässt, verwirft Ungespeichertes.
 // Die Seiten mit eigener Logik liegen in settings-lists.js, settings-appearance.js
 // und settings-info.js, die Bausteine in settings-parts.js.
 
 import { api } from './api.js'
 import { state, ensureDefaults } from './state.js'
-import { $, el, icon, ICONS, clamp, validColor } from './util.js'
+import { $, el, icon, clamp, validColor } from './util.js'
 import { hint, card, field, input, select, switchRow, addButton } from './settings-parts.js'
 import { renderStatusEditor, renderTemplateEditor, carryTemplateChanges } from './settings-lists.js'
 import { renderAppearance } from './settings-appearance.js'
@@ -16,19 +18,22 @@ const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Sa
 
 const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
 
+// group: Überschrift in der Seitenleiste – erst der HUB, dann je Werkzeug.
 const PAGES = [
-  { id: 'status', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
-  { id: 'templates', label: 'Notizen', desc: 'Kurze Notizen, die du mit einem Klick auf ein Ticket setzt.', icon: svg('<path d="M3 2.8h10a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H8.2L5 13.6v-2.4H3A1.2 1.2 0 0 1 1.8 10V4A1.2 1.2 0 0 1 3 2.8z"/><path d="M4.8 5.8h6.4M4.8 8.2h4"/>') },
-  { id: 'appearance', label: 'Darstellung', desc: 'Farben und Stil der Oberfläche – wirkt sofort.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 0 0 12.4z" fill="currentColor" stroke="none"/>') },
-  { id: 'jira', label: 'Jira', desc: 'Verbindung und Quelle der Tickets.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
-  { id: 'calendar', label: 'Kalender', desc: 'Woher die Meetings kommen und welche Tage angezeigt werden.', icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') },
-  { id: 'system', label: 'System', desc: 'Start mit Windows und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
-  { id: 'info', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') }
+  { id: 'appearance', group: 'HUB', label: 'Darstellung', desc: 'Farben und Stil der Oberfläche – wirkt sofort.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 0 0 12.4z" fill="currentColor" stroke="none"/>') },
+  { id: 'connections', group: 'HUB', label: 'Verbindungen', desc: 'Zugänge und Tokens – gelten für alle Werkzeuge im HUB.', icon: svg('<rect x="2.6" y="7" width="10.8" height="7" rx="1.8"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/><circle cx="8" cy="10.5" r=".9" fill="currentColor" stroke="none"/>') },
+  { id: 'system', group: 'HUB', label: 'System', desc: 'Start mit Windows, Updates und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
+  { id: 'info', group: 'HUB', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
+  { id: 'status', group: 'Dayboard', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
+  { id: 'templates', group: 'Dayboard', label: 'Notizen', desc: 'Kurze Notizen, die du mit einem Klick auf ein Ticket setzt.', icon: svg('<path d="M3 2.8h10a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H8.2L5 13.6v-2.4H3A1.2 1.2 0 0 1 1.8 10V4A1.2 1.2 0 0 1 3 2.8z"/><path d="M4.8 5.8h6.4M4.8 8.2h4"/>') },
+  { id: 'jira', group: 'Dayboard', label: 'Tickets', desc: 'Welche Jira-Tickets das Dayboard zeigt.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
+  { id: 'calendar', group: 'Dayboard', label: 'Kalender', desc: 'Woher die Meetings kommen und welche Tage angezeigt werden.', icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') }
 ]
 
 let statusDraft = []
 let templateDraft = []
-let currentPage = 'status'
+let currentPage = 'appearance'
+let mounted = null // Element, in dem die Einstellungen gerade stehen
 let onSaved = () => {}
 let savedTimer = null
 
@@ -51,7 +56,12 @@ function build () {
   layout.append(nav, pages)
 
   const page = {}
+  let group = null
   for (const p of PAGES) {
+    if (p.group !== group) {
+      group = p.group
+      nav.appendChild(el('div', 'settings-nav-group', group))
+    }
     const btn = el('button')
     btn.type = 'button'
     btn.dataset.page = p.id
@@ -105,7 +115,15 @@ function build () {
     el('div', 'look-label', 'Hintergrund'),
     card(backdropGrid))
 
-  // Jira
+  // Verbindungen: Zugänge, die alle Werkzeuge nutzen
+  page.connections.append(
+    el('div', 'look-label', 'Jira'),
+    card(
+      field('Basis-URL', input('cfg-jira-url', cfg.jira.baseUrl, { placeholder: 'https://jira.example.com' })),
+      field('Personal Access Token', input('cfg-jira-token', cfg.jira.token, { type: 'password', placeholder: 'Jira → Profil → Personal Access Tokens' }))),
+    hint('Weitere Zugänge (z. B. für die Ticket-KI) kommen hierher, sobald die Werkzeuge da sind.'))
+
+  // Tickets (Quelle in Jira)
   const queueRow = el('div', 'row')
   queueRow.id = 'row-queue'
   queueRow.append(
@@ -114,9 +132,6 @@ function build () {
   const jql = field('JQL', input('cfg-jira-jql', cfg.jira.jql))
   jql.id = 'row-jql'
   page.jira.append(
-    card(
-      field('Basis-URL', input('cfg-jira-url', cfg.jira.baseUrl, { placeholder: 'https://jira.example.com' })),
-      field('Personal Access Token', input('cfg-jira-token', cfg.jira.token, { type: 'password', placeholder: 'Jira → Profil → Personal Access Tokens' }))),
     card(
       field('Quelle', select('cfg-jira-mode', [['queue', 'Service-Desk-Queue'], ['jql', 'Eigene JQL-Abfrage']], cfg.jira.mode === 'jql' ? 'jql' : 'queue')),
       queueRow,
@@ -149,7 +164,7 @@ function build () {
   // System
   page.system.append(
     card(
-      switchRow('cfg-autostart', 'Mit Windows starten', 'Dayboard öffnet sich nach der Anmeldung.', cfg.autostart !== false),
+      switchRow('cfg-autostart', 'Mit Windows starten', 'Der HUB öffnet sich nach der Anmeldung.', cfg.autostart !== false),
       switchRow('cfg-auto-update', 'Updates automatisch installieren', 'Beim Start nach Updates suchen und sie gleich installieren. Ohne Schalter erscheint nur ein Hinweis.', cfg.autoUpdate !== false)),
     card(
       switchRow('cfg-open-browser', 'Tickets im Browser öffnen', 'Ohne Schalter öffnen Tickets im eigenen App-Fenster mit dauerhafter Anmeldung.', cfg.openTicketsInBrowser !== false),
@@ -201,37 +216,33 @@ function loadDrafts () {
   templateDraft = (state.config.noteTemplates || []).map((t) => ({ ...t, _from: { text: t.text || '', color: t.color } }))
 }
 
-export async function openSettings () {
-  const overlay = $('settings')
+/** Einstellungen in container aufbauen (der Reiter im HUB). Stehen sie schon dort, nur die Seite wechseln. */
+export async function mountSettings (container, page) {
+  if (page && PAGES.some((p) => p.id === page)) currentPage = page
+  if (mounted === container && container.firstChild) {
+    showPage(currentPage)
+    return
+  }
+  mounted = container
   ensureDefaults(state.config)
   loadDrafts()
 
-  const modal = el('div', 'modal')
-  modal.setAttribute('role', 'dialog')
-  modal.setAttribute('aria-modal', 'true')
-
-  const head = el('div', 'modal-head')
-  head.appendChild(el('h2', null, 'Einstellungen'))
-  const close = el('button', 'icon-btn')
-  close.title = 'Schliessen (Esc)'
-  close.type = 'button'
-  close.setAttribute('aria-label', 'Schliessen')
-  close.appendChild(icon(ICONS.x))
-  close.addEventListener('click', closeSettings)
-  head.appendChild(close)
-
+  const box = el('div', 'hub-card settings-card')
   const foot = el('div', 'modal-foot')
   const saved = el('span', 'save-state')
   saved.id = 'save-state'
-  const cancel = el('button', 'btn btn-ghost', 'Schliessen')
-  cancel.addEventListener('click', closeSettings)
+  const discard = el('button', 'btn btn-ghost', 'Verwerfen')
+  discard.title = 'Ungespeicherte Änderungen zurücksetzen'
+  discard.addEventListener('click', () => {
+    unmountSettings()
+    mountSettings(container)
+  })
   const save = el('button', 'btn btn-primary', 'Speichern')
   save.addEventListener('click', saveSettings)
-  foot.append(saved, cancel, save)
+  foot.append(saved, discard, save)
 
-  modal.append(head, build(), foot)
-  overlay.replaceChildren(modal)
-  overlay.hidden = false
+  box.append(build(), foot)
+  container.replaceChildren(box)
 
   renderStatusEditor(statusDraft)
   renderTemplateEditor(templateDraft)
@@ -246,12 +257,10 @@ export async function openSettings () {
   fillInfo()
 }
 
-export function closeSettings () {
-  $('settings').hidden = true
-  $('settings').replaceChildren()
+export function unmountSettings () {
+  mounted?.replaceChildren()
+  mounted = null
 }
-
-export const isSettingsOpen = () => !$('settings').hidden
 
 async function saveSettings () {
   const cfg = state.config
@@ -298,7 +307,7 @@ async function saveSettings () {
 
   await carryTemplateChanges(templateDraft)
 
-  // Das Fenster bleibt offen – weiter bearbeiten, mit „Schliessen“ oder Esc beenden.
+  // Die Seite bleibt offen – weiter bearbeiten oder den Reiter wechseln.
   loadDrafts()
   renderStatusEditor(statusDraft)
   renderTemplateEditor(templateDraft)
@@ -314,8 +323,4 @@ async function saveSettings () {
 
 export function initSettings (afterSave) {
   onSaved = afterSave
-  $('open-settings').addEventListener('click', openSettings)
-  $('settings').addEventListener('mousedown', (e) => {
-    if (e.target === $('settings')) closeSettings()
-  })
 }

@@ -272,6 +272,7 @@
 /* Eingabefelder in Dialogen: Glas, Fokusring wie bei macOS */
 [data-style="glass"] .field input,
 [data-style="glass"] .field select,
+[data-style="glass"] .field .select-btn,
 [data-style="glass"] .field textarea {
   border-radius: 12px;
   background-color: rgba(255, 255, 255, 0.07);
@@ -280,6 +281,8 @@
 }
 [data-style="glass"] .field input:focus,
 [data-style="glass"] .field select:focus,
+[data-style="glass"] .field .select-btn:focus-visible,
+[data-style="glass"] .field .select-btn.active,
 [data-style="glass"] .field textarea:focus,
 [data-style="glass"] .status-note:focus {
   border-color: transparent;

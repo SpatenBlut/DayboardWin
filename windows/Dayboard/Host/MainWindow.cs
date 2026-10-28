@@ -38,7 +38,7 @@ public sealed class MainWindow : Window
     public MainWindow(Updater updater)
     {
         _updater = updater;
-        Title = "Dayboard";
+        Title = "HUB";
         Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/assets/dayboard.ico"));
         MinWidth = 720;
         MinHeight = 520;
@@ -134,7 +134,7 @@ public sealed class MainWindow : Window
             Log.Line($"webview FEHLER: {err.Message}");
             MessageBox.Show(this,
                 "Die Oberfläche (Microsoft Edge WebView2) konnte nicht gestartet werden:\n\n" + err.Message,
-                "Dayboard", MessageBoxButton.OK, MessageBoxImage.Error);
+                "HUB", MessageBoxButton.OK, MessageBoxImage.Error);
             Close();
             return;
         }

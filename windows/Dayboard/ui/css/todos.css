@@ -5,6 +5,7 @@
 .todo-add input,
 .field input,
 .field select,
+.field .select-btn,
 .field textarea {
   width: 100%;
   background: var(--panel-2);
@@ -19,6 +20,8 @@
 .todo-add input:focus,
 .field input:focus,
 .field select:focus,
+.field .select-btn:focus-visible,
+.field .select-btn.active,
 .field textarea:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
 
 .todo-add input::placeholder { color: var(--faint); }

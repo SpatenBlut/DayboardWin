@@ -8,7 +8,9 @@ namespace Dayboard.Core;
 public static class Autostart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string Name = "Dayboard";
+    private const string Name = "HUB";
+    // So hiess der Eintrag vor dem HUB – wird beim nächsten Abgleich ersetzt.
+    private const string LegacyName = "Dayboard";
 
     /// <summary>
     /// Pfad, den Windows beim Anmelden startet. Bei einer Velopack-Installation
@@ -20,7 +22,7 @@ public static class Autostart
     public static bool IsEnabled()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-        return key?.GetValue(Name) is string value && value.Length > 0;
+        return new[] { Name, LegacyName }.Any(n => key?.GetValue(n) is string value && value.Length > 0);
     }
 
     public static void Set(bool enabled)
@@ -30,6 +32,7 @@ public static class Autostart
             using var key = Registry.CurrentUser.CreateSubKey(RunKey, writable: true);
             if (enabled) key.SetValue(Name, $"\"{ExePath}\"");
             else key.DeleteValue(Name, throwOnMissingValue: false);
+            key.DeleteValue(LegacyName, throwOnMissingValue: false);
             Log.Line($"autostart({enabled}) gesetzt: {ExePath}");
         }
         catch (Exception err)
@@ -135,7 +138,8 @@ public static class ShellIcons
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
         ];
         foreach (var folder in folders.Where(Directory.Exists))
-            foreach (var link in Directory.EnumerateFiles(folder, "Dayboard*.lnk", SearchOption.AllDirectories))
-                yield return link;
+            foreach (var pattern in new[] { "HUB*.lnk", "Dayboard*.lnk" })
+                foreach (var link in Directory.EnumerateFiles(folder, pattern, SearchOption.AllDirectories))
+                    yield return link;
     }
 }

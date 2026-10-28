@@ -6,8 +6,11 @@ using System.Text.Json.Nodes;
 namespace Dayboard.Core;
 
 /// <summary>
-/// Datenordner %APPDATA%\Dayboard – dieselben Dateien und Formate wie die
-/// Electron- und die macOS-Fassung.
+/// Datenordner %APPDATA%\HUB. An der Wurzel liegt, was dem ganzen HUB gehört
+/// (config.json mit allen Einstellungen und Tokens, Fenster, Sicherungen),
+/// jedes Werkzeug hat seinen Unterordner – das Dayboard dayboard\. Die
+/// Dateiformate sind dieselben wie früher in %APPDATA%\Dayboard (siehe
+/// <see cref="DataMigration"/>) und wie in der macOS-Fassung.
 ///
 /// Grundsatz: Dateien werden als rohes JSON gelesen und geschrieben. Die App
 /// greift nur auf die Felder zu, die sie braucht, alles andere wandert
@@ -20,23 +23,45 @@ namespace Dayboard.Core;
 public static class Store
 {
     public const string ConfigFile = "config.json";
-    public const string TodosFile = "todos.json";
-    public const string TicketStatusFile = "ticket-status.json";
-    public const string LayoutFile = "layout.json";
-    public const string NotificationsFile = "notifications.json";
-    public const string TicketWindowFile = "ticket-window.json";
+    public const string TodosFile = @"dayboard\todos.json";
+    public const string TicketStatusFile = @"dayboard\ticket-status.json";
+    public const string LayoutFile = @"dayboard\layout.json";
+    public const string NotificationsFile = @"dayboard\notifications.json";
+    public const string TicketWindowFile = @"dayboard\ticket-window.json";
 
     private static readonly object Gate = new();
 
-    /// <summary>DAYBOARD_DATA_DIR verlegt den Ordner (Tests, portabel) – wie bisher.</summary>
+    /// <summary>
+    /// Bisheriger Ordner des Dayboards – Quelle für <see cref="DataMigration"/>.
+    /// DAYBOARD_DATA_DIR verlegt ihn wie früher (Tests mit einer Kopie). Ist nur
+    /// HUB_DATA_DIR gesetzt, gibt es keinen: ein Test darf nie die echten Daten umziehen.
+    /// </summary>
+    public static string? LegacyDirectory { get; } = ResolveLegacy();
+
+    /// <summary>
+    /// HUB_DATA_DIR verlegt den Ordner (Tests, portabel). Mit DAYBOARD_DATA_DIR
+    /// allein liegt er daneben als „HUB“ – genau wie %APPDATA%\HUB neben %APPDATA%\Dayboard.
+    /// </summary>
     public static string Directory { get; } = ResolveDirectory();
+
+    public static bool IsOverridden => Env("HUB_DATA_DIR").Length > 0 || Env("DAYBOARD_DATA_DIR").Length > 0;
+
+    private static string Env(string name) => (Environment.GetEnvironmentVariable(name) ?? "").Trim();
+
+    private static string? ResolveLegacy()
+    {
+        var legacy = Env("DAYBOARD_DATA_DIR");
+        if (legacy.Length > 0) return Path.GetFullPath(legacy);
+        if (Env("HUB_DATA_DIR").Length > 0) return null;
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dayboard");
+    }
 
     private static string ResolveDirectory()
     {
-        var overrideDir = (Environment.GetEnvironmentVariable("DAYBOARD_DATA_DIR") ?? "").Trim();
-        var dir = overrideDir.Length > 0
-            ? Path.GetFullPath(overrideDir)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dayboard");
+        var hub = Env("HUB_DATA_DIR");
+        var dir = hub.Length > 0
+            ? Path.GetFullPath(hub)
+            : Path.Combine(Path.GetDirectoryName(LegacyDirectory!.TrimEnd('\\'))!, "HUB");
         System.IO.Directory.CreateDirectory(dir);
         return dir;
     }
@@ -115,8 +140,8 @@ public static class Store
     {
         lock (Gate)
         {
-            System.IO.Directory.CreateDirectory(Directory);
             var file = PathOf(name);
+            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             var tmp = file + ".tmp";
 
             var json = value?.ToJsonString(WriteOptions) ?? "null";

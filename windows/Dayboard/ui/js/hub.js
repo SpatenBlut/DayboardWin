@@ -1,0 +1,148 @@
+// HUB: Startseite mit den Werkzeugen als Kacheln und den Einstellungen als
+// zweitem Reiter. Die Ansicht steht als data-view auf <html> („hub“ oder
+// „dayboard“) – CSS blendet damit .hub-only / .dayboard-only aus. boot.js
+// setzt die zuletzt offene Ansicht schon vor dem ersten Bild.
+
+import { $, el, icon, fmtTime } from './util.js'
+import { state } from './state.js'
+import { mountSettings, unmountSettings } from './settings.js'
+
+const VIEW_KEY = 'hub.view'
+
+/** Das Dayboard-Symbol (gleiches Motiv wie assets/dayboard.ico). */
+const DAYBOARD_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-db" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa7ff"/><stop offset="1" stop-color="#6a4cf5"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-db)"/><rect x="48" y="66" width="160" height="142" rx="26" fill="#fff"/><rect x="84" y="44" width="18" height="40" rx="9" fill="#fff"/><rect x="154" y="44" width="18" height="40" rx="9" fill="#fff"/><rect x="68" y="122" width="34" height="66" rx="9" fill="#5b8cff"/><rect x="111" y="122" width="34" height="44" rx="9" fill="#9a86ff"/><rect x="154" y="122" width="34" height="28" rx="9" fill="#c7d3f5"/></svg>'
+
+const AI_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-ai" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6a5ff"/><stop offset="1" stop-color="#7a5bff"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-ai)"/><path d="M128 52l16 44 44 16-44 16-16 44-16-44-44-16 44-16z" fill="#fff"/><path d="M186 156l7 19 19 7-19 7-7 19-7-19-19-7 19-7z" fill="#fff" opacity=".8"/></svg>'
+
+const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
+
+/**
+ * Die Werkzeuge im HUB. size: Kachelgrösse im Raster (large = 2×2, wide = 2×1, sonst 1×1).
+ * Neue Werkzeuge hier eintragen; soon = noch nicht verfügbar, nur angekündigt.
+ */
+const TOOLS = [
+  { id: 'dayboard', title: 'Dayboard', desc: 'Tickets, Meetings und Todos an einem Ort.', size: 'large', icon: DAYBOARD_ICON, stats: dayboardStats },
+  { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Tickets automatisch analysieren und lösen lassen.', size: 'wide', icon: AI_ICON, soon: true }
+]
+
+let tab = 'tools'
+let returnTo = null // Ansicht, aus der die Einstellungen geöffnet wurden (Esc führt dorthin zurück)
+
+export const currentView = () => document.documentElement.dataset.view === 'dayboard' ? 'dayboard' : 'hub'
+export const isSettingsOpen = () => currentView() === 'hub' && tab === 'settings'
+
+export function showView (view) {
+  document.documentElement.dataset.view = view
+  try {
+    localStorage.setItem(VIEW_KEY, view)
+  } catch {
+    // Ohne Zwischenspeicher startet die App im HUB.
+  }
+  if (view === 'hub') renderTiles()
+  else if (tab === 'settings') showTab('tools')
+}
+
+export function showTab (next) {
+  if (next !== 'settings') returnTo = null
+  if (tab === 'settings' && next !== 'settings') unmountSettings()
+  tab = next
+  for (const btn of document.querySelectorAll('.hub-tabs button')) {
+    const active = btn.dataset.tab === next
+    btn.classList.toggle('active', active)
+    btn.setAttribute('aria-selected', String(active))
+  }
+  $('hub-tools').hidden = next !== 'tools'
+  $('hub-settings').hidden = next !== 'settings'
+  if (next === 'tools') renderTiles()
+}
+
+/** Einstellungen im HUB öffnen – auf einer bestimmten Seite oder der zuletzt gewählten. */
+export function openSettings (page) {
+  // Schon offen: nur die Seite wechseln, Ungespeichertes bleibt stehen.
+  if (isSettingsOpen() && !page) return
+  const from = currentView() === 'dayboard' ? 'dayboard' : returnTo
+  if (currentView() !== 'hub') showView('hub')
+  showTab('settings')
+  returnTo = from
+  mountSettings($('hub-settings'), page)
+}
+
+/** Esc in den Einstellungen: zurück dorthin, wo man herkam. */
+export function leaveSettings () {
+  const back = returnTo
+  showTab('tools')
+  if (back) showView(back)
+}
+
+/* ------------------------------------------------------------- kacheln */
+
+function dayboardStats () {
+  const stats = []
+  if (state.issues.length) stats.push([String(state.issues.length), state.issues.length === 1 ? 'Ticket' : 'Tickets'])
+  const open = state.todos.filter((t) => !t.done).length
+  stats.push([String(open), open === 1 ? 'Todo offen' : 'Todos offen'])
+  const now = new Date()
+  const next = state.events
+    .filter((ev) => !ev.allDay && new Date(ev.end) > now)
+    .sort((a, b) => new Date(a.start) - new Date(b.start))[0]
+  if (next) {
+    const start = new Date(next.start)
+    const sameDay = start.toDateString() === now.toDateString()
+    stats.push([start <= now ? 'jetzt' : sameDay ? fmtTime(start) : start.toLocaleDateString('de-CH', { weekday: 'short' }), next.summary || 'Meeting'])
+  }
+  return stats
+}
+
+function tile (tool, index) {
+  const node = el(tool.soon ? 'div' : 'button', `hub-tile size-${tool.size || 'small'}${tool.soon ? ' soon' : ''}`)
+  node.style.setProperty('--i', String(index))
+  if (!tool.soon) {
+    node.type = 'button'
+    node.addEventListener('click', () => showView(tool.id))
+  }
+
+  const head = el('div', 'hub-tile-head')
+  head.appendChild(icon(tool.icon))
+  if (tool.soon) head.appendChild(el('span', 'hub-badge', 'Bald'))
+  node.appendChild(head)
+
+  const text = el('div', 'hub-tile-text')
+  text.append(el('h3', null, tool.title), el('p', null, tool.desc))
+  node.appendChild(text)
+
+  const stats = tool.stats?.() || []
+  if (stats.length) {
+    const row = el('div', 'hub-stats')
+    for (const [value, label] of stats) {
+      const stat = el('div', 'hub-stat')
+      stat.append(el('strong', null, value), el('span', null, label))
+      row.appendChild(stat)
+    }
+    node.appendChild(row)
+  }
+  if (!tool.soon) node.appendChild(el('span', 'hub-open', 'Öffnen →'))
+  return node
+}
+
+export function renderTiles () {
+  if (currentView() !== 'hub' || tab !== 'tools') return
+  const grid = $('hub-grid')
+  grid.replaceChildren(...TOOLS.map(tile))
+  const more = el('div', 'hub-tile size-small more')
+  more.style.setProperty('--i', String(TOOLS.length))
+  more.append(icon(PLUS_ICON), el('span', null, 'Weitere Werkzeuge folgen'))
+  grid.appendChild(more)
+
+  const hour = new Date().getHours()
+  $('hub-greeting').textContent = hour < 11 ? 'Guten Morgen' : hour < 17 ? 'Guten Tag' : 'Guten Abend'
+  $('hub-date').textContent = new Date().toLocaleDateString('de-CH', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
+}
+
+export function initHub () {
+  $('go-hub').addEventListener('click', () => { showTab('tools'); showView('hub') })
+  for (const btn of document.querySelectorAll('.hub-tabs button')) {
+    btn.addEventListener('click', () => (btn.dataset.tab === 'settings' ? openSettings() : showTab(btn.dataset.tab)))
+  }
+  if (!document.documentElement.dataset.view) document.documentElement.dataset.view = 'hub'
+  showTab('tools')
+}
