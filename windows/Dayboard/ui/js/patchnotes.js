@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.7.1',
+    date: '30.10.2026',
+    items: [
+      ['KI bleibt bei deiner Sprache', '„Mit KI verbessern“ antwortet in der Sprache, in der du geschrieben hast – Englisch bleibt Englisch, Deutsch bleibt Deutsch. Übersetzt wird nie.']
+    ]
+  },
+  {
     version: '3.7.0',
     date: '30.10.2026',
     items: [

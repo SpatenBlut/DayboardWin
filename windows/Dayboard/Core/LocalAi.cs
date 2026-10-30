@@ -464,14 +464,16 @@ public static class LocalAi
 
     /* -------------------------------------------------------------- aufgaben */
 
+    // Bewusst auf Englisch und ohne deutsche Beispiele: eine deutsche Anweisung zieht
+    // kleine Modelle ins Deutsche, auch wenn der Text englisch ist.
     private const string ImprovePrompt =
-        "Du überarbeitest Kommentare für Tickets im IT-Service-Desk. " +
-        "Korrigiere Rechtschreibung, Grammatik und Zeichensetzung und formuliere den Text klar, freundlich und professionell. " +
-        "Behalte Inhalt, Fakten, Namen, Zahlen, Ticketnummern, Links und Erwähnungen in eckigen Klammern (z. B. [~name]) unverändert bei. " +
-        "Behalte die Sprache des Textes bei; Deutsch in Schweizer Rechtschreibung (ss statt ß). " +
-        "Behalte die Anrede bei (Du bleibt Du, Sie bleibt Sie). " +
-        "Erfinde nichts dazu und lass nichts Wichtiges weg; die Länge soll ungefähr gleich bleiben. " +
-        "Antworte ausschliesslich mit dem überarbeiteten Text – ohne Einleitung, Anführungszeichen oder Erklärung.";
+        "You edit comments for IT service desk tickets. " +
+        "Fix spelling, grammar and punctuation and make the text clear, friendly and professional. " +
+        "Keep content, facts, names, numbers, ticket keys, links and mentions in square brackets (like [~name]) unchanged. " +
+        "Keep the form of address (informal stays informal, formal stays formal). " +
+        "Do not add anything and do not leave out anything important; keep roughly the same length. " +
+        "LANGUAGE: {0} Never translate. " +
+        "Reply with the edited text only – no introduction, no quotes, no explanation.";
 
     /// <summary>Text verbessern. Liefert nur den neuen Text – gesendet wird hier nichts.</summary>
     public static async Task<string> Improve(string text)
@@ -479,8 +481,38 @@ public static class LocalAi
         if (text.Trim().Length == 0) throw new Exception("Kein Text zum Verbessern.");
         if (text.Length > 12_000) throw new Exception("Der Text ist zu lang für die KI.");
         await EnsureReady();
-        var answer = await LlamaServer.Chat(ServerExe, ActiveModel, ImprovePrompt, text.Trim(), text.Length / 2 + 256);
+        var language = DetectLanguage(text) switch
+        {
+            "de" => "The text is German – write the result in German (Swiss spelling: ss instead of ß).",
+            "en" => "The text is English – write the result in English.",
+            _ => "Write the result in exactly the same language as the text."
+        };
+        var answer = await LlamaServer.Chat(ServerExe, ActiveModel, string.Format(ImprovePrompt, language), text.Trim(), text.Length / 2 + 256);
         return CleanAnswer(answer, text);
+    }
+
+    private static readonly HashSet<string> GermanWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "der", "die", "das", "und", "ist", "nicht", "ich", "ein", "eine", "einen", "mit", "für", "auf", "bitte", "danke",
+        "wir", "sie", "du", "dir", "dich", "ihr", "ihnen", "es", "zu", "von", "den", "dem", "habe", "hast", "hat", "wird",
+        "kann", "noch", "schon", "auch", "aber", "wenn", "dass", "bei", "gerne", "gruss", "grüsse", "freundliche", "hallo", "guten"
+    };
+
+    private static readonly HashSet<string> EnglishWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the", "and", "is", "not", "i", "a", "an", "with", "for", "on", "please", "thanks", "thank", "we", "you", "your",
+        "to", "of", "it", "this", "that", "have", "has", "will", "can", "be", "are", "was", "my", "me", "if", "but",
+        "hi", "hello", "dear", "regards", "best", "kind", "would", "could", "let", "know"
+    };
+
+    /// <summary>Grob: Deutsch oder Englisch anhand häufiger Wörter – sonst leer (dann „gleiche Sprache“).</summary>
+    private static string DetectLanguage(string text)
+    {
+        var words = Regex.Matches(text, @"\p{L}+").Select(m => m.Value).ToList();
+        var de = words.Count(GermanWords.Contains) + (Regex.IsMatch(text, "[äöüÄÖÜß]") ? 2 : 0);
+        var en = words.Count(EnglishWords.Contains);
+        if (de == en) return "";
+        return de > en ? "de" : "en";
     }
 
     /// <summary>Wirft eine verständliche Meldung, wenn Laufzeit oder Modell (noch) fehlen.</summary>
