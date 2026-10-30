@@ -425,6 +425,8 @@ function startMove (e, win) {
         win.w = freeW
         win.h = freeH
       }
+      // Sobald es herausgezogen ist, rücken die übrigen eingerasteten Fenster nach.
+      if (wasTiled) retile()
       m.node.classList.add('dragging')
     }
     const r = area().getBoundingClientRect()
@@ -449,8 +451,7 @@ function startMove (e, win) {
         applyLayout(plan)
         focus(win)
       } else snapTo(win, target)
-    } else if (wasTiled) retile()
-    else save()
+    } else save()
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)

@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.6.3',
+    date: '30.10.2026',
+    items: [
+      ['Lücken schliessen sich sofort', 'Zieht man ein eingerastetes Fenster auf dem Desktop heraus, rücken die anderen gleich nach – nicht erst beim Loslassen.']
+    ]
+  },
+  {
     version: '3.6.2',
     date: '30.10.2026',
     items: [
