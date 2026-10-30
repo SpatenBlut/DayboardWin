@@ -17,6 +17,8 @@ const GAP = 10 // Abstand eingerasteter Fenster zueinander und zum Rand (px)
 const MIN_W = 260
 const MIN_H = 180
 const EDGE = 18 // so nah am Rand rastet ein Fenster beim Loslassen ein
+const COL_MIN = 380 // schmaler wird eine automatisch angeordnete Spalte nicht (px)
+const TILE = 'tile' // snap-Wert automatisch angeordneter Fenster
 
 /** Einrast-Positionen als Anteile der Fläche; group: Zeile im Raster-Menü. */
 const SNAPS = [
@@ -128,6 +130,97 @@ function snapTo (win, snapId) {
   save()
 }
 
+/* ------------------------------------------------ automatisch anordnen */
+
+// Eingerastete Fenster bilden Spalten. Zieht man ein Fenster an den Rand,
+// wird es eine neue Spalte auf dieser Seite (in einer Ecke: oben/unten in die
+// Randspalte) und die übrigen rücken zusammen, statt überdeckt zu werden.
+// Über das Raster-Menü bleibt jede Position von Hand wählbar.
+
+const isTiled = (win) => !!win.snap && win.snap !== 'full'
+
+/** Wohin rutscht ein Fenster beim Ablegen am Rand: Seite und – in Ecken – oben/unten. */
+const DROPS = {
+  left: { side: 'left' },
+  right: { side: 'right' },
+  'q-tl': { side: 'left', pos: 'top' },
+  'q-bl': { side: 'left', pos: 'bottom' },
+  'q-tr': { side: 'right', pos: 'top' },
+  'q-br': { side: 'right', pos: 'bottom' }
+}
+
+/** Eingerastete Fenster als Spalten: links nach rechts, darin oben nach unten. */
+function columnsOf (wins) {
+  const cols = []
+  for (const win of [...wins].sort((a, b) => a.x - b.x || a.y - b.y)) {
+    const col = cols.find((c) => Math.abs(c.x - win.x) < 0.02)
+    if (col) {
+      col.wins.push(win)
+      col.w = Math.max(col.w, win.w)
+    } else cols.push({ x: win.x, w: win.w, wins: [win] })
+  }
+  return cols
+}
+
+/** Spalten auf die ganze Breite verteilen; eine neue Spalte bekommt ihren gerechten Anteil. → Map Fenster → [x, y, w, h] */
+function layoutColumns (cols) {
+  const max = Math.max(2, Math.floor(size().W / COL_MIN))
+  const fresh = cols.find((c) => c.fresh)
+  // Zu viele Spalten: am anderen Ende der neuen Spalte rücken zwei zusammen.
+  while (cols.length > max) {
+    const i = fresh && cols[0] === fresh ? cols.length - 2 : 0
+    const [a, b] = [cols[i], cols[i + 1]]
+    cols.splice(i, 2, { w: a.w + b.w, wins: [...a.wins, ...b.wins] })
+  }
+  const share = fresh ? 1 / cols.length : 0
+  const rest = cols.filter((c) => c !== fresh).reduce((sum, c) => sum + c.w, 0) || 1
+  const rects = new Map()
+  let x = 0
+  cols.forEach((c, i) => {
+    const w = i === cols.length - 1 ? 1 - x : c === fresh ? share : (c.w / rest) * (1 - share)
+    c.wins.forEach((win, j) => rects.set(win, [x, j / c.wins.length, w, 1 / c.wins.length]))
+    x += w
+  })
+  return rects
+}
+
+/** Anordnung, wenn win an dieser Einrast-Stelle abgelegt wird – null, wenn es nichts anzuordnen gibt. */
+function dropPlan (win, snapId) {
+  const drop = DROPS[snapId]
+  const others = desktop.windows.filter((w) => w !== win && isTiled(w))
+  if (!drop || !others.length) return null
+  const cols = columnsOf(others)
+  const left = drop.side === 'left'
+  const edge = left ? cols[0] : cols[cols.length - 1]
+  const touches = left ? edge.x < 0.02 : edge.x + edge.w > 0.98
+  if (drop.pos && touches) {
+    if (drop.pos === 'top') edge.wins.unshift(win)
+    else edge.wins.push(win)
+  } else {
+    const col = { w: 0, wins: [win], fresh: true }
+    if (left) cols.unshift(col)
+    else cols.push(col)
+  }
+  return layoutColumns(cols)
+}
+
+function applyLayout (rects) {
+  for (const [win, [x, y, w, h]] of rects) {
+    const m = mounted.get(win.id)
+    m?.node.classList.add('animating')
+    Object.assign(win, { x, y, w, h, snap: TILE })
+    place(win)
+    setTimeout(() => m?.node.classList.remove('animating'), 320)
+  }
+  save()
+}
+
+/** Lücke schliessen: die eingerasteten Fenster füllen wieder die ganze Fläche. */
+function retile () {
+  const tiled = desktop.windows.filter(isTiled)
+  if (tiled.length) applyLayout(layoutColumns(columnsOf(tiled)))
+}
+
 /* --------------------------------------------------------- fenster */
 
 function openWindow (kind) {
@@ -137,13 +230,15 @@ function openWindow (kind) {
     mounted.get(existing.id)?.node.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.015)' }, { transform: 'scale(1)' }], { duration: 260 })
     return
   }
-  // Neues Fenster: leicht versetzt in die Mitte, oder in den freien Platz neben dem letzten.
+  // Neues Fenster: sind alle anderen eingerastet, als Spalte rechts daneben – sonst leicht versetzt in die Mitte.
   const offset = (desktop.windows.length % 5) * 0.03
   const win = { id: `${kind}-${Date.now().toString(36)}`, kind, x: 0.18 + offset, y: 0.1 + offset, w: 0.42, h: 0.62, snap: null }
+  const tileIn = desktop.windows.length && desktop.windows.every(isTiled)
   desktop.windows.push(win)
   mount(win)
   restack()
-  save()
+  if (tileIn) applyLayout(dropPlan(win, 'right'))
+  else save()
 }
 
 function closeWindow (win) {
@@ -157,7 +252,8 @@ function closeWindow (win) {
     setTimeout(() => m.node.remove(), 300)
   }
   renderEmpty()
-  save()
+  if (isTiled(win)) retile()
+  else save()
 }
 
 function mount (win) {
@@ -289,7 +385,7 @@ function edgeSnap (px, py) {
   return null
 }
 
-function showGhost (snapId) {
+function showGhost (snapId, win) {
   let ghost = area().querySelector('.dw-ghost')
   if (!snapId) {
     ghost?.remove()
@@ -299,8 +395,8 @@ function showGhost (snapId) {
     ghost = el('div', 'dw-ghost')
     area().appendChild(ghost)
   }
-  const s = SNAPS.find((x) => x.id === snapId)
-  const { left, top, width, height } = toPixels({ x: s.r[0], y: s.r[1], w: s.r[2], h: s.r[3], snap: s.id })
+  const r = dropPlan(win, snapId)?.get(win) || SNAPS.find((x) => x.id === snapId).r
+  const { left, top, width, height } = toPixels({ x: r[0], y: r[1], w: r[2], h: r[3], snap: snapId })
   Object.assign(ghost.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` })
 }
 
@@ -312,6 +408,7 @@ function startMove (e, win) {
   const startPx = toPixels(win)
   // Ein eingerastetes Fenster löst sich beim Ziehen und nimmt seine frühere Grösse an.
   const fromSnap = !!win.snap
+  const wasTiled = isTiled(win)
   const freeW = fromSnap ? (win.prev?.w && !win.prev.snap ? win.prev.w : Math.min(win.w, 0.45)) : win.w
   const freeH = fromSnap ? (win.prev?.h && !win.prev.snap ? win.prev.h : Math.min(win.h, 0.65)) : win.h
   const grabX = fromSnap ? (freeW * W) * ((e.clientX - startPx.left - area().getBoundingClientRect().left) / startPx.width) : e.clientX - area().getBoundingClientRect().left - startPx.left
@@ -337,7 +434,7 @@ function startMove (e, win) {
     win.y = y / H
     place(win)
     target = edgeSnap(ev.clientX, ev.clientY)
-    showGhost(target)
+    showGhost(target, win)
   }
   const up = () => {
     window.removeEventListener('pointermove', move)
@@ -347,8 +444,13 @@ function startMove (e, win) {
     if (!moved) return
     if (target) {
       win.prev = { x: win.x, y: win.y, w: win.w, h: win.h, snap: null }
-      snapTo(win, target)
-    } else save()
+      const plan = dropPlan(win, target)
+      if (plan) {
+        applyLayout(plan)
+        focus(win)
+      } else snapTo(win, target)
+    } else if (wasTiled) retile()
+    else save()
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)

@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.6.2',
+    date: '30.10.2026',
+    items: [
+      ['Desktop ordnet selbst an', 'Zieht man ein Fenster an den linken oder rechten Rand, wird es eine eigene Spalte und die anderen eingerasteten Fenster rücken zusammen, statt überdeckt zu werden – z. B. Kalender, Todos und Tickets nebeneinander in Dritteln. In einer Ecke abgelegt, teilt es sich die Randspalte oben/unten. Die Vorschau beim Ziehen zeigt schon den richtigen Platz.'],
+      ['Lücken schliessen sich', 'Wird ein eingerastetes Fenster geschlossen oder herausgezogen, füllen die übrigen den Platz. Ein neues Fenster kommt als Spalte rechts dazu, wenn alle anderen eingerastet sind. Über das Raster-Symbol lässt sich jede Position weiterhin von Hand wählen.']
+    ]
+  },
+  {
     version: '3.6.1',
     date: '28.10.2026',
     items: [
