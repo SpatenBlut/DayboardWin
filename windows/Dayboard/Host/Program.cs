@@ -82,5 +82,6 @@ public static class Program
         listener.Start();
 
         app.Run(window);
+        LocalAi.Shutdown();
     }
 }

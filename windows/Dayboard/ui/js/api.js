@@ -30,14 +30,18 @@ function receive (message) {
   else waiting.reject(new Error(message.error || 'Unbekannter Fehler'))
 }
 
-function call (method, ...args) {
+const call = (method, ...args) => send(TIMEOUT_MS, method, args)
+// Die lokale KI lädt beim ersten Mal das Modell (je nach PC bis zu ein paar Minuten).
+const callAi = (method, ...args) => send(10 * 60_000, method, args)
+
+function send (timeoutMs, method, args) {
   if (!webview) return Promise.reject(new Error('Kein Host'))
   return new Promise((resolve, reject) => {
     const id = ++seq
     const timer = setTimeout(() => {
       pending.delete(id)
       reject(new Error(`Keine Antwort vom Host (${method})`))
-    }, TIMEOUT_MS)
+    }, timeoutMs)
     pending.set(id, { resolve, reject, timer })
     webview.postMessage({ id, method, args })
   })
@@ -69,6 +73,15 @@ export const api = {
   ticketApprovals: (keys) => call('tickets.approvals', keys),
   ticketImage: (url) => call('tickets.image', url),
   ticketComment: (key, body, isPublic) => call('tickets.comment', key, body, !!isPublic),
+  aiState: () => call('ai.state'),
+  aiImprove: (text) => callAi('ai.improve', text),
+  aiDownload: (link) => call('ai.download', link),
+  aiSetup: () => call('ai.setup'),
+  aiCancel: () => call('ai.cancel'),
+  aiSelect: (path) => call('ai.select', path),
+  aiRemove: (path) => call('ai.remove', path),
+  aiPickFile: () => call('ai.pickFile'),
+  aiOpenFolder: () => call('ai.openFolder'),
   openTicket: (url, key) => call('ticket.open', url, key),
   openInBrowser: (url) => call('ticket.openInBrowser', url),
   openInWindow: (url, key) => call('ticket.openInWindow', url, key),

@@ -214,9 +214,31 @@ public sealed class Bridge
                 Log.Line($"ui: {ArgStr(args, 0)}");
                 return null;
 
+            /* ----------------------------------------------------------- ki */
+            case "ai.pickFile":
+            {
+                // Eigene Modelldatei auf dem PC – wird nur gewählt, nicht kopiert.
+                var dialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "KI-Modell wählen",
+                    Filter = "GGUF-Modell (*.gguf)|*.gguf"
+                };
+                if (dialog.ShowDialog(_window) != true) return new JsonObject { ["ok"] = false };
+                try
+                {
+                    LocalAi.Select(dialog.FileName);
+                    return new JsonObject { ["ok"] = true };
+                }
+                catch (Exception err)
+                {
+                    return new JsonObject { ["ok"] = false, ["error"] = err.Message };
+                }
+            }
+
             default:
                 // Werkzeuge mit eigenem Modul
                 if (method.StartsWith(TicketsModule.Prefix, StringComparison.Ordinal)) return await TicketsModule.Handle(method, args);
+                if (method.StartsWith(AiModule.Prefix, StringComparison.Ordinal)) return await AiModule.Handle(method, args);
                 throw new Exception($"Unbekannte Funktion: {method}");
         }
     }

@@ -1,5 +1,5 @@
 // Einstellungen – ein Reiter im HUB (hub.js). Links eine Seitenleiste mit den
-// Seiten des HUB (Darstellung, Verbindungen und Tokens, System, Info) und der
+// Seiten des HUB (Darstellung, Verbindungen und Tokens, KI, System, Info) und der
 // Werkzeuge (Dayboard: Ticket-Stati, Notizen, Tickets, Kalender), rechts die
 // gewählte Seite. Alle Änderungen wirken erst mit „Speichern“; wer den Reiter
 // mit Ungespeichertem verlässt, wird gefragt (guardLeave).
@@ -13,6 +13,7 @@ import { hint, card, field, input, select, switchRow, addButton } from './settin
 import { renderStatusEditor, renderTemplateEditor, carryTemplateChanges } from './settings-lists.js'
 import { renderAppearance } from './settings-appearance.js'
 import { BRAND_ICON, fillInfo } from './settings-info.js'
+import { renderAiPage } from './settings-ai.js'
 
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 
@@ -22,6 +23,7 @@ const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hid
 const PAGES = [
   { id: 'appearance', group: 'HUB', label: 'Darstellung', desc: 'Farben und Stil der Oberfläche – wirkt sofort.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 0 0 12.4z" fill="currentColor" stroke="none"/>') },
   { id: 'connections', group: 'HUB', label: 'Verbindungen', desc: 'Zugänge und Tokens – gelten für alle Werkzeuge im HUB.', icon: svg('<rect x="2.6" y="7" width="10.8" height="7" rx="1.8"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/><circle cx="8" cy="10.5" r=".9" fill="currentColor" stroke="none"/>') },
+  { id: 'ai', group: 'HUB', label: 'KI', desc: 'Lokales Sprachmodell für „Mit KI verbessern“ und künftige KI-Funktionen.', icon: svg('<path d="M8 1.8l1.5 4.7L14.2 8l-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z"/>') },
   { id: 'system', group: 'HUB', label: 'System', desc: 'Start mit Windows, Updates und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
   { id: 'info', group: 'HUB', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
   { id: 'status', group: 'Dayboard', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
@@ -123,6 +125,9 @@ function build () {
       field('Basis-URL', input('cfg-jira-url', cfg.jira.baseUrl, { placeholder: 'https://jira.example.com' })),
       field('Personal Access Token', input('cfg-jira-token', cfg.jira.token, { type: 'password', placeholder: 'Jira → Profil → Personal Access Tokens' }))),
     hint('Weitere Zugänge (z. B. für die Ticket-KI) kommen hierher, sobald die Werkzeuge da sind.'))
+
+  // KI: wirkt sofort, eigener Stand vom Host
+  renderAiPage(page.ai)
 
   // Tickets (Quelle in Jira)
   const queueRow = el('div', 'row')

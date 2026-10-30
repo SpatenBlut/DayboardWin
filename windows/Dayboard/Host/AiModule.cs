@@ -1,0 +1,56 @@
+using System.Text.Json.Nodes;
+using Dayboard.Core;
+
+namespace Dayboard;
+
+/// <summary>
+/// Brücken-Methoden der lokalen KI (alle „ai.*“, ausser der Dateiauswahl, die
+/// das Fenster braucht – siehe Bridge). Fehler kommen als { ok: false, error }
+/// zurück, damit die Oberfläche sie zeigt.
+/// </summary>
+internal static class AiModule
+{
+    public const string Prefix = "ai.";
+
+    public static async Task<JsonNode?> Handle(string method, JsonArray args)
+    {
+        string Arg(int i) => i < args.Count ? args[i].Str() : "";
+        try
+        {
+            switch (method)
+            {
+                case "ai.state":
+                    return LocalAi.State();
+                case "ai.improve":
+                    return new JsonObject { ["ok"] = true, ["text"] = await LocalAi.Improve(Arg(0)) };
+                case "ai.download":
+                    await LocalAi.DownloadFromHuggingFace(Arg(0));
+                    break;
+                case "ai.setup":
+                    LocalAi.EnsureInstalled();
+                    break;
+                case "ai.cancel":
+                    LocalAi.Cancel();
+                    break;
+                case "ai.select":
+                    LocalAi.Select(Arg(0));
+                    break;
+                case "ai.remove":
+                    LocalAi.Remove(Arg(0));
+                    break;
+                case "ai.openFolder":
+                    Directory.CreateDirectory(LocalAi.Directory);
+                    Browser.OpenFolder(LocalAi.Directory);
+                    break;
+                default:
+                    throw new Exception($"Unbekannte Funktion: {method}");
+            }
+            return new JsonObject { ["ok"] = true };
+        }
+        catch (Exception err)
+        {
+            Log.Line($"{method} FEHLER: {err.Message}");
+            return new JsonObject { ["ok"] = false, ["error"] = err.Message };
+        }
+    }
+}

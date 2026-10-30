@@ -211,3 +211,28 @@
     radial-gradient(4px 4px at 34% 22%, var(--accent), transparent),
     radial-gradient(80% 40% at 50% 115%, color-mix(in srgb, var(--accent) 35%, transparent), transparent);
 }
+
+/* KI: Stand, Modelle, Download von Hugging Face */
+.ai-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.ai-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: 0 0 8px; }
+.ai-dot.on { background: var(--green); box-shadow: 0 0 8px color-mix(in srgb, var(--green) 60%, transparent); }
+.ai-muted { color: var(--faint); font-size: 11.5px; }
+.ai-progress { height: 6px; margin-top: 12px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.ai-progress > span { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--accent), #c79bff); transition: width 0.4s var(--ease); }
+.ai-progress-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; }
+.ai-progress-row > .ai-muted { flex: 1; }
+.ai-progress-row .btn { margin-left: auto; padding: 5px 12px; }
+.ai-message { margin: 10px 0 0; font-size: 11.5px; color: var(--green); }
+.ai-message.problem { color: var(--red); }
+.ai-models { display: flex; flex-direction: column; gap: 6px; }
+.ai-model { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.ai-model.active { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.ai-model-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.ai-model-name .ai-muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-model .btn { padding: 5px 12px; }
+.ai-badge { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 650; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ai-remove.confirm { color: var(--red); border-color: var(--red); }
+.ai-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ai-link-row { display: flex; align-items: center; gap: 8px; }
+.ai-link-field { flex: 1; min-width: 0; margin-top: 0; }
+.ai-link-row .btn:disabled { opacity: 0.5; cursor: default; }

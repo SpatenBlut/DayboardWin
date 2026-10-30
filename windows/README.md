@@ -17,6 +17,7 @@ Jira-Tickets, Meetings und Todos in einem Fenster.
 | Notizen, Stati, Todos, Layout (Dayboard) | `%APPDATA%\HUB\dayboard` | **nein** |
 | Tägliche Sicherung (30 Tage) | `%APPDATA%\HUB\backup` | nein |
 | Jira-Anmeldung im Ticket-Fenster | `%LOCALAPPDATA%\Dayboard-WebView2` | nein |
+| Lokale KI (llama.cpp, Modelle, Wahl in `ai.json`) | `%LOCALAPPDATA%\HUB\ai` | nein |
 | Programm | `%LOCALAPPDATA%\Dayboard\current` | ja – nur das |
 
 Dieselben Dateien und Formate wie die macOS-App (und die frühere Electron-Fassung)

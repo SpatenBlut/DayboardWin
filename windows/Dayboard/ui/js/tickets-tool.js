@@ -479,7 +479,7 @@ function timeline (t) {
 }
 
 /**
- * Kommentarfeld: links „Mit KI verbessern“ (kommt mit der Ticket-KI), rechts
+ * Kommentarfeld: links „Mit KI verbessern“ (lokale KI, ersetzt nur den Text), rechts
  * zwei Sende-Knöpfe – intern (nur Team) und an den Kunden (er bekommt eine Mail).
  * Strg+Enter sendet sicherheitshalber intern.
  */
@@ -494,7 +494,7 @@ function composer (t) {
   const improve = el('button', 'btn btn-ghost tt-ai-btn')
   improve.type = 'button'
   improve.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' Mit KI verbessern'))
-  improve.title = 'Text umformulieren, Rechtschreibung prüfen, freundlicher machen – kommt mit der Ticket-KI'
+  improve.title = 'Rechtschreibung und Formulierung verbessern – läuft lokal auf diesem PC, gesendet wird nichts'
 
   const status = el('span', 'tt-send-state')
   const internal = el('button', 'btn btn-ghost tt-send-internal', 'Intern senden')
@@ -515,12 +515,44 @@ function composer (t) {
     status.classList.toggle('info', kind === 'info')
   }
 
-  improve.addEventListener('click', () => {
-    showStatus('Die KI-Verbesserung kommt mit der Ticket-KI.', 'info')
+  // Die KI ersetzt nur den Text im Feld – gesendet wird erst mit einem der Sende-Knöpfe.
+  improve.addEventListener('click', async () => {
+    const draft = text.value.trim()
+    if (!draft) {
+      text.focus()
+      return
+    }
+    // Während die KI arbeitet, nichts senden – sonst ginge der alte Text raus.
+    improve.disabled = text.readOnly = internal.disabled = customer.disabled = true
+    const ai = await api.aiState().catch(() => null)
+    showStatus(ai?.loaded ? 'KI verbessert den Text …' : 'KI wird geladen und verbessert den Text …', 'info')
+    try {
+      const res = await api.aiImprove(draft)
+      if (!res.ok) throw new Error(res.error)
+      // Inzwischen anderes Ticket geöffnet? Dann gibt es dieses Feld nicht mehr.
+      if (!text.isConnected) return
+      const before = text.value
+      text.value = res.text
+      showStatus('Verbessert – noch nicht gesendet. ', 'ok')
+      const undo = el('button', 'link-btn', 'Rückgängig')
+      undo.type = 'button'
+      undo.addEventListener('click', () => {
+        text.value = before
+        showStatus('Ursprünglicher Text wiederhergestellt.', 'info')
+        text.focus()
+      })
+      status.appendChild(undo)
+    } catch (err) {
+      showStatus(err.message, 'problem')
+      api.log(`ki verbessern ${t.key} FEHLER: ${err.message}`)
+    } finally {
+      improve.disabled = text.readOnly = internal.disabled = customer.disabled = false
+    }
   })
 
   async function send (isPublic) {
     const body = text.value.trim()
+    if (improve.disabled || internal.disabled) return // KI arbeitet oder es wird schon gesendet
     if (!body) {
       text.focus()
       return

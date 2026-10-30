@@ -110,6 +110,7 @@ public sealed class MainWindow : Window
         };
 
         _updater.UpdateReady += version => Dispatcher.BeginInvoke(() => _bridge?.Emit("update.ready", version));
+        LocalAi.Changed += () => Dispatcher.BeginInvoke(() => _bridge?.Emit("ai.state", LocalAi.State()));
         _updateTimer.Tick += async (_, _) => await _updater.Check();
     }
 
@@ -203,6 +204,8 @@ public sealed class MainWindow : Window
             // Beim Start gleich installieren; die Oberfläche sichert vorher offene Kommentare.
             if (auto && _updater.PendingVersion is { } pending) _bridge?.Emit("update.auto", pending);
             _updateTimer.Start();
+            // Beim ersten Start KI-Laufzeit und Standardmodell im Hintergrund holen.
+            LocalAi.EnsureInstalled();
         });
     }
 

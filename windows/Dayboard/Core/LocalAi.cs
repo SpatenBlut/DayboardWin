@@ -1,0 +1,532 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Dayboard.Core;
+
+/// <summary>
+/// Lokale KI: ein Sprachmodell (GGUF) läuft über llama-server (llama.cpp) auf
+/// diesem PC – Texte verlassen den Rechner nicht.
+///
+/// - Beim ersten Start holt der HUB die Laufzeit (llama.cpp, Vulkan-Build mit
+///   CPU-Rückfall) von GitHub und das Standardmodell von Hugging Face.
+///   Abgebrochene Downloads laufen beim nächsten Mal dort weiter.
+/// - Das Modell wird erst bei der ersten Nutzung geladen und nach
+///   <see cref="LlamaServer.IdleTimeout"/> ohne Nutzung wieder entladen.
+/// - Eigene Modelle: Link von Hugging Face oder eine .gguf-Datei auf dem PC.
+///
+/// Ablage: %LOCALAPPDATA%\HUB\ai (mehrere GB – nicht im Roaming-Profil), bei
+/// Tests mit HUB_DATA_DIR/DAYBOARD_DATA_DIR im Datenordner. Die Wahl des Modells
+/// steht in ai\ai.json, nicht in config.json: die Oberfläche schreibt config.json
+/// als Ganzes und würde eine Wahl von hier sonst überschreiben.
+/// </summary>
+public static class LocalAi
+{
+    public const string DefaultRepo = "lmstudio-community/gemma-4-E4B-it-GGUF";
+    public const string DefaultFile = "gemma-4-E4B-it-Q4_K_M.gguf";
+    private const string RuntimeBuild = "b12005";
+    private static readonly string RuntimeUrl =
+        $"https://github.com/ggml-org/llama.cpp/releases/download/{RuntimeBuild}/llama-{RuntimeBuild}-bin-win-vulkan-x64.zip";
+
+    public static string Directory { get; } = Store.IsOverridden
+        ? Path.Combine(Store.Directory, "ai")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HUB", "ai");
+
+    private static string ModelsDir => Path.Combine(Directory, "models");
+    private static string RuntimeDir => Path.Combine(Directory, "runtime", RuntimeBuild);
+    private static string ServerExe => Path.Combine(RuntimeDir, "llama-server.exe");
+    private static string SettingsFile => Path.Combine(Directory, "ai.json");
+    private static string DefaultModelPath => Path.Combine(ModelsDir, DefaultFile);
+
+    /// <summary>Etwas hat sich geändert (Download, geladen/entladen) – die Oberfläche holt sich <see cref="State"/>.</summary>
+    public static event Action? Changed;
+
+    private static readonly object Gate = new();
+    private static Download? _download;
+    private static string _error = "";
+
+    private static readonly HttpClient Http = CreateHttp();
+
+    private static HttpClient CreateHttp()
+    {
+        var handler = new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(30),
+            DefaultProxyCredentials = CredentialCache.DefaultCredentials // Firmen-Proxy
+        };
+        // Kein Gesamt-Zeitlimit (Modelle sind mehrere GB) – hängende Lesevorgänge bricht DownloadFile ab.
+        var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("HUB");
+        return http;
+    }
+
+    static LocalAi()
+    {
+        LlamaServer.Changed += () => Changed?.Invoke();
+    }
+
+    /* --------------------------------------------------------- einstellungen */
+
+    private static JsonObject Settings()
+    {
+        try
+        {
+            return File.Exists(SettingsFile) ? JsonNode.Parse(File.ReadAllText(SettingsFile)) as JsonObject ?? new JsonObject() : new JsonObject();
+        }
+        catch (Exception err)
+        {
+            Log.Line($"ki: ai.json nicht lesbar: {err.Message}");
+            return new JsonObject();
+        }
+    }
+
+    private static void SaveSettings(JsonObject settings)
+    {
+        System.IO.Directory.CreateDirectory(Directory);
+        var temp = SettingsFile + ".tmp";
+        File.WriteAllText(temp, settings.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temp, SettingsFile, true);
+    }
+
+    /// <summary>Gewähltes Modell – ohne Wahl das Standardmodell.</summary>
+    public static string ActiveModel
+    {
+        get
+        {
+            var chosen = Settings().Str("model");
+            return chosen.Length > 0 ? chosen : DefaultModelPath;
+        }
+    }
+
+    private static bool SamePath(string a, string b) =>
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsManaged(string path) =>
+        SamePath(Path.GetDirectoryName(path) ?? "", ModelsDir);
+
+    public static void Select(string path)
+    {
+        if (!path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+            throw new Exception("Modelldatei nicht gefunden");
+        var settings = Settings();
+        settings["model"] = Path.GetFullPath(path);
+        // Eigene Dateien ausserhalb des Modellordners merken, damit man zurückwechseln kann.
+        if (!IsManaged(path))
+        {
+            var custom = settings["custom"] as JsonArray ?? new JsonArray();
+            if (!custom.Any(c => SamePath(c.Str(), path))) custom.Add(Path.GetFullPath(path));
+            settings["custom"] = custom;
+        }
+        SaveSettings(settings);
+        Log.Line($"ki: Modell gewählt: {path}");
+        Changed?.Invoke();
+    }
+
+    /// <summary>Löscht ein heruntergeladenes Modell bzw. vergisst eine eigene Datei (die bleibt liegen).</summary>
+    public static void Remove(string path)
+    {
+        var settings = Settings();
+        if (settings.Str("model") is { Length: > 0 } chosen && SamePath(chosen, path)) settings.Remove("model");
+        if (settings["custom"] is JsonArray custom)
+        {
+            foreach (var entry in custom.Where(c => SamePath(c.Str(), path)).ToList()) custom.Remove(entry);
+        }
+        SaveSettings(settings);
+        if (IsManaged(path) && File.Exists(path))
+        {
+            if (LlamaServer.LoadedModel is { } loaded && SamePath(loaded, path)) LlamaServer.Stop("Modell entfernt");
+            File.Delete(path);
+            Log.Line($"ki: Modell gelöscht: {path}");
+        }
+        Changed?.Invoke();
+    }
+
+    /* ----------------------------------------------------------------- stand */
+
+    private static bool RuntimeReady => File.Exists(ServerExe);
+
+    public static JsonObject State()
+    {
+        var active = ActiveModel;
+        var models = new JsonArray();
+        var paths = new List<string>();
+        if (System.IO.Directory.Exists(ModelsDir))
+        {
+            paths.AddRange(System.IO.Directory.GetFiles(ModelsDir, "*.gguf")
+                .Where(p => !Path.GetFileName(p).StartsWith("mmproj", StringComparison.OrdinalIgnoreCase)));
+        }
+        foreach (var custom in Settings()["custom"] as JsonArray ?? new JsonArray())
+        {
+            if (custom.Str() is { Length: > 0 } p && !paths.Any(x => SamePath(x, p))) paths.Add(p);
+        }
+        foreach (var path in paths.OrderBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase))
+        {
+            var exists = File.Exists(path);
+            models.Add(new JsonObject
+            {
+                ["path"] = path,
+                ["name"] = Path.GetFileNameWithoutExtension(path),
+                ["size"] = exists ? new FileInfo(path).Length : 0,
+                ["exists"] = exists,
+                ["managed"] = IsManaged(path),
+                ["active"] = SamePath(path, active)
+            });
+        }
+
+        JsonObject? download;
+        string error;
+        lock (Gate)
+        {
+            download = _download is { } d
+                ? new JsonObject { ["label"] = d.Label, ["received"] = d.Received, ["total"] = d.Total }
+                : null;
+            error = _error;
+        }
+
+        return new JsonObject
+        {
+            ["dir"] = Directory,
+            ["runtimeReady"] = RuntimeReady,
+            ["model"] = new JsonObject
+            {
+                ["path"] = active,
+                ["name"] = Path.GetFileNameWithoutExtension(active),
+                ["exists"] = File.Exists(active),
+                ["isDefault"] = SamePath(active, DefaultModelPath)
+            },
+            ["defaultModel"] = $"{DefaultRepo}/{DefaultFile}",
+            ["models"] = models,
+            ["download"] = download,
+            ["error"] = error,
+            ["loaded"] = LlamaServer.LoadedModel is not null,
+            ["busy"] = LlamaServer.Busy,
+            ["idleMinutes"] = LlamaServer.IdleTimeout.TotalMinutes
+        };
+    }
+
+    /* ----------------------------------------------------------- einrichten */
+
+    /// <summary>
+    /// Beim Start: fehlt die Laufzeit oder das Standardmodell (solange es gewählt
+    /// ist), im Hintergrund herunterladen. Läuft schon ein Download, nichts tun.
+    /// </summary>
+    public static void EnsureInstalled()
+    {
+        var needRuntime = !RuntimeReady;
+        var needModel = !File.Exists(ActiveModel) && SamePath(ActiveModel, DefaultModelPath);
+        if (!needRuntime && !needModel) return;
+
+        Run(async ct =>
+        {
+            if (needRuntime) await InstallRuntime(ct);
+            if (needModel && !File.Exists(DefaultModelPath))
+            {
+                var url = $"https://huggingface.co/{DefaultRepo}/resolve/main/{DefaultFile}";
+                await DownloadFile(url, DefaultModelPath, $"Modell {Path.GetFileNameWithoutExtension(DefaultFile)}", ct);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Modell von Hugging Face laden. Angenommen werden der Link zum Repo
+    /// (huggingface.co/owner/repo, auch mit :Q4_K_M), zu einer Datei (…/blob/… oder
+    /// …/resolve/…) und „owner/repo“. Ist es schon da, wird es nur gewählt.
+    /// </summary>
+    public static async Task DownloadFromHuggingFace(string link)
+    {
+        lock (Gate)
+        {
+            if (_download is not null) throw new Exception("Es läuft schon ein Download – bitte warten oder abbrechen.");
+        }
+        var (url, fileName) = await ResolveHuggingFace(link);
+        var target = Path.Combine(ModelsDir, fileName);
+        if (File.Exists(target))
+        {
+            Select(target);
+            return;
+        }
+        Run(async ct =>
+        {
+            if (!RuntimeReady) await InstallRuntime(ct);
+            await DownloadFile(url, target, $"Modell {Path.GetFileNameWithoutExtension(fileName)}", ct);
+            Select(target);
+        });
+    }
+
+    public static void Cancel()
+    {
+        lock (Gate) _download?.Cancel.Cancel();
+    }
+
+    /// <summary>Beim Beenden des HUB: Modell entladen, Download anhalten (geht beim nächsten Start weiter).</summary>
+    public static void Shutdown()
+    {
+        Cancel();
+        LlamaServer.Stop("HUB beendet");
+    }
+
+    private static void Run(Func<CancellationToken, Task> work)
+    {
+        var cancel = new CancellationTokenSource();
+        lock (Gate)
+        {
+            if (_download is not null) return;
+            _download = new Download(cancel) { Label = "Vorbereiten …" };
+            _error = "";
+        }
+        Changed?.Invoke();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await work(cancel.Token);
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                Log.Line("ki: Download abgebrochen");
+            }
+            catch (Exception err)
+            {
+                Log.Line($"ki: Download FEHLER: {err.Message}");
+                lock (Gate) _error = err.Message;
+            }
+            finally
+            {
+                lock (Gate) _download = null;
+                cancel.Dispose();
+                Changed?.Invoke();
+            }
+        });
+    }
+
+    private static async Task InstallRuntime(CancellationToken ct)
+    {
+        var zip = Path.Combine(Directory, "runtime", $"llama-{RuntimeBuild}.zip");
+        await DownloadFile(RuntimeUrl, zip, "KI-Laufzeit (llama.cpp)", ct);
+        var unpack = RuntimeDir + ".part";
+        if (System.IO.Directory.Exists(unpack)) System.IO.Directory.Delete(unpack, true);
+        System.IO.Compression.ZipFile.ExtractToDirectory(zip, unpack);
+        if (!File.Exists(Path.Combine(unpack, "llama-server.exe"))) throw new Exception("llama-server.exe fehlt im Download");
+        if (System.IO.Directory.Exists(RuntimeDir)) System.IO.Directory.Delete(RuntimeDir, true);
+        System.IO.Directory.Move(unpack, RuntimeDir);
+        File.Delete(zip);
+        Log.Line($"ki: Laufzeit {RuntimeBuild} eingerichtet");
+    }
+
+    /// <summary>Lädt url nach target – über eine .part-Datei, die ein späterer Versuch fortsetzt.</summary>
+    private static async Task DownloadFile(string url, string target, string label, CancellationToken ct)
+    {
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var part = target + ".part";
+        var have = File.Exists(part) ? new FileInfo(part).Length : 0;
+        Log.Line($"ki: lade {url}{(have > 0 ? $" ab {have} Bytes" : "")}");
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (have > 0) request.Headers.Range = new RangeHeaderValue(have, null);
+        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            // .part ist schon vollständig (oder kaputt) – von vorn.
+            File.Delete(part);
+            await DownloadFile(url, target, label, ct);
+            return;
+        }
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new Exception("Kein Zugriff – das Modell ist geschützt (Anmeldung/Lizenz auf Hugging Face nötig).");
+        if (response.StatusCode == HttpStatusCode.NotFound) throw new Exception("Datei nicht gefunden (404).");
+        response.EnsureSuccessStatusCode();
+        if (have > 0 && response.StatusCode != HttpStatusCode.PartialContent) have = 0; // Server kann nicht fortsetzen
+
+        var total = response.Content.Headers.ContentLength is { } length ? have + length : 0;
+        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(target))!);
+        if (total > 0 && drive.AvailableFreeSpace < total - have + 512L * 1024 * 1024)
+            throw new Exception($"Zu wenig Speicherplatz auf {drive.Name} ({total / 1_000_000_000.0:0.0} GB nötig).");
+
+        lock (Gate)
+        {
+            if (_download is { } d)
+            {
+                d.Label = label;
+                d.Received = have;
+                d.Total = total;
+            }
+        }
+        Changed?.Invoke();
+
+        await using (var file = new FileStream(part, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, true))
+        await using (var stream = await response.Content.ReadAsStreamAsync(ct))
+        {
+            var buffer = new byte[1 << 20];
+            var received = have;
+            var lastReport = DateTime.UtcNow;
+            while (true)
+            {
+                // Hängt die Verbindung, nach einer Minute ohne Daten abbrechen (fortsetzbar).
+                using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                stall.CancelAfter(TimeSpan.FromMinutes(1));
+                int read;
+                try
+                {
+                    read = await stream.ReadAsync(buffer, stall.Token);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    throw new Exception("Keine Daten mehr vom Server – beim nächsten Versuch geht es dort weiter.");
+                }
+                if (read == 0) break;
+                await file.WriteAsync(buffer.AsMemory(0, read), ct);
+                received += read;
+                if ((DateTime.UtcNow - lastReport).TotalMilliseconds < 500) continue;
+                lastReport = DateTime.UtcNow;
+                lock (Gate)
+                {
+                    if (_download is { } d) d.Received = received;
+                }
+                Changed?.Invoke();
+            }
+            if (total > 0 && received < total) throw new Exception("Download unvollständig – beim nächsten Versuch geht es dort weiter.");
+        }
+
+        if (target.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !HasGgufMagic(part))
+        {
+            File.Delete(part);
+            throw new Exception("Die Datei ist kein GGUF-Modell.");
+        }
+        File.Move(part, target, true);
+        Log.Line($"ki: fertig {target}");
+    }
+
+    private static bool HasGgufMagic(string path)
+    {
+        using var file = File.OpenRead(path);
+        Span<byte> magic = stackalloc byte[4];
+        return file.Read(magic) == 4 && magic.SequenceEqual("GGUF"u8);
+    }
+
+    /* ---------------------------------------------------------- hugging face */
+
+    // Bevorzugte Quantisierungen, wenn ein Repo mehrere Dateien hat: gute Qualität bei wenig Speicher.
+    private static readonly string[] QuantOrder = ["Q4_K_M", "Q4_K_S", "IQ4_XS", "Q4_0", "Q5_K_M", "Q5_K_S", "Q6_K", "Q8_0"];
+
+    private static async Task<(string Url, string FileName)> ResolveHuggingFace(string link)
+    {
+        var text = link.Trim();
+        if (text.Length == 0) throw new Exception("Bitte einen Hugging-Face-Link einfügen.");
+        text = Regex.Replace(text, @"^(https?://)?(www\.)?(huggingface\.co|hf\.co)/", "", RegexOptions.IgnoreCase);
+        if (Regex.IsMatch(text, @"^https?://", RegexOptions.IgnoreCase)) throw new Exception("Das ist kein Hugging-Face-Link.");
+        text = text.Split('?', '#')[0].Trim('/');
+
+        var parts = text.Split('/');
+        if (parts.Length < 2) throw new Exception("Link nicht erkannt – erwartet z. B. huggingface.co/owner/modell-GGUF");
+        var owner = parts[0];
+        var repoAndQuant = parts[1].Split(':', 2);
+        var repo = repoAndQuant[0];
+        var quant = repoAndQuant.Length > 1 ? repoAndQuant[1] : "";
+        var repoPath = $"{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}";
+
+        // Direkter Link auf eine Datei: …/blob/main/x.gguf oder …/resolve/main/x.gguf
+        if (parts.Length >= 5 && parts[2] is "blob" or "resolve")
+        {
+            var file = string.Join('/', parts.Skip(4));
+            if (!file.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)) throw new Exception("Der Link zeigt nicht auf eine .gguf-Datei.");
+            return ($"https://huggingface.co/{repoPath}/resolve/{parts[3]}/{file}", Path.GetFileName(file));
+        }
+
+        var revision = parts.Length >= 4 && parts[2] == "tree" ? parts[3] : "main";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var response = await Http.GetAsync($"https://huggingface.co/api/models/{repoPath}/tree/{revision}?recursive=true", timeout.Token);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
+            throw new Exception($"Modell „{owner}/{repo}“ nicht gefunden (oder nur mit Anmeldung zugänglich).");
+        response.EnsureSuccessStatusCode();
+        var files = (JsonNode.Parse(await response.Content.ReadAsStringAsync()) as JsonArray ?? new JsonArray())
+            .Where(f => f.Str("type") == "file")
+            .Select(f => (Path: f.Str("path"), Size: f?["size"]?.GetValue<long>() ?? 0))
+            .Where(f => f.Path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
+                        && !Path.GetFileName(f.Path).StartsWith("mmproj", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (files.Count == 0) throw new Exception("In diesem Repo gibt es keine .gguf-Datei – bitte ein GGUF-Repo wählen.");
+
+        var single = files.Where(f => !Regex.IsMatch(f.Path, @"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase)).ToList();
+        if (single.Count == 0) throw new Exception("Nur mehrteilige Modelle in diesem Repo – die werden nicht unterstützt.");
+
+        bool Has(string path, string q) => Path.GetFileName(path).Contains(q, StringComparison.OrdinalIgnoreCase);
+        var pick = quant.Length > 0
+            ? single.Where(f => Has(f.Path, quant)).OrderBy(f => f.Size).FirstOrDefault()
+            : QuantOrder.Select(q => single.FirstOrDefault(f => Has(f.Path, q))).FirstOrDefault(f => f.Path is not null);
+        if (pick.Path is null)
+        {
+            if (quant.Length > 0) throw new Exception($"Keine Datei mit „{quant}“ in diesem Repo.");
+            pick = single.OrderBy(f => f.Size).First();
+        }
+        return ($"https://huggingface.co/{repoPath}/resolve/{revision}/{pick.Path}", Path.GetFileName(pick.Path));
+    }
+
+    /* -------------------------------------------------------------- aufgaben */
+
+    private const string ImprovePrompt =
+        "Du überarbeitest Kommentare für Tickets im IT-Service-Desk. " +
+        "Korrigiere Rechtschreibung, Grammatik und Zeichensetzung und formuliere den Text klar, freundlich und professionell. " +
+        "Behalte Inhalt, Fakten, Namen, Zahlen, Ticketnummern, Links und Erwähnungen in eckigen Klammern (z. B. [~name]) unverändert bei. " +
+        "Behalte die Sprache des Textes bei; Deutsch in Schweizer Rechtschreibung (ss statt ß). " +
+        "Behalte die Anrede bei (Du bleibt Du, Sie bleibt Sie). " +
+        "Erfinde nichts dazu und lass nichts Wichtiges weg; die Länge soll ungefähr gleich bleiben. " +
+        "Antworte ausschliesslich mit dem überarbeiteten Text – ohne Einleitung, Anführungszeichen oder Erklärung.";
+
+    /// <summary>Text verbessern. Liefert nur den neuen Text – gesendet wird hier nichts.</summary>
+    public static async Task<string> Improve(string text)
+    {
+        if (text.Trim().Length == 0) throw new Exception("Kein Text zum Verbessern.");
+        if (text.Length > 12_000) throw new Exception("Der Text ist zu lang für die KI.");
+        await EnsureReady();
+        var answer = await LlamaServer.Chat(ServerExe, ActiveModel, ImprovePrompt, text.Trim(), text.Length / 2 + 256);
+        return CleanAnswer(answer, text);
+    }
+
+    /// <summary>Wirft eine verständliche Meldung, wenn Laufzeit oder Modell (noch) fehlen.</summary>
+    private static Task EnsureReady()
+    {
+        string? progress;
+        lock (Gate)
+        {
+            progress = _download is { } d
+                ? d.Total > 0 ? $"{d.Label}: {d.Received * 100 / d.Total} %" : d.Label
+                : null;
+        }
+        var model = ActiveModel;
+        if (RuntimeReady && File.Exists(model)) return Task.CompletedTask;
+        if (progress is not null) throw new Exception($"Die KI wird noch heruntergeladen ({progress}) – bitte kurz warten.");
+        if (!File.Exists(model) && !SamePath(model, DefaultModelPath))
+            throw new Exception($"Das gewählte Modell fehlt: {model} – unter Einstellungen → KI ein anderes wählen.");
+        // Fehlt etwas und lädt nichts (z. B. erster Start ohne Netz): jetzt nachholen.
+        EnsureInstalled();
+        throw new Exception("Die KI wird gerade heruntergeladen – Fortschritt unter Einstellungen → KI.");
+    }
+
+    /// <summary>Was kleine Modelle gern dazuschreiben: Codeblock, Anführungszeichen, Denkspuren.</summary>
+    private static string CleanAnswer(string answer, string original)
+    {
+        var text = Regex.Replace(answer, @"<think>.*?</think>", "", RegexOptions.Singleline).Trim();
+        var fence = Regex.Match(text, @"^```[a-zA-Z]*\s*\n(.*?)\n?```$", RegexOptions.Singleline);
+        if (fence.Success) text = fence.Groups[1].Value.Trim();
+        var trimmed = original.Trim();
+        foreach (var (open, close) in new[] { ("\"", "\""), ("„", "“"), ("«", "»"), ("“", "”") })
+        {
+            if (text.Length > 1 && text.StartsWith(open) && text.EndsWith(close) && !trimmed.StartsWith(open))
+            {
+                text = text[open.Length..^close.Length].Trim();
+                break;
+            }
+        }
+        if (text.Length == 0) throw new Exception("Die KI hat keinen Text geliefert – bitte nochmals versuchen.");
+        return text;
+    }
+
+    private sealed class Download(CancellationTokenSource cancel)
+    {
+        public CancellationTokenSource Cancel { get; } = cancel;
+        public string Label { get; set; } = "";
+        public long Received { get; set; }
+        public long Total { get; set; }
+    }
+}

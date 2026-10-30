@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.7.0',
+    date: '30.10.2026',
+    items: [
+      ['Mit KI verbessern', 'Im Kommentarfeld eines Tickets korrigiert „✦ Mit KI verbessern“ Rechtschreibung und Formulierung. Der Text wird nur im Feld ersetzt – gesendet wird nichts, erst wenn du selbst auf „Intern senden“ oder „An Kunde senden“ klickst. „Rückgängig“ holt den ursprünglichen Text zurück.'],
+      ['KI läuft auf deinem PC', 'Das Sprachmodell (Gemma 4 E4B) läuft lokal – Ticketinhalte verlassen den Rechner nicht. Beim ersten Start lädt der HUB es im Hintergrund herunter (ca. 5 GB). Es wird erst bei der ersten Nutzung geladen und nach 2 Minuten ohne Nutzung wieder aus dem Speicher entfernt.'],
+      ['Einstellungen → KI', 'Zeigt den Download-Fortschritt und welches Modell aktiv ist. Eigene Modelle: Hugging-Face-Link einfügen und herunterladen oder eine .gguf-Datei vom PC wählen.']
+    ]
+  },
+  {
     version: '3.6.3',
     date: '30.10.2026',
     items: [
