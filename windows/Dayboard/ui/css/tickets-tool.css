@@ -331,6 +331,13 @@ button.tt-th:hover,
 .tt-send-state.info { color: var(--muted); }
 .tt-composer .btn:disabled { opacity: 0.6; cursor: default; }
 
+/* @-Erwähnung: Vorschläge über dem Kommentarfeld */
+.tt-composer { position: relative; }
+.tt-mention-list { position: absolute; left: 18px; bottom: calc(100% - 6px); z-index: 20; display: flex; flex-direction: column; min-width: 260px; max-width: calc(100% - 36px); padding: 4px; border-radius: 12px; background: var(--pop-bg); border: 1px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45); backdrop-filter: blur(18px); }
+.tt-mention-list[hidden] { display: none; }
+.tt-mention-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 10px; border: none; border-radius: 8px; background: none; color: var(--text); font-size: 12.5px; text-align: left; cursor: pointer; }
+.tt-mention-item.active, .tt-mention-item:hover { background: var(--hover); }
+
 /* ---- Stile */
 
 [data-style="glass"] .tt-modes,

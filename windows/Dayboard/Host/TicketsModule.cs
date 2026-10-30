@@ -35,6 +35,8 @@ internal static class TicketsModule
                 }
                 case "tickets.image":
                     return new JsonObject { ["ok"] = true, ["dataUrl"] = await jira.ImageDataUrl(Arg(0)) };
+                case "tickets.users":
+                    return new JsonObject { ["ok"] = true, ["users"] = await jira.SearchUsers(Arg(0), Arg(1)) };
                 case "tickets.comment":
                     await jira.AddComment(Arg(0), Arg(1), args.Count > 2 && args[2].Bool(false));
                     return new JsonObject { ["ok"] = true };

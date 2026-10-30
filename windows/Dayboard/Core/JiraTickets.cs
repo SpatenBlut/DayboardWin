@@ -271,6 +271,45 @@ public sealed partial class JiraClient
         return UserNames;
     }
 
+    /// <summary>
+    /// Benutzer zum Erwähnen (@ im Kommentarfeld): zuerst die, die das Ticket sehen
+    /// dürfen – sonst bekäme der Erwähnte nur eine Mail ohne Zugriff –, ohne
+    /// Treffer dort die allgemeine Suche. Höchstens 8.
+    /// </summary>
+    public async Task<JsonArray> SearchUsers(string key, string query)
+    {
+        var q = query.Trim();
+        if (q.Length == 0) return new JsonArray();
+        var term = Uri.EscapeDataString(q);
+        var urls = new List<string>();
+        if (IsIssueKey(key)) urls.Add($"{_baseUrl}/rest/api/2/user/viewissue/search?issueKey={key}&username={term}&maxResults=8");
+        urls.Add($"{_baseUrl}/rest/api/2/user/search?username={term}&maxResults=8");
+
+        foreach (var url in urls)
+        {
+            try
+            {
+                var users = (await GetJson(url) as JsonArray ?? new JsonArray())
+                    .Where(u => u is not null && u.Str("name").Length > 0 && u.Bool(true, "active"))
+                    .Take(8)
+                    .Select(u =>
+                    {
+                        var name = u.Str("name");
+                        var display = u.Str("displayName") is { Length: > 0 } d ? d : name;
+                        UserNames[name] = display;
+                        return (JsonNode?)new JsonObject { ["name"] = name, ["display"] = display, ["email"] = u.Str("emailAddress") };
+                    })
+                    .ToArray();
+                if (users.Length > 0) return new JsonArray(users);
+            }
+            catch (Exception err)
+            {
+                Log.Line($"tickets: Benutzersuche FEHLER ({err.Message})");
+            }
+        }
+        return new JsonArray();
+    }
+
     /// <summary>Verlauf: nur die Änderungen, die für die Bearbeitung zählen.</summary>
     private static JsonArray History(JsonNode issue)
     {

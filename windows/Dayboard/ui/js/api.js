@@ -72,6 +72,7 @@ export const api = {
   ticketDetail: (key) => call('tickets.detail', key),
   ticketApprovals: (keys) => call('tickets.approvals', keys),
   ticketImage: (url) => call('tickets.image', url),
+  ticketUsers: (key, query) => call('tickets.users', key, query),
   ticketComment: (key, body, isPublic) => call('tickets.comment', key, body, !!isPublic),
   aiState: () => call('ai.state'),
   aiImprove: (text) => callAi('ai.improve', text),

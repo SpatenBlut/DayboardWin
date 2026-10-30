@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.7.2',
+    date: '30.10.2026',
+    items: [
+      ['Mit @ erwähnen', 'Im Kommentarfeld eines Tickets „@“ und die ersten Buchstaben tippen – passende Kolleginnen und Kollegen erscheinen. Pfeiltasten und Enter (oder Klick) übernehmen den Namen. Beim Senden wird daraus eine echte Jira-Erwähnung, die Person wird benachrichtigt.'],
+      ['Neueste Kommentare oben', 'Der Verlauf im Ticket zeigt den neuesten Kommentar zuoberst, den ältesten zuunterst.']
+    ]
+  },
+  {
     version: '3.7.1',
     date: '30.10.2026',
     items: [

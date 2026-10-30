@@ -469,7 +469,7 @@ public static class LocalAi
     private const string ImprovePrompt =
         "You edit comments for IT service desk tickets. " +
         "Fix spelling, grammar and punctuation and make the text clear, friendly and professional. " +
-        "Keep content, facts, names, numbers, ticket keys, links and mentions in square brackets (like [~name]) unchanged. " +
+        "Keep content, facts, names, numbers, ticket keys, links and mentions (like @First Last or [~name]) unchanged." +
         "Keep the form of address (informal stays informal, formal stays formal). " +
         "Do not add anything and do not leave out anything important; keep roughly the same length. " +
         "LANGUAGE: {0} Never translate. " +

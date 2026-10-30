@@ -458,12 +458,12 @@ function approvalSection (approvals) {
 }
 
 /**
- * Kommentare in zeitlicher Reihenfolge – wie ein Gesprächsverlauf. Status- und
+ * Kommentare, der neueste oben, der älteste unten. Status- und
  * Bearbeiterwechsel (t.history) werden bewusst nicht gezeigt; sie bleiben in den
  * Daten für die Ticket-KI.
  */
 function timeline (t) {
-  const comments = [...t.comments].sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
+  const comments = [...t.comments].sort((a, b) => Date.parse(b.created) - Date.parse(a.created))
   const box = el('div', 'tt-timeline')
   if (!comments.length) box.appendChild(el('p', 'tt-muted', 'Noch keine Kommentare.'))
   for (const c of comments) {
@@ -479,17 +479,116 @@ function timeline (t) {
 }
 
 /**
+ * @-Erwähnungen im Kommentarfeld: „@ma“ tippen zeigt passende Jira-Benutzer,
+ * Pfeiltasten wählen, Enter/Tab/Klick übernimmt „@Anzeigename“. Beim Senden wird
+ * daraus [~benutzername] – so taggt Jira die Person wirklich (Benachrichtigung).
+ */
+function mentionPicker (text, t) {
+  const chosen = new Map() // Anzeigename → Benutzername
+  const list = el('div', 'tt-mention-list')
+  list.hidden = true
+  list.setAttribute('role', 'listbox')
+  let users = []
+  let active = 0
+  let range = null // Stelle von „@suche“ im Text
+  let timer = null
+  let seq = 0
+
+  const close = () => {
+    clearTimeout(timer)
+    seq++
+    list.hidden = true
+    users = []
+    range = null
+  }
+
+  function pick (user) {
+    if (!range || !user) return
+    const insert = `@${user.display} `
+    text.value = text.value.slice(0, range.start) + insert + text.value.slice(range.end)
+    const caret = range.start + insert.length
+    text.setSelectionRange(caret, caret)
+    chosen.set(user.display, user.name)
+    close()
+    text.focus()
+  }
+
+  function show () {
+    list.replaceChildren()
+    users.forEach((user, i) => {
+      const item = el('button', `tt-mention-item${i === active ? ' active' : ''}`)
+      item.type = 'button'
+      item.setAttribute('role', 'option')
+      item.append(el('b', null, user.display), el('span', 'tt-muted', user.email || user.name))
+      // mousedown statt click: das Textfeld behält den Fokus.
+      item.addEventListener('mousedown', (e) => { e.preventDefault(); pick(user) })
+      list.appendChild(item)
+    })
+    list.hidden = !users.length
+  }
+
+  text.addEventListener('input', () => {
+    const before = text.value.slice(0, text.selectionStart)
+    const m = /(^|\s)@([^\s@[\]]{2,30})$/.exec(before)
+    if (!m) return close()
+    clearTimeout(timer)
+    range = { start: before.length - m[2].length - 1, end: before.length }
+    const mine = ++seq
+    timer = setTimeout(async () => {
+      try {
+        const res = await api.ticketUsers(t.key, m[2])
+        if (mine !== seq) return
+        users = res.ok ? res.users : []
+        active = 0
+        show()
+      } catch (err) {
+        api.log(`erwähnung suchen FEHLER: ${err.message}`)
+      }
+    }, 220)
+  })
+
+  // Vor den übrigen Tasten-Handlern des Feldes registriert: solange die Liste
+  // offen ist, gehören Pfeile, Enter, Tab und Esc ihr.
+  text.addEventListener('keydown', (e) => {
+    if (list.hidden) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      active = (active + (e.key === 'ArrowDown' ? 1 : -1) + users.length) % users.length
+      show()
+    } else if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab') {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      pick(users[active])
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+    }
+  })
+  text.addEventListener('blur', () => setTimeout(close, 150))
+
+  return {
+    list,
+    /** @Anzeigename → [~benutzername] (längste Namen zuerst, falls einer im anderen steckt). */
+    toJira: (body) => [...chosen].sort((a, b) => b[0].length - a[0].length)
+      .reduce((out, [display, name]) => out.split(`@${display}`).join(`[~${name}]`), body),
+    reset: () => { chosen.clear(); close() }
+  }
+}
+
+/**
  * Kommentarfeld: links „Mit KI verbessern“ (lokale KI, ersetzt nur den Text), rechts
  * zwei Sende-Knöpfe – intern (nur Team) und an den Kunden (er bekommt eine Mail).
- * Strg+Enter sendet sicherheitshalber intern.
+ * Strg+Enter sendet sicherheitshalber intern. @ erwähnt jemanden (mentionPicker).
  */
 function composer (t) {
   const wrap = el('form', 'tt-composer')
   wrap.autocomplete = 'off'
   const text = el('textarea')
-  text.placeholder = 'Kommentar schreiben …  (Strg+Enter sendet intern)'
+  text.placeholder = 'Kommentar schreiben …  (@ erwähnt jemanden, Strg+Enter sendet intern)'
   text.rows = 3
   text.setAttribute('aria-label', 'Kommentar')
+  const mentions = mentionPicker(text, t)
 
   const improve = el('button', 'btn btn-ghost tt-ai-btn')
   improve.type = 'button'
@@ -506,7 +605,7 @@ function composer (t) {
 
   const foot = el('div', 'tt-composer-foot')
   foot.append(improve, status, internal, customer)
-  wrap.append(text, foot)
+  wrap.append(mentions.list, text, foot)
 
   /** kind: 'ok' (grün), 'problem' (rot) oder 'info' (grau). */
   const showStatus = (message, kind = 'ok') => {
@@ -551,7 +650,7 @@ function composer (t) {
   })
 
   async function send (isPublic) {
-    const body = text.value.trim()
+    const body = mentions.toJira(text.value.trim())
     if (improve.disabled || internal.disabled) return // KI arbeitet oder es wird schon gesendet
     if (!body) {
       text.focus()
@@ -563,6 +662,7 @@ function composer (t) {
       const res = await api.ticketComment(t.key, body, isPublic)
       if (!res.ok) throw new Error(res.error)
       text.value = ''
+      mentions.reset()
       showStatus(isPublic ? 'An Kunde gesendet ✓' : 'Intern gespeichert ✓')
       await loadDetail(t.key)
     } catch (err) {
@@ -681,7 +781,7 @@ function renderDetail () {
   }
 
   pane.replaceChildren(head, body)
-  // Oben beginnen (Melder, Beschreibung); der Verlauf folgt darunter, neueste Einträge zuletzt.
+  // Oben beginnen (Melder, Beschreibung); der Verlauf folgt darunter, neueste Kommentare zuerst.
   if (view.detail) pane.appendChild(composer(view.detail))
 }
 
