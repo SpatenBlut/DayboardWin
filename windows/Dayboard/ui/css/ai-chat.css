@@ -94,7 +94,6 @@
 
 .ac-thought { border-left: 2px solid var(--line); padding-left: 12px; }
 .ac-thought summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; list-style-position: outside; }
-.ac-thought summary.live { animation: pulse 1.6s ease-in-out infinite; }
 .ac-thought-text { margin-top: 6px; max-height: 280px; overflow: auto; color: var(--muted); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Antworttext (Markdown) */
@@ -178,6 +177,8 @@
 .ac-temp { width: 100%; margin: 4px 0 10px; accent-color: var(--accent); }
 .ac-system-field { margin-top: 4px; }
 .ac-system-field textarea { min-height: 96px; max-height: 300px; resize: vertical; font: inherit; font-size: 12px; line-height: 1.45; }
+/* Der Platzhalter ist die Standard-Anweisung, die gerade gilt – gut lesbar, nur etwas leiser als eigener Text. */
+.ac-system-field textarea::placeholder { color: var(--muted); opacity: 1; }
 
 /* ---- Stile */
 

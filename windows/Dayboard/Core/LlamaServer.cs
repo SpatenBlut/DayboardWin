@@ -21,6 +21,8 @@ internal static class LlamaServer
     /// <summary>Nach so langer Zeit ohne Anfrage entladen – null = nie (bleibt geladen, bis der HUB endet).</summary>
     public static TimeSpan? IdleTimeout { get; set; } = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(5);
+    // Kleinster Kontext, auf den --fit im automatischen Modus verkleinern darf.
+    private const int MinAutoContext = 32_768;
 
     // Eine Anfrage nach der anderen – Start, Antwort und Entladen laufen nie gleichzeitig.
     private static readonly SemaphoreSlim Gate = new(1, 1);
@@ -199,6 +201,15 @@ internal static class LlamaServer
         {
             info.ArgumentList.Add("-c");
             info.ArgumentList.Add(ctx.ToString());
+        }
+        else
+        {
+            // Automatisch: --fit verkleinert sonst den Kontext bis auf 4096, bevor es Schichten
+            // in den Arbeitsspeicher legt – bei grossen Modellen reicht das kaum für eine Frage.
+            // Lieber mindestens MinAutoContext behalten und einen Teil im RAM rechnen.
+            var train = Gguf.ContextLength(model);
+            info.ArgumentList.Add("--fit-ctx");
+            info.ArgumentList.Add((train > 0 ? Math.Min(train, MinAutoContext) : MinAutoContext).ToString());
         }
 
         var started = DateTime.UtcNow;

@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.10.1',
+    date: '03.11.2026',
+    items: [
+      ['Mehr Kontext bei grossen Modellen', 'Passt ein Modell nicht ganz auf die Grafikkarte, behält die KI im automatischen Modus jetzt mindestens 32’768 Tokens Kontext und rechnet dafür einen Teil im Arbeitsspeicher – statt den Kontext auf 4’096 zu kürzen, wo kaum eine längere Frage hineinpasst.'],
+      ['Warnung bei 1–3 Bit', 'In der Modellsuche sind stark verkleinerte Dateien (IQ1, Q2, Q3 …) als „wenige Bit – schwächer“ markiert.'],
+      ['Ruhiger und lesbarer', '„Denkt nach …“ blinkt nicht mehr, und die Standard-Anweisung im Chat ist besser lesbar.']
+    ]
+  },
+  {
     version: '3.10.0',
     date: '03.11.2026',
     items: [

@@ -368,6 +368,11 @@ function filesNode (repo, ai) {
     name.append(el('b', null, f.quant || f.name), el('span', 'ai-muted', gb(f.size)))
     row.appendChild(name)
     if (f.recommended) row.appendChild(el('span', 'ai-badge', 'Empfohlen'))
+    // 1–3 Bit: passt zwar, aber das Modell wird spürbar dümmer.
+    if (/(^|-)I?Q[1-3](_|$)/.test(f.quant)) {
+      const low = row.appendChild(el('span', 'ai-fit warn', 'wenige Bit – schwächer'))
+      low.title = 'Stark verkleinert: passt in weniger Speicher, macht aber deutlich mehr Fehler. Lieber ab 4 Bit (Q4_…, IQ4_…).'
+    }
     const [kind, text] = FIT[f.fit] || FIT.big
     row.appendChild(el('span', `ai-fit ${kind}`, text))
     const local = ai.models.find((m) => m.managed && m.name === f.name)

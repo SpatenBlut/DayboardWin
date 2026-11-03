@@ -211,7 +211,6 @@ function paintAnswer (msg) {
     if (p.thought.open !== open) p.thought.open = open
     const time = thinkingNow ? Date.now() - live.thinkStart : msg.stats?.thinkMs ?? (live && live.thinkEnd - live.thinkStart)
     p.summary.textContent = thinkingNow ? `Denkt nach … ${ms(time)}` : `Gedacht ${ms(time)}`
-    p.summary.classList.toggle('live', thinkingNow)
     if (p.thoughtText.textContent !== msg.thinking) p.thoughtText.textContent = msg.thinking
   }
 
