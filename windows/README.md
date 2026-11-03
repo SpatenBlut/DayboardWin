@@ -18,7 +18,7 @@ Jira-Tickets, Meetings und Todos in einem Fenster.
 | KI-Chats (je Chat eine Datei) | `%APPDATA%\HUB\chats` | **nein** |
 | Tägliche Sicherung (30 Tage) | `%APPDATA%\HUB\backup` | nein |
 | Jira-Anmeldung im Ticket-Fenster | `%LOCALAPPDATA%\Dayboard-WebView2` | nein |
-| Lokale KI (llama.cpp, Modelle, Wahl in `ai.json`) | `%LOCALAPPDATA%\HUB\ai` | nein |
+| Lokale KI (llama.cpp, Modelle, Wahl in `ai.json`), Cloud-Anbieter (Schlüssel mit DPAPI verschlüsselt in `ai.json`) | `%LOCALAPPDATA%\HUB\ai` | nein |
 | Programm | `%LOCALAPPDATA%\Dayboard\current` | ja – nur das |
 
 Dieselben Dateien und Formate wie die macOS-App (und die frühere Electron-Fassung)
@@ -138,7 +138,9 @@ Dayboard/
                    Bridge (Oberfläche ↔ C#), TicketWindow, Native (Fenster/Win32)
   Core/            Store (Dateien, Sicherung, Log), ConfigService, JiraClient,
                    Notifications, Calendar (Outlook COM, Zeitraum), IcsParser,
-                   SystemServices (Autostart, Browser, Übernahme), Updater
+                   SystemServices (Autostart, Browser, Übernahme), Updater,
+                   LocalAi/LlamaServer (lokale KI), CloudAi (Anbieter mit
+                   API-Schlüssel), ChatReply (gestreamte Antworten), ChatStore
   ui/              index.html, css/ und js/ (je eine Datei pro Bereich,
                    z. B. tickets.js, ticket-sort.js, settings-lists.js)
 release.ps1        Bauen, verpacken, auf GitHub veröffentlichen

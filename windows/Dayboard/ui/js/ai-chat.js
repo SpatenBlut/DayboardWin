@@ -1,5 +1,5 @@
 // Werkzeug „KI-Chat“: mit der lokalen KI (llama-server, siehe Core/LocalAi.cs)
-// chatten. Die Antwort kommt live als Stream (Ereignis „ai.chat“); unter jeder
+// oder einem Cloud-Anbieter mit eigenem API-Schlüssel (Core/CloudAi.cs) chatten. Die Antwort kommt live als Stream (Ereignis „ai.chat“); unter jeder
 // Antwort und rechts in der Leiste stehen die Messwerte: Tempo, Tokens,
 // Denkzeit, Zeit bis zum ersten Token, Laden des Modells, belegter Kontext.
 // Der Verlauf lebt nur im Speicher – nach einem Neustart beginnt ein neuer Chat.
@@ -256,9 +256,10 @@ function metaRow (msg, live) {
   row.appendChild(chip(`Gesamt ${ms(s.totalMs)}`, 'Vom Absenden bis zum letzten Zeichen'))
   if (s.promptTokens != null) {
     const cached = s.cachedTokens ? ` · ${num(s.cachedTokens)} aus dem Zwischenspeicher` : ''
-    row.appendChild(chip(`Gelesen ${num(s.promptTokens)} Tok. · ${tps(s.promptTps)}/s`, `Neu verarbeiteter Verlauf (Prompt)${cached}`))
+    row.appendChild(chip(`Gelesen ${num(s.promptTokens)} Tok.${s.promptTps ? ` · ${tps(s.promptTps)}/s` : ''}`, `Neu verarbeiteter Verlauf (Prompt)${cached}`))
   }
   if (s.loadMs != null) row.appendChild(chip(`Modell geladen ${ms(s.loadMs)}`, 'Das Modell war nicht im Speicher und wurde zuerst geladen', 'load'))
+  if (s.cloud) row.appendChild(chip(s.model || 'Cloud', `Über ${s.cloud} beantwortet – Tempo inkl. Netz`))
   if (s.stopped) row.appendChild(chip('abgebrochen', null, 'warn'))
   if (s.finish === 'length') row.appendChild(chip('Kontext voll – gekürzt', 'Für längere Antworten einen neuen Chat beginnen', 'warn'))
   if (msg.content) row.appendChild(copyButton(() => msg.content))
@@ -303,7 +304,8 @@ function renderSide () {
   )
 
   // Kontext: wie voll der Verlauf ist (danach muss ein neuer Chat her).
-  const ctxSize = last?.ctxSize || chat.ai?.loadedCtx || chat.ai?.model?.maxCtx || 0
+  const cloud = chat.ai?.cloud
+  const ctxSize = last?.ctxSize || (cloud ? cloud.ctx : chat.ai?.loadedCtx || chat.ai?.model?.maxCtx) || 0
   const used = last?.ctxUsed || 0
   const meter = el('div', 'ac-meter')
   const fill = meter.appendChild(el('span'))
@@ -311,7 +313,9 @@ function renderSide () {
   meter.classList.toggle('full', !!ctxSize && used / ctxSize > 0.85)
   const context = card('Kontext', meter,
     stat('Belegt', ctxSize ? `${num(used)} / ${num(ctxSize)}` : num(used), 'Verlauf und letzte Antwort in Tokens'),
-    stat('Einstellung', chat.ai?.ctx ? `${num(chat.ai.ctx)} Tok.` : 'automatisch', 'Einstellungen → KI'))
+    cloud
+      ? stat('Anbieter', cloud.host, `${cloud.label} – was du schreibst, geht dorthin`)
+      : stat('Einstellung', chat.ai?.ctx ? `${num(chat.ai.ctx)} Tok.` : 'automatisch', 'Einstellungen → KI'))
 
   const session = card('Diese Unterhaltung',
     stat('Antworten', num(answers.length)),
@@ -326,7 +330,7 @@ function renderSide () {
   if (last) {
     parts.push(card('Letzte Antwort',
       stat('Erzeugen', `${tps(last.genTps)} Tok./s`, `${num(last.genTokens)} Tokens in ${ms(last.genMs)}`),
-      stat('Verlauf lesen', `${tps(last.promptTps)} Tok./s`, `${num(last.promptTokens)} Tokens in ${ms(last.promptMs)}`),
+      ...(last.promptTps ? [stat('Verlauf lesen', `${tps(last.promptTps)} Tok./s`, `${num(last.promptTokens)} Tokens in ${ms(last.promptMs)}`)] : [stat('Verlauf neu', `${num(last.promptTokens)} Tok.`)]),
       stat('Aus Zwischenspeicher', `${num(last.cachedTokens)} Tok.`, 'Schon bekannter Verlauf muss nicht neu gelesen werden'),
       stat('Erstes Token', ms(last.ttftMs)),
       stat('Denken', last.thinkMs != null ? `${ms(last.thinkMs)} · ${num(last.thinkTokens)} Tok.` : 'aus'),
@@ -334,10 +338,10 @@ function renderSide () {
       ...(last.loadMs != null ? [stat('Modell laden', ms(last.loadMs))] : [])
     ))
   }
-  parts.push(memoryCard())
+  if (!cloud) parts.push(memoryCard())
   $('ac-side').replaceChildren(...parts)
 
-  state.chat = { answers: answers.length, tps: sum('genMs') ? sum('genTokens') / (sum('genMs') / 1000) : 0 }
+  state.chat = { answers: answers.length, tps: sum('genMs') ? sum('genTokens') / (sum('genMs') / 1000) : 0, cloud: cloud?.label || '' }
 }
 
 const gib = (mib) => mib >= 1024 ? `${num(mib / 1024, 1)} GB` : `${num(mib)} MB`
@@ -429,10 +433,14 @@ let modelsShape = ''
 
 function renderModel () {
   const ai = chat.ai
+  const cloud = ai?.cloud
   let text = ''
   let status = 'off'
   if (ai) {
-    if (ai.download) {
+    if (cloud) {
+      text = ai.busy ? 'arbeitet' : `Cloud – Texte gehen an ${cloud.host}`
+      status = ai.busy ? 'busy' : 'cloud'
+    } else if (ai.download) {
       const pct = ai.download.total ? ` ${Math.floor((ai.download.received / ai.download.total) * 100)} %` : ''
       text = `wird heruntergeladen${pct}`
       status = 'busy'
@@ -451,19 +459,30 @@ function renderModel () {
   }
   $('ac-model-status').textContent = text
   $('ac-dot').className = `ac-dot ${status}`
-  $('ac-unload').hidden = !ai?.loaded || ai.busy
+  $('ac-unload').hidden = !ai?.loaded || ai.busy || !!cloud
+  $('ac-model-status').title = cloud ? 'Was du hier schreibst, geht an diesen Anbieter. Lokal bleibt es nur mit einem lokalen Modell.' : ''
 
   // Auswahl nur neu bauen, wenn sich die Modelle ändern – sonst flackert das Menü.
+  // Lokale Modelle zuerst, dann die Cloud-Modelle („Anbieter · Modell“).
   const models = (ai?.models || []).filter((m) => m.exists)
-  const shape = JSON.stringify([models.map((m) => m.path), ai?.model?.path])
+  const remote = (ai?.providers || []).flatMap((p) => p.shown.map((id) => [`cloud:${p.id}/${id}`, `${p.name} · ${id}`]))
+  const current = cloud ? `cloud:${cloud.id}` : ai?.model?.path || ''
+  const shape = JSON.stringify([models.map((m) => m.path), ai?.model?.path, remote, current])
   if (shape !== modelsShape) {
     modelsShape = shape
     const options = models.map((m) => [m.path, m.name])
     if (ai?.model && !models.some((m) => m.active)) options.unshift([ai.model.path, ai.model.name || 'Kein Modell'])
-    const pick = select('ac-model', options.length ? options : [['', 'Kein Modell']], ai?.model?.path || '')
+    options.push(...remote)
+    const pick = select('ac-model', options.length ? options : [['', 'Kein Modell']], current)
     pick.querySelector('select').addEventListener('change', async (e) => {
+      const value = e.target.value
       try {
-        const res = await api.aiSelect(e.target.value)
+        let res
+        if (value.startsWith('cloud:')) res = await api.aiChatModel(value.slice(6))
+        else {
+          if (chat.ai?.cloud) res = await api.aiChatModel('')
+          if (res?.ok !== false && value !== chat.ai?.model?.path) res = await api.aiSelect(value)
+        }
         if (res?.ok === false) throw new Error(res.error)
       } catch (err) {
         api.log(`ki-chat modell wählen FEHLER: ${err.message}`)
@@ -555,7 +574,7 @@ async function saveChat () {
       title: title.length > 70 ? `${title.slice(0, 68)}…` : title,
       created: chat.created,
       updated: now,
-      model: chat.ai?.model?.name || '',
+      model: chat.ai?.cloud?.label || chat.ai?.model?.name || '',
       messages: chat.messages.map(stored)
     })
     if (res?.ok === false) throw new Error(res.error)
@@ -599,7 +618,8 @@ async function openChat (id) {
 function renderLog () {
   const log = $('ac-log')
   if (!chat.messages.length) {
-    log.replaceChildren(el('div', 'ac-empty', 'Neue Unterhaltung – läuft lokal auf diesem PC.'))
+    const cloud = chat.ai?.cloud
+    log.replaceChildren(el('div', 'ac-empty', cloud ? `Neue Unterhaltung – über ${cloud.label}. Was du schreibst, geht an ${cloud.host}.` : 'Neue Unterhaltung – läuft lokal auf diesem PC.'))
     return
   }
   log.replaceChildren(...chat.messages.map(messageNode))
@@ -649,10 +669,12 @@ on('ai.chat', (e) => {
 })
 
 on('ai.state', (ai) => {
+  const switched = (chat.ai?.cloud?.id || '') !== (ai.cloud?.id || '')
   chat.ai = ai
   renderModel()
   renderOptions()
   if (!chat.current) renderSide()
+  if (switched && !chat.messages.length) renderLog() // Hinweis lokal/Cloud im leeren Chat
 })
 
 function historyFor (except) {
@@ -796,6 +818,7 @@ export function initAiChat () {
     renderModel()
     renderOptions()
     renderSide()
+    if (!chat.messages.length) renderLog()
   }).catch(() => {})
   const activate = () => {
     refresh()

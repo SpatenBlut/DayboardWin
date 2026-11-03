@@ -31,7 +31,7 @@ const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="
 const TOOLS = [
   { id: 'dayboard', title: 'Dayboard', desc: 'Tickets, Meetings und Todos an einem Ort.', size: 'large', icon: DAYBOARD_ICON, stats: dayboardStats },
   { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf und Kommentaren.', size: 'wide', icon: TICKETS_ICON, stats: ticketsStats },
-  { id: 'chat', title: 'KI-Chat', desc: 'Mit der lokalen KI chatten – läuft auf diesem PC. Zeigt Tempo, Tokens und Denkzeit.', size: 'wide', icon: CHAT_ICON, stats: chatStats },
+  { id: 'chat', title: 'KI-Chat', desc: 'Mit der lokalen KI chatten – oder über einen Cloud-Anbieter wie DeepSeek. Zeigt Tempo, Tokens und Denkzeit.', size: 'wide', icon: CHAT_ICON, stats: chatStats },
   { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Tickets automatisch analysieren und lösen lassen.', size: 'wide', icon: AI_ICON, soon: true }
 ]
 
@@ -122,8 +122,8 @@ function ticketsStats () {
 }
 
 function chatStats () {
-  const { answers, tps } = state.chat
-  if (!answers) return [['lokal', 'nichts verlässt den PC']]
+  const { answers, tps, cloud } = state.chat
+  if (!answers) return cloud ? [['Cloud', cloud]] : [['lokal', 'nichts verlässt den PC']]
   return [[tps.toLocaleString('de-CH', { maximumFractionDigits: 1 }), 'Tokens/s im Schnitt'], [String(answers), answers === 1 ? 'Antwort' : 'Antworten']]
 }
 

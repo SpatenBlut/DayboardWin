@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.10.0',
+    date: '03.11.2026',
+    items: [
+      ['Modelle suchen', 'Unter Einstellungen → KI lassen sich Modelle direkt auf Hugging Face suchen. Ein Klick zeigt alle Grössen mit Einschätzung für diesen PC: passt auf die Grafikkarte, teils im Arbeitsspeicher (langsamer) oder zu gross – die empfohlene ist markiert. „Laden“ holt sie.'],
+      ['Cloud-Anbieter', 'Mit eigenem API-Schlüssel lassen sich DeepSeek, OpenRouter, OpenAI oder jede OpenAI-kompatible Adresse einbinden. Deren Modelle stehen dann im KI-Chat oben in der Auswahl – mit denselben Messwerten.'],
+      ['Klar, was den PC verlässt', 'Ist ein Cloud-Modell gewählt, steht oben im Chat, wohin die Texte gehen. „Mit KI verbessern“ bei Tickets bleibt immer lokal. Der Schlüssel wird mit Windows verschlüsselt gespeichert und nur gekürzt angezeigt.'],
+      ['Codeblöcke kopieren', 'Beim Markieren einer Antwort wird die Kopfzeile von Codeblöcken nicht mehr mitkopiert.']
+    ]
+  },
+  {
     version: '3.9.0',
     date: '03.11.2026',
     items: [

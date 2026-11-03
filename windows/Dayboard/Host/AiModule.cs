@@ -52,6 +52,33 @@ internal static class AiModule
                 case "ai.chatStop":
                     LocalAi.StopChat();
                     break;
+                case "ai.hfSearch":
+                {
+                    var found = await LocalAi.SearchHuggingFace(Arg(0));
+                    found["ok"] = true;
+                    return found;
+                }
+                case "ai.hfFiles":
+                {
+                    var files = await LocalAi.HuggingFaceFiles(Arg(0));
+                    files["ok"] = true;
+                    return files;
+                }
+                case "ai.providerSave":
+                    await CloudAi.Save(args.Count > 0 && args[0] is JsonObject provider ? (JsonObject)provider.DeepClone() : new JsonObject());
+                    break;
+                case "ai.providerRefresh":
+                    await CloudAi.Refresh(Arg(0));
+                    break;
+                case "ai.providerRemove":
+                    CloudAi.Remove(Arg(0));
+                    break;
+                case "ai.providerShow":
+                    CloudAi.Show(Arg(0), Arg(1), args.Count > 2 && args[2].Bool(false));
+                    break;
+                case "ai.chatModel":
+                    CloudAi.SetChatModel(Arg(0));
+                    break;
                 case "ai.download":
                     await LocalAi.DownloadFromHuggingFace(Arg(0));
                     break;

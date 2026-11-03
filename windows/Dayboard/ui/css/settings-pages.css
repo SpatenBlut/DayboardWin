@@ -238,3 +238,30 @@
 .ai-link-row .btn:disabled { opacity: 0.5; cursor: default; }
 .ai-idle-label { flex: none; }
 .ai-memory { margin-top: 10px; }
+.ai-sub { margin: 14px 0 6px; font-size: 11.5px; font-weight: 650; color: var(--faint); }
+.ai-pc { margin: 8px 0 0; }
+.ai-hits { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 460px; overflow-y: auto; }
+.ai-hit { border-radius: 10px; background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.ai-hit.open { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.ai-hit-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px 7px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ai-hit-arrow { color: var(--faint); font-size: 11px; }
+.ai-files { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 8px; }
+.ai-files > p { margin: 4px 4px 0; }
+.ai-file { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; border-radius: 8px; border-top: 1px solid color-mix(in srgb, var(--line) 40%, transparent); }
+.ai-file .btn { padding: 4px 12px; }
+.ai-file .btn:disabled { opacity: 0.5; cursor: default; }
+.ai-fit { font-size: 11px; white-space: nowrap; }
+.ai-fit.ok { color: var(--green); }
+.ai-fit.warn { color: var(--amber); }
+.ai-fit.problem { color: var(--red); }
+.ai-badge.warn { color: var(--amber); background: color-mix(in srgb, var(--amber) 16%, transparent); }
+.ai-provider { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 11.5px; background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.ai-chip-x { border: 0; background: none; color: var(--faint); cursor: pointer; font-size: 13px; line-height: 1; padding: 0 4px; border-radius: 50%; }
+.ai-chip-x:hover { color: var(--red); }
+.ai-provider-new { display: flex; flex-direction: column; gap: 8px; }
+.ai-provider-new .ai-sub { margin-top: 0; }
+.ai-kind-field { flex: 0 0 190px; margin-top: 0; }
+.ai-link-btn { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: 11.5px; cursor: pointer; }
+.ai-link-btn:hover { text-decoration: underline; }

@@ -61,6 +61,7 @@
 .ac-dot.on { background: var(--green); box-shadow: 0 0 8px color-mix(in srgb, var(--green) 60%, transparent); }
 .ac-dot.busy { background: var(--amber); animation: pulse 1.2s ease-in-out infinite; }
 .ac-dot.problem { background: var(--red); }
+.ac-dot.cloud { background: var(--accent); }
 
 .ac-think { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; cursor: pointer; }
 .ac-think input { position: absolute; opacity: 0; pointer-events: none; }
@@ -113,7 +114,7 @@
 .ac-text code { padding: 1px 5px; border-radius: 5px; background: var(--panel-3); font: 12px/1.4 "Cascadia Code", Consolas, monospace; }
 
 .ac-code { margin: 0 0 10px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line-soft); overflow: hidden; }
-.ac-code-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--line-soft); color: var(--faint); font-size: 11px; }
+.ac-code-head { display: flex; user-select: none; align-items: center; justify-content: space-between; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--line-soft); color: var(--faint); font-size: 11px; }
 .ac-code > code { display: block; padding: 10px 12px; background: none; overflow: auto; white-space: pre; }
 .ac-table { margin: 0 0 10px; overflow: auto; }
 .ac-table table { border-collapse: collapse; font-size: 12.5px; }

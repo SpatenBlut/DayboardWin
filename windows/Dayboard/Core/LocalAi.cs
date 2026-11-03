@@ -69,7 +69,7 @@ public static class LocalAi
 
     /* --------------------------------------------------------- einstellungen */
 
-    private static JsonObject Settings()
+    internal static JsonObject Settings()
     {
         try
         {
@@ -82,13 +82,15 @@ public static class LocalAi
         }
     }
 
-    private static void SaveSettings(JsonObject settings)
+    internal static void SaveSettings(JsonObject settings)
     {
         System.IO.Directory.CreateDirectory(Directory);
         var temp = SettingsFile + ".tmp";
         File.WriteAllText(temp, settings.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         File.Move(temp, SettingsFile, true);
     }
+
+    internal static void NotifyChanged() => Changed?.Invoke();
 
     /// <summary>Gewähltes Modell – ohne Wahl das Standardmodell.</summary>
     public static string ActiveModel
@@ -267,12 +269,15 @@ public static class LocalAi
             ["download"] = download,
             ["error"] = error,
             ["loaded"] = LlamaServer.LoadedModel is not null,
-            ["busy"] = LlamaServer.Busy,
+            ["busy"] = LlamaServer.Busy || CloudAi.Busy,
             ["idleMinutes"] = LlamaServer.IdleTimeout?.TotalMinutes ?? 0,
             ["system"] = settings.Str("system"),
-            ["defaultSystem"] = ChatPrompt,
+            ["defaultSystem"] = settings.Str("chatModel").Length > 0 ? CloudPrompt : ChatPrompt,
             ["temperature"] = Temperature(settings),
-            ["memory"] = LlamaServer.Memory
+            ["memory"] = LlamaServer.Memory,
+            ["cloud"] = CloudAi.Target(settings),
+            ["providers"] = CloudAi.State(settings),
+            ["presets"] = CloudAi.PresetList()
         };
     }
 
@@ -533,6 +538,102 @@ public static class LocalAi
         return ($"https://huggingface.co/{repoPath}/resolve/{revision}/{pick.Path}", Path.GetFileName(pick.Path));
     }
 
+    /// <summary>
+    /// Suche nach GGUF-Modellen auf Hugging Face, meistgeladene zuerst (leer = die
+    /// beliebtesten). Dazu Grafikkarte und Arbeitsspeicher, damit die Oberfläche
+    /// abschätzen kann, was passt.
+    /// </summary>
+    public static async Task<JsonObject> SearchHuggingFace(string query)
+    {
+        var q = query.Trim();
+        if (q.Length > 100) throw new Exception("Suchbegriff zu lang.");
+        var url = "https://huggingface.co/api/models?filter=gguf&sort=downloads&direction=-1&limit=30"
+                  + "&expand[]=downloads&expand[]=likes&expand[]=lastModified&expand[]=gated"
+                  + (q.Length > 0 ? $"&search={Uri.EscapeDataString(q)}" : "");
+        var list = await GetJson(url) as JsonArray ?? new JsonArray();
+        var results = new JsonArray();
+        foreach (var m in list.OfType<JsonObject>())
+        {
+            results.Add(new JsonObject
+            {
+                ["id"] = m.Str("id"),
+                ["downloads"] = m.Int(0, "downloads"),
+                ["likes"] = m.Int(0, "likes"),
+                ["updated"] = m.Str("lastModified"),
+                // false = frei; "auto"/"manual" = nur mit Anmeldung und Zustimmung auf Hugging Face
+                ["gated"] = !(m["gated"] is JsonValue g && g.TryGetValue<bool>(out var open) && !open)
+            });
+        }
+        return new JsonObject { ["results"] = results, ["hardware"] = Hardware.Info() };
+    }
+
+    private static readonly Regex QuantName = new(@"(?:^|[-_.])((?:UD-)?(?:I?Q\d(?:_[A-Z0-9]+)*|BF16|F16|F32|MXFP4(?:_[A-Z0-9]+)*))(?=[-.]|$)", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Die .gguf-Dateien eines Repos mit Grösse, Quantisierung und ob sie auf diesen
+    /// PC passen (siehe <see cref="Hardware.Fit"/>). Empfohlen: unter den Dateien mit
+    /// mindestens 4 Bit (darunter leidet die Qualität stark) die grösste, die ganz auf
+    /// die Grafikkarte passt – sonst die kleinste, die überhaupt läuft.
+    /// </summary>
+    public static async Task<JsonObject> HuggingFaceFiles(string repo)
+    {
+        if (!Regex.IsMatch(repo, @"^[\w.-]+/[\w.-]+$")) throw new Exception("Ungültiges Modell.");
+        var tree = await GetJson($"https://huggingface.co/api/models/{repo}/tree/main?recursive=true") as JsonArray ?? new JsonArray();
+        var all = tree.OfType<JsonObject>()
+            .Where(f => f.Str("type") == "file" && f.Str("path").EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
+                        && !Regex.IsMatch(Path.GetFileName(f.Str("path")), "^(mmproj|mtp-)|imatrix", RegexOptions.IgnoreCase))
+            .ToList();
+        var split = all.Count(f => Regex.IsMatch(f.Str("path"), @"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase));
+        var files = all.Where(f => !Regex.IsMatch(f.Str("path"), @"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase))
+            .Select(f =>
+            {
+                var path = f.Str("path");
+                var size = f["lfs"]?["size"]?.GetValue<long>() ?? f["size"]?.GetValue<long>() ?? 0;
+                var quant = QuantName.Match(Path.GetFileNameWithoutExtension(path));
+                return new JsonObject
+                {
+                    ["path"] = path,
+                    ["name"] = Path.GetFileNameWithoutExtension(path),
+                    ["quant"] = quant.Success ? quant.Groups[1].Value.ToUpperInvariant() : "",
+                    ["size"] = size,
+                    ["fit"] = Hardware.Fit(size),
+                    ["installed"] = File.Exists(Path.Combine(ModelsDir, Path.GetFileName(path)))
+                };
+            })
+            .OrderBy(f => f.Str("path").Contains('/'))
+            .ThenBy(f => f["size"]!.GetValue<long>())
+            .ToList();
+
+        // 4 bis 8 Bit: Q4_K_M, IQ4_XS, Q5_K_S, Q6_K, Q8_0 … – nicht 1–3 Bit und nicht F16/F32.
+        static bool Good(JsonObject f) => Regex.Match(f.Str("quant"), @"I?Q(\d)") is { Success: true } m && m.Groups[1].Value[0] is >= '4' and <= '8';
+        var best = files.Where(f => Good(f) && f.Str("fit") == "gpu").MaxBy(f => f["size"]!.GetValue<long>())
+                   ?? files.Where(f => Good(f) && f.Str("fit") == "mixed").MinBy(f => f["size"]!.GetValue<long>());
+        if (best is not null) best["recommended"] = true;
+        return new JsonObject
+        {
+            ["files"] = new JsonArray(files.Select(f => (JsonNode)f).ToArray()),
+            ["split"] = split,
+            ["hardware"] = Hardware.Info()
+        };
+    }
+
+    private static async Task<JsonNode?> GetJson(string url)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            using var response = await Http.GetAsync(url, timeout.Token);
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
+                throw new Exception("Nicht gefunden (oder nur mit Anmeldung auf Hugging Face zugänglich).");
+            response.EnsureSuccessStatusCode();
+            return JsonNode.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+        }
+        catch (Exception err) when (err is HttpRequestException or TaskCanceledException)
+        {
+            throw new Exception($"Hugging Face nicht erreichbar: {err.Message}");
+        }
+    }
+
     /* -------------------------------------------------------------- aufgaben */
 
     // Bewusst auf Englisch und ohne deutsche Beispiele: eine deutsche Anweisung zieht
@@ -568,6 +669,12 @@ public static class LocalAi
         "Always answer in the language of the user's last message. " +
         "Be concise and use Markdown (lists, **bold**, `code`, code blocks) where it helps.";
 
+    // Für Cloud-Anbieter – ohne „läuft lokal“.
+    private const string CloudPrompt =
+        "You are a helpful assistant. " +
+        "Always answer in the language of the user's last message. " +
+        "Be concise and use Markdown (lists, **bold**, `code`, code blocks) where it helps.";
+
     /// <summary>Stücke der laufenden Chat-Antwort (Laden, Text, Denkspur) – die Oberfläche zeigt sie live.</summary>
     public static event Action<JsonObject>? ChatProgress;
 
@@ -575,13 +682,15 @@ public static class LocalAi
 
     /// <summary>
     /// Chat mit Verlauf (Rollen user/assistant). id kennzeichnet die Antwort in
-    /// den Ereignissen. Liefert Text, Denkspur und Messwerte.
+    /// den Ereignissen. Liefert Text, Denkspur und Messwerte. Ist ein Cloud-Modell
+    /// gewählt (ai.json „chatModel“), läuft er über <see cref="CloudAi"/>.
     /// </summary>
     public static async Task<JsonObject> Chat(string id, JsonArray history, bool think)
     {
-        await EnsureReady();
         var settings = Settings();
-        var system = settings.Str("system") is { Length: > 0 } own ? own : ChatPrompt;
+        var cloud = CloudAi.Target(settings);
+        if (cloud is null) await EnsureReady();
+        var system = settings.Str("system") is { Length: > 0 } own ? own : cloud is null ? ChatPrompt : CloudPrompt;
         var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = system } };
         foreach (var message in history)
         {
@@ -597,12 +706,19 @@ public static class LocalAi
         previous?.Cancel();
         try
         {
-            var model = ActiveModel;
-            var result = await LlamaServer.ChatStream(ServerExe, model, Context, messages, think, Temperature(settings), e =>
+            void Progress(JsonObject e)
             {
                 e["id"] = id;
                 ChatProgress?.Invoke(e);
-            }, cancel.Token);
+            }
+            if (cloud is not null)
+            {
+                var answer = await CloudAi.Chat(cloud.Str("id"), messages, think, Temperature(settings), Progress, cancel.Token);
+                answer["model"] = cloud.Str("label");
+                return answer;
+            }
+            var model = ActiveModel;
+            var result = await LlamaServer.ChatStream(ServerExe, model, Context, messages, think, Temperature(settings), Progress, cancel.Token);
             result["model"] = Path.GetFileNameWithoutExtension(model);
             return result;
         }

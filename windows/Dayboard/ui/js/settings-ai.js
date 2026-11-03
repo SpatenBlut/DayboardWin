@@ -1,10 +1,11 @@
 // Einstellungen → KI: welches Modell die lokale KI verwendet, Download-Fortschritt,
-// eigene Modelle (Link von Hugging Face oder .gguf-Datei auf dem PC).
+// eigene Modelle (Suche auf Hugging Face, Link oder .gguf-Datei auf dem PC) und
+// Cloud-Anbieter mit API-Schlüssel für den KI-Chat.
 // Alles hier wirkt sofort (wie ein Knopf), nicht erst mit „Speichern“ – darum
 // haben die Felder keine id und zählen nicht als ungespeicherte Änderung.
 
 import { api, on } from './api.js'
-import { el } from './util.js'
+import { el, relativeTime } from './util.js'
 import { hint, card, select } from './settings-parts.js'
 
 let box = null // Inhalt der Seite, solange sie aufgebaut ist
@@ -53,16 +54,35 @@ function button (label, className, onClick) {
 
 let shape = '' // alles ausser dem Fortschritt – ändert sich nur der, wird nicht neu aufgebaut
 
+let lastAi = null
+
+/** Neu aufbauen ohne neuen Stand vom Host (Suche, Auswahl im Formular). */
+function redraw () {
+  shape = ''
+  if (lastAi && box?.isConnected) render(lastAi)
+}
+
+/** Eingaben mit data-keep überstehen den Neuaufbau (samt Fokus). */
+function keepInputs () {
+  const values = new Map([...box.querySelectorAll('[data-keep]')].map((n) => [n.dataset.keep, n.value]))
+  const focused = document.activeElement?.dataset?.keep
+  return () => {
+    for (const input of box.querySelectorAll('[data-keep]')) {
+      if (values.has(input.dataset.keep)) input.value = values.get(input.dataset.keep)
+    }
+    if (focused) box.querySelector(`[data-keep="${focused}"]`)?.focus()
+  }
+}
+
 function render (ai) {
+  lastAi = ai
   const next = JSON.stringify({ ...ai, download: ai.download && { label: ai.download.label, total: ai.download.total }, message })
   if (next === shape && ai.download && box.querySelector('.ai-progress')) {
     updateProgress(ai.download)
     return
   }
   shape = next
-  // Eingetippten Link beim Neuaufbau nicht verlieren.
-  const typed = box.querySelector('.ai-link')?.value || ''
-  const focused = document.activeElement?.classList.contains('ai-link')
+  const restore = keepInputs()
   const ctxInput = box.querySelector('.ai-ctx')
   const typedCtx = ctxInput && ctxInput.value !== String(ctxInput.dataset.saved) ? ctxInput.value : null
   const ctxFocused = document.activeElement === ctxInput
@@ -72,9 +92,10 @@ function render (ai) {
     el('div', 'look-label', 'Modelle'), modelsCard(ai),
     el('div', 'look-label', 'Speicher'), memoryCard(ai),
     el('div', 'look-label', 'Kontext'), contextCard(ai, typedCtx),
-    el('div', 'look-label', 'Modell von Hugging Face'), downloadCard(ai, typed),
-    hint(`Läuft vollständig auf diesem PC – Texte verlassen den Rechner nicht. Das Modell wird bei der ersten Nutzung geladen${ai.idleMinutes ? ` und nach ${ai.idleMinutes} Minuten ohne Nutzung wieder aus dem Speicher entfernt` : ' und bleibt geladen, bis du es entlädst oder den HUB beendest'}.`))
-  if (focused) box.querySelector('.ai-link')?.focus()
+    el('div', 'look-label', 'Modell von Hugging Face'), searchCard(ai),
+    el('div', 'look-label', 'Cloud-Anbieter'), providersCard(ai),
+    hint(`Lokale Modelle laufen vollständig auf diesem PC – Texte verlassen den Rechner nicht. Das Modell wird bei der ersten Nutzung geladen${ai.idleMinutes ? ` und nach ${ai.idleMinutes} Minuten ohne Nutzung wieder aus dem Speicher entfernt` : ' und bleibt geladen, bis du es entlädst oder den HUB beendest'}.`))
+  restore()
   if (ctxFocused) box.querySelector('.ai-ctx')?.focus()
 }
 
@@ -221,10 +242,153 @@ function modelsCard (ai) {
   return card(list, actions)
 }
 
-function downloadCard (ai, typed) {
+/* ---------------------------------------------------------- hugging face */
+
+// Suche lebt hier, nicht im Stand vom Host – sie übersteht so jeden Neuaufbau.
+const search = { results: null, hardware: null, busy: false, error: '', open: '', files: null, split: 0, filesBusy: false, filesError: '' }
+
+const compact = new Intl.NumberFormat('de-CH', { notation: 'compact', maximumFractionDigits: 1 })
+const gib = (bytes) => `${Math.round(bytes / 2 ** 30)} GB`
+
+async function runSearch (query) {
+  Object.assign(search, { busy: true, error: '', open: '', files: null })
+  redraw()
+  try {
+    const res = await api.aiHfSearch(query)
+    if (res.ok === false) throw new Error(res.error)
+    search.results = res.results || []
+    search.hardware = res.hardware
+  } catch (err) {
+    search.error = err.message
+    search.results = null
+  }
+  search.busy = false
+  redraw()
+}
+
+async function toggleRepo (id) {
+  if (search.open === id) {
+    search.open = ''
+    return redraw()
+  }
+  Object.assign(search, { open: id, files: null, split: 0, filesBusy: true, filesError: '' })
+  redraw()
+  try {
+    const res = await api.aiHfFiles(id)
+    if (res.ok === false) throw new Error(res.error)
+    if (search.open !== id) return
+    search.files = res.files || []
+    search.split = res.split || 0
+    search.hardware = res.hardware
+  } catch (err) {
+    if (search.open !== id) return
+    search.filesError = err.message
+  }
+  search.filesBusy = false
+  redraw()
+}
+
+function searchCard (ai) {
+  const input = el('input', 'ai-search')
+  input.type = 'search'
+  input.dataset.keep = 'search'
+  input.placeholder = 'Modell suchen – z. B. gemma, qwen, mistral'
+  input.setAttribute('aria-label', 'Modell auf Hugging Face suchen')
+  const go = button('Suchen', 'btn-primary', () => runSearch(input.value))
+  go.disabled = search.busy
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click() } })
+  const field = el('div', 'field ai-link-field')
+  field.appendChild(input)
+  const row = el('div', 'ai-link-row')
+  row.append(field, go)
+
+  const parts = [row]
+  const hw = search.hardware
+  if (hw) {
+    const pc = [hw.gpu ? `${hw.gpu} mit ${gib(hw.vram)}` : 'keine eigene Grafikkarte erkannt', `${gib(hw.ram)} Arbeitsspeicher`]
+    parts.push(el('p', 'ai-muted ai-pc', `Dieser PC: ${pc.join(' · ')}`))
+  }
+  if (search.busy) parts.push(el('p', 'ai-muted', 'Suche läuft …'))
+  else if (search.error) parts.push(el('p', 'ai-message problem', search.error))
+  else if (search.results) {
+    if (!search.results.length) parts.push(el('p', 'ai-muted', 'Nichts gefunden – nur Modelle im GGUF-Format laufen hier.'))
+    const list = el('div', 'ai-hits')
+    for (const r of search.results) list.appendChild(hitNode(r, ai))
+    parts.push(list)
+  }
+  parts.push(el('div', 'ai-sub', 'Oder Link einfügen'), linkRow(ai),
+    hint('Link zum Modell oder direkt zu einer .gguf-Datei. Hat das Modell mehrere Grössen, wird Q4_K_M genommen – eine andere mit „:Q8_0“ am Ende des Links. Standard: ' + ai.defaultModel))
+  return card(...parts)
+}
+
+function hitNode (r, ai) {
+  const open = search.open === r.id
+  const node = el('div', `ai-hit${open ? ' open' : ''}`)
+  const head = el('button', 'ai-hit-head')
+  head.type = 'button'
+  head.setAttribute('aria-expanded', String(open))
+  const name = el('div', 'ai-model-name')
+  const when = Date.parse(r.updated)
+  const meta = [`${compact.format(r.downloads)} Downloads`, `${compact.format(r.likes)} Likes`]
+  if (when) meta.push(`geändert ${relativeTime(new Date(when))}`)
+  name.append(el('b', null, r.id), el('span', 'ai-muted', meta.join(' · ')))
+  head.appendChild(name)
+  if (r.gated) {
+    const badge = head.appendChild(el('span', 'ai-badge warn', 'Anmeldung nötig'))
+    badge.title = 'Hugging Face gibt dieses Modell nur nach Anmeldung und Zustimmung heraus – der Download klappt hier nicht.'
+  }
+  head.appendChild(el('span', 'ai-hit-arrow', open ? '▾' : '▸'))
+  head.addEventListener('click', () => toggleRepo(r.id))
+  node.appendChild(head)
+  if (open) node.appendChild(filesNode(r.id, ai))
+  return node
+}
+
+const FIT = {
+  gpu: ['ok', 'Passt auf die Grafikkarte'],
+  mixed: ['warn', 'Teils im Arbeitsspeicher – langsamer'],
+  big: ['problem', 'Zu gross für diesen PC']
+}
+
+function filesNode (repo, ai) {
+  const box = el('div', 'ai-files')
+  if (search.filesBusy) {
+    box.appendChild(el('p', 'ai-muted', 'Dateien werden geladen …'))
+    return box
+  }
+  if (search.filesError) {
+    box.appendChild(el('p', 'ai-message problem', search.filesError))
+    return box
+  }
+  if (!search.files?.length) box.appendChild(el('p', 'ai-muted', 'Keine einzelne .gguf-Datei in diesem Modell.'))
+  for (const f of search.files || []) {
+    const row = el('div', 'ai-file')
+    const name = el('div', 'ai-model-name')
+    name.title = f.path
+    name.append(el('b', null, f.quant || f.name), el('span', 'ai-muted', gb(f.size)))
+    row.appendChild(name)
+    if (f.recommended) row.appendChild(el('span', 'ai-badge', 'Empfohlen'))
+    const [kind, text] = FIT[f.fit] || FIT.big
+    row.appendChild(el('span', `ai-fit ${kind}`, text))
+    const local = ai.models.find((m) => m.managed && m.name === f.name)
+    if (local?.active) row.appendChild(el('span', 'ai-badge', 'Aktiv'))
+    else if (local) row.appendChild(button('Verwenden', 'btn-ghost', () => act(() => api.aiSelect(local.path))))
+    else {
+      const load = button('Laden', 'btn-ghost', () =>
+        act(() => api.aiDownload(`https://huggingface.co/${repo}/resolve/main/${f.path}`), `Download gestartet – ${f.name} wird danach verwendet.`))
+      load.disabled = !!ai.download
+      row.appendChild(load)
+    }
+    box.appendChild(row)
+  }
+  if (search.split) box.appendChild(el('p', 'ai-muted', `${search.split} mehrteilige Dateien (sehr grosse Modelle) werden nicht angeboten.`))
+  return box
+}
+
+function linkRow (ai) {
   const link = el('input', 'ai-link')
   link.type = 'text'
-  link.value = typed
+  link.dataset.keep = 'link'
   link.placeholder = 'https://huggingface.co/lmstudio-community/gemma-4-E4B-it-GGUF'
   link.setAttribute('aria-label', 'Hugging-Face-Link')
   const start = button('Herunterladen', 'btn-primary', () => {
@@ -239,6 +403,159 @@ function downloadCard (ai, typed) {
   field.appendChild(link)
   const row = el('div', 'ai-link-row')
   row.append(field, start)
-  return card(row,
-    hint('Link zum Modell oder direkt zu einer .gguf-Datei. Hat das Modell mehrere Grössen, wird Q4_K_M genommen – eine andere mit „:Q8_0“ am Ende des Links. Standard: ' + ai.defaultModel))
+  return row
+}
+
+/* --------------------------------------------------------- cloud-anbieter */
+
+// Wo es den Schlüssel gibt.
+const KEY_PAGES = {
+  deepseek: 'https://platform.deepseek.com/api_keys',
+  openrouter: 'https://openrouter.ai/keys',
+  openai: 'https://platform.openai.com/api-keys'
+}
+
+let providerKind = ''
+let saving = false
+
+function providersCard (ai) {
+  const parts = (ai.providers || []).map((p) => providerNode(p))
+  parts.push(providerForm(ai),
+    hint('Nur für den KI-Chat – dort im Modell-Menü wählbar. Was du in einem Chat mit einem Cloud-Modell schreibst, geht an diesen Anbieter (und kostet dort je nach Tarif). „Mit KI verbessern“ bei Tickets läuft immer lokal. Der Schlüssel wird mit Windows verschlüsselt gespeichert – nur dein Windows-Konto kann ihn lesen.'))
+  return card(...parts)
+}
+
+function providerNode (p) {
+  const node = el('div', 'ai-provider')
+  const head = el('div', 'ai-model')
+  const name = el('div', 'ai-model-name')
+  const facts = [p.host, p.keyHint ? `Schlüssel ${p.keyHint}` : 'ohne Schlüssel', `${p.models.length} Modelle`]
+  name.append(el('b', null, p.name), el('span', 'ai-muted', facts.join(' · ')))
+  head.appendChild(name)
+  const refresh = button('Neu laden', 'btn-ghost', () => act(() => api.aiProviderRefresh(p.id), `Modelle von ${p.name} neu geladen.`))
+  refresh.title = 'Modellliste neu vom Anbieter holen'
+  const remove = button('Entfernen', 'btn-ghost ai-remove', () => {
+    if (!remove.classList.contains('confirm')) {
+      remove.classList.add('confirm')
+      remove.textContent = 'Wirklich entfernen?'
+      return
+    }
+    act(() => api.aiProviderRemove(p.id), `${p.name} entfernt – samt Schlüssel.`)
+  })
+  head.append(refresh, remove)
+  node.appendChild(head)
+  if (p.keyLost) node.appendChild(el('p', 'ai-message problem', 'Schlüssel nicht lesbar (anderes Windows-Konto oder anderer PC) – bitte unten neu eingeben.'))
+
+  const chips = el('div', 'ai-chips')
+  for (const model of p.shown) {
+    const chip = el('span', 'ai-chip', model)
+    const x = el('button', 'ai-chip-x', '×')
+    x.type = 'button'
+    x.title = 'Nicht mehr im Chat anbieten'
+    x.addEventListener('click', () => act(() => api.aiProviderShow(p.id, model, false)))
+    chip.appendChild(x)
+    chips.appendChild(chip)
+  }
+  if (!p.shown.length) chips.appendChild(el('span', 'ai-muted', 'Noch kein Modell im Chat – unten eines hinzufügen.'))
+  node.appendChild(chips)
+
+  const rest = p.models.filter((m) => !p.shown.includes(m.id))
+  if (rest.length) {
+    const input = el('input', 'ai-add-model')
+    input.type = 'text'
+    input.dataset.keep = `show-${p.id}`
+    input.placeholder = `Modell hinzufügen (${rest.length} weitere) – tippen zum Suchen`
+    const list = el('datalist')
+    list.id = `ai-models-${p.id}`
+    for (const m of rest) {
+      const option = el('option')
+      option.value = m.id
+      list.appendChild(option)
+    }
+    input.setAttribute('list', list.id)
+    const add = button('Hinzufügen', 'btn-ghost', () => {
+      const value = input.value.trim()
+      if (!value) return input.focus()
+      input.value = ''
+      act(() => api.aiProviderShow(p.id, value, true), `${value} ist jetzt im KI-Chat wählbar.`)
+    })
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add.click() } })
+    const field = el('div', 'field ai-link-field')
+    field.append(input, list)
+    const row = el('div', 'ai-link-row')
+    row.append(field, add)
+    node.appendChild(row)
+  }
+  return node
+}
+
+function textInput (keep, placeholder, type = 'text') {
+  const input = el('input')
+  input.type = type
+  input.dataset.keep = keep
+  input.placeholder = placeholder
+  input.setAttribute('aria-label', placeholder)
+  input.spellcheck = false
+  input.autocomplete = type === 'password' ? 'new-password' : 'off'
+  const field = el('div', 'field ai-link-field')
+  field.appendChild(input)
+  return field
+}
+
+function providerForm (ai) {
+  const presets = ai.presets || []
+  if (!presets.some((p) => p.kind === providerKind)) providerKind = presets[0]?.kind || 'custom'
+  const custom = providerKind === 'custom'
+  const preset = presets.find((p) => p.kind === providerKind)
+  const existing = custom ? null : (ai.providers || []).find((p) => p.kind === providerKind)
+
+  const pick = select('ai-provider-kind', presets.map((p) => [p.kind, p.name]), providerKind)
+  const native = pick.querySelector('select')
+  native.removeAttribute('id') // wirkt sofort, zählt nicht als ungespeicherte Änderung
+  native.addEventListener('change', () => {
+    providerKind = native.value
+    redraw()
+  })
+  const kindField = el('div', 'field ai-kind-field')
+  kindField.appendChild(pick)
+
+  const key = textInput('pkey', existing ? `Neuer Schlüssel (bisher ${existing.keyHint || 'keiner'})` : custom ? 'API-Schlüssel (falls nötig)' : 'API-Schlüssel', 'password')
+  const save = button(saving ? 'Prüfe …' : existing ? 'Schlüssel ändern' : 'Hinzufügen', 'btn-primary', async () => {
+    const value = (k) => box.querySelector(`[data-keep="${k}"]`)?.value.trim() || ''
+    const input = { kind: providerKind, key: value('pkey'), url: value('purl'), name: value('pname') }
+    if (!input.key && !custom) return box.querySelector('[data-keep="pkey"]')?.focus()
+    saving = true
+    redraw()
+    await act(() => api.aiProviderSave(input), `${custom ? input.name || 'Anbieter' : preset.name} gespeichert – Modelle im KI-Chat wählbar.`)
+    saving = false
+    if (!message?.problem) {
+      for (const k of ['pkey', 'purl', 'pname']) {
+        const node = box.querySelector(`[data-keep="${k}"]`)
+        if (node) node.value = ''
+      }
+    }
+    redraw()
+  })
+  save.disabled = saving
+  key.querySelector('input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save.click() } })
+
+  const row = el('div', 'ai-link-row ai-provider-form')
+  row.append(kindField, key, save)
+  const node = el('div', 'ai-provider-new')
+  node.append(el('div', 'ai-sub', existing ? `${preset.name}: Schlüssel ändern` : 'Anbieter hinzufügen'))
+  if (custom) {
+    const where = el('div', 'ai-link-row')
+    where.append(textInput('pname', 'Name, z. B. LM Studio'), textInput('purl', 'Adresse, z. B. https://api.example.com/v1'))
+    node.appendChild(where)
+  }
+  node.appendChild(row)
+  if (KEY_PAGES[providerKind]) {
+    const link = el('button', 'ai-link-btn', `Schlüssel bei ${preset.name} holen ↗`)
+    link.type = 'button'
+    link.addEventListener('click', () => api.openInBrowser(KEY_PAGES[providerKind]))
+    node.appendChild(link)
+  } else if (custom) {
+    node.appendChild(el('p', 'ai-muted', 'Jede OpenAI-kompatible Schnittstelle (…/v1 mit /models und /chat/completions). http nur für Adressen auf diesem PC.'))
+  }
+  return node
 }

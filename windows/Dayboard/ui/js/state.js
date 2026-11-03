@@ -12,7 +12,7 @@ export const state = {
   events: [],
   range: null,
   weekly: null, // Zahlen für den Wochenbericht im HUB (jira.weekly)
-  chat: { answers: 0, tps: 0 } // KI-Chat dieser Sitzung (Kachel im HUB)
+  chat: { answers: 0, tps: 0, cloud: '' } // KI-Chat dieser Sitzung (Kachel im HUB)
 }
 
 /** Meldet einen fehlgeschlagenen Schreibvorgang sichtbar in der Titelleiste. */
