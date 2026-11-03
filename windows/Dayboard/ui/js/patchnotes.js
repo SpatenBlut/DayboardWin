@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.8.1',
+    date: '03.11.2026',
+    items: [
+      ['Grosser Kontext', 'Die KI nutzt jetzt so viel Kontext, wie das Modell kann (Gemma 4 E4B: 131’072 Tokens statt 8’192) – lange Chats und Texte passen hinein. Reicht der Speicher nicht, wird der Kontext automatisch so weit verkleinert, bis es passt.'],
+      ['Kontext einstellen', 'Unter Einstellungen → KI lässt sich ein eigener Wert setzen, „Automatisch“ führt zurück. Angezeigt wird auch, wie viel das Modell kann und mit wie viel es gerade geladen ist.'],
+      ['KI-Chat schlichter', 'Ohne Symbole, Farbverläufe und Beispielfragen – nur Unterhaltung und Messwerte.']
+    ]
+  },
+  {
     version: '3.8.0',
     date: '03.11.2026',
     items: [

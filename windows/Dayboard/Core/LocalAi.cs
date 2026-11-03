@@ -99,6 +99,22 @@ public static class LocalAi
         }
     }
 
+    /// <summary>Gewünschter Kontext in Tokens – 0 = automatisch (so viel das Modell kann und der Speicher zulässt).</summary>
+    public static int Context => Math.Max(0, Settings().Int(0, "ctx"));
+
+    /// <summary>Kontext ändern. Ist ein Modell geladen, startet es bei der nächsten Anfrage damit neu.</summary>
+    public static void SetContext(int tokens)
+    {
+        if (tokens != 0 && tokens < 512) throw new Exception("Mindestens 512 Tokens – oder 0 für automatisch.");
+        var settings = Settings();
+        if (tokens == 0) settings.Remove("ctx");
+        else settings["ctx"] = tokens;
+        SaveSettings(settings);
+        Log.Line($"ki: Kontext {(tokens == 0 ? "automatisch" : tokens.ToString())}");
+        if (LlamaServer.LoadedModel is not null) LlamaServer.Stop("Kontext geändert");
+        Changed?.Invoke();
+    }
+
     private static bool SamePath(string a, string b) =>
         string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
@@ -193,8 +209,11 @@ public static class LocalAi
                 ["path"] = active,
                 ["name"] = Path.GetFileNameWithoutExtension(active),
                 ["exists"] = File.Exists(active),
-                ["isDefault"] = SamePath(active, DefaultModelPath)
+                ["isDefault"] = SamePath(active, DefaultModelPath),
+                ["maxCtx"] = Gguf.ContextLength(active)
             },
+            ["ctx"] = Context,
+            ["loadedCtx"] = LlamaServer.LoadedContext,
             ["defaultModel"] = $"{DefaultRepo}/{DefaultFile}",
             ["models"] = models,
             ["download"] = download,
@@ -487,7 +506,7 @@ public static class LocalAi
             "en" => "The text is English – write the result in English.",
             _ => "Write the result in exactly the same language as the text."
         };
-        var answer = await LlamaServer.Chat(ServerExe, ActiveModel, string.Format(ImprovePrompt, language), text.Trim(), text.Length / 2 + 256);
+        var answer = await LlamaServer.Chat(ServerExe, ActiveModel, Context, string.Format(ImprovePrompt, language), text.Trim(), text.Length / 2 + 256);
         return CleanAnswer(answer, text);
     }
 
@@ -525,7 +544,7 @@ public static class LocalAi
         try
         {
             var model = ActiveModel;
-            var result = await LlamaServer.ChatStream(ServerExe, model, messages, think, e =>
+            var result = await LlamaServer.ChatStream(ServerExe, model, Context, messages, think, e =>
             {
                 e["id"] = id;
                 ChatProgress?.Invoke(e);

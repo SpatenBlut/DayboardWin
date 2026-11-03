@@ -41,7 +41,7 @@
 .ac-think input { position: absolute; opacity: 0; pointer-events: none; }
 .ac-switch { position: relative; width: 30px; height: 18px; border-radius: 999px; background: var(--panel-3); transition: background 0.18s; }
 .ac-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); transition: transform 0.22s var(--spring); }
-.ac-think input:checked + .ac-switch { background: #a77bff; }
+.ac-think input:checked + .ac-switch { background: var(--accent); }
 .ac-think input:checked + .ac-switch::after { transform: translateX(12px); }
 .ac-think input:focus-visible + .ac-switch { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
 
@@ -49,22 +49,7 @@
 
 .ac-log { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 18px; user-select: text; }
 
-.ac-empty { margin: auto; max-width: 520px; text-align: center; color: var(--muted); }
-.ac-empty h2 { margin: 0 0 6px; color: var(--text); font-size: 20px; font-weight: 650; }
-.ac-empty p { margin: 0 0 18px; line-height: 1.5; }
-.ac-suggestions { display: flex; flex-direction: column; gap: 8px; }
-.ac-suggestion {
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--panel-2);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
-}
-.ac-suggestion:hover { background: var(--hover); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.ac-empty { margin: auto; color: var(--faint); font-size: 12.5px; }
 
 .ac-msg { display: flex; flex-direction: column; gap: 6px; max-width: 860px; width: 100%; animation: appear 0.25s var(--ease) both; }
 .ac-msg.user { align-self: flex-end; align-items: flex-end; }
@@ -81,8 +66,8 @@
 .ac-status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
 .ac-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--panel-3); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
 
-.ac-thought { border-left: 2px solid color-mix(in srgb, #a77bff 50%, transparent); padding-left: 12px; }
-.ac-thought summary { cursor: pointer; color: #c9b0ff; font-size: 12px; font-weight: 600; list-style-position: outside; }
+.ac-thought { border-left: 2px solid var(--line); padding-left: 12px; }
+.ac-thought summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; list-style-position: outside; }
 .ac-thought summary.live { animation: pulse 1.6s ease-in-out infinite; }
 .ac-thought-text { margin-top: 6px; max-height: 280px; overflow: auto; color: var(--muted); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
@@ -101,7 +86,6 @@
 .ac-text a { color: var(--accent); text-decoration: none; }
 .ac-text a:hover { text-decoration: underline; }
 .ac-text code { padding: 1px 5px; border-radius: 5px; background: var(--panel-3); font: 12px/1.4 "Cascadia Code", Consolas, monospace; }
-.ac-text.streaming > :last-child::after { content: "▍"; margin-left: 1px; color: var(--accent); animation: pulse 1s steps(2) infinite; }
 
 .ac-code { margin: 0 0 10px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line-soft); overflow: hidden; }
 .ac-code-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--line-soft); color: var(--faint); font-size: 11px; }
@@ -117,8 +101,7 @@
 .ac-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ac-meta:empty { display: none; }
 .ac-chip { padding: 2px 8px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ac-chip.speed { background: var(--accent-soft); color: var(--text); font-weight: 600; }
-.ac-chip.think { color: #c9b0ff; }
+.ac-chip.speed { color: var(--text); font-weight: 600; }
 .ac-chip.load { color: var(--amber); }
 .ac-chip.warn { background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--amber); }
 
@@ -152,7 +135,7 @@
 .ac-card { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--panel-2) 60%, transparent); border: 1px solid var(--line-soft); }
 .ac-card h3 { margin: 0 0 8px; color: var(--faint); font-size: 11px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; }
 
-.ac-hero { text-align: center; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent-2) 10%, transparent)); }
+.ac-hero { text-align: center; }
 .ac-hero-value { font-size: 34px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ac-hero-label { color: var(--muted); font-size: 11.5px; }
 
@@ -178,8 +161,7 @@
 [data-style="glass"] .ac-composer { background: rgba(255, 255, 255, 0.03); }
 [data-style="glass"] .ac-composer textarea { border: none; border-radius: 14px; background: rgba(255, 255, 255, 0.07); box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .ac-composer textarea:focus { box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent); }
-[data-style="glass"] .ac-card,
-[data-style="glass"] .ac-suggestion { background: color-mix(in srgb, var(--lg-hue) 6%, transparent); border-color: transparent; box-shadow: var(--lg-edge-soft); }
+[data-style="glass"] .ac-card { background: color-mix(in srgb, var(--lg-hue) 6%, transparent); border-color: transparent; box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .ac-card { border-radius: 16px; }
 
 [data-style="flat"] .ac-main,

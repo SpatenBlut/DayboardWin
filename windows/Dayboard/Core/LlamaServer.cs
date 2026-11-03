@@ -18,8 +18,6 @@ namespace Dayboard.Core;
 internal static class LlamaServer
 {
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(2);
-    /// <summary>Kontext in Tokens (Verlauf + Antwort), mit dem llama-server startet.</summary>
-    public const int ContextSize = 8192;
     private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(5);
 
     // Eine Anfrage nach der anderen – Start, Antwort und Entladen laufen nie gleichzeitig.
@@ -30,6 +28,9 @@ internal static class LlamaServer
 
     private static Process? _process;
     private static string? _model;
+    private static int _ctxSetting; // gewünschter Kontext beim Start (0 = automatisch)
+    private static int _ctx; // tatsächlicher Kontext laut Server
+    private static int _ctxTrain; // trainierter Kontext des geladenen Modells
     private static int _port;
     private static DateTime _lastUse = DateTime.UtcNow;
     private static volatile bool _busy;
@@ -37,17 +38,21 @@ internal static class LlamaServer
     public static event Action? Changed;
 
     public static string? LoadedModel => _process is { HasExited: false } ? _model : null;
+    /// <summary>Kontext in Tokens (Verlauf + Antwort), den der laufende Server hat – 0, wenn nichts geladen ist.</summary>
+    public static int LoadedContext => LoadedModel is null ? 0 : _ctx;
+
+    private static bool IsRunning(string model, int ctx) => _process is { HasExited: false } && _model == model && _ctxSetting == ctx;
     public static bool Busy => _busy;
 
     /// <summary>Eine Chat-Anfrage (Systemanweisung + Text); startet den Server bei Bedarf.</summary>
-    public static async Task<string> Chat(string exe, string model, string system, string user, int maxTokens)
+    public static async Task<string> Chat(string exe, string model, int ctx, string system, string user, int maxTokens)
     {
         await Gate.WaitAsync();
         _busy = true;
         Changed?.Invoke();
         try
         {
-            await EnsureRunning(exe, model);
+            await EnsureRunning(exe, model, ctx);
             var body = new JsonObject
             {
                 ["messages"] = new JsonArray
@@ -83,7 +88,7 @@ internal static class LlamaServer
     /// (Laden, erstes Token, Denkzeit, Tokens, Tempo). Abbrechen über ct liefert
     /// das bis dahin Erhaltene mit stopped = true.
     /// </summary>
-    public static async Task<JsonObject> ChatStream(string exe, string model, JsonArray messages, bool think,
+    public static async Task<JsonObject> ChatStream(string exe, string model, int ctx, JsonArray messages, bool think,
         Action<JsonObject> onEvent, CancellationToken ct)
     {
         await Gate.WaitAsync(ct);
@@ -92,16 +97,18 @@ internal static class LlamaServer
         var clock = Stopwatch.StartNew();
         var text = new StringBuilder();
         var thinking = new StringBuilder();
-        var stats = new JsonObject { ["ctxSize"] = ContextSize };
+        var stats = new JsonObject();
         try
         {
-            if (_process is not { HasExited: false } || _model != model)
+            if (!IsRunning(model, ctx))
             {
                 onEvent(new JsonObject { ["type"] = "loading" });
-                await EnsureRunning(exe, model);
+                await EnsureRunning(exe, model, ctx);
                 stats["loadMs"] = clock.Elapsed.TotalMilliseconds;
             }
 
+            stats["ctxSize"] = _ctx;
+            stats["ctxTrain"] = _ctxTrain;
             var body = new JsonObject
             {
                 ["messages"] = messages,
@@ -237,10 +244,16 @@ internal static class LlamaServer
         }
     }
 
-    private static async Task EnsureRunning(string exe, string model)
+    /// <summary>
+    /// Startet llama-server mit dem Modell. ctx 0 = automatisch: ohne -c nimmt der
+    /// Server den trainierten Kontext des Modells und verkleinert ihn (--fit, Standard)
+    /// nur so weit, wie es der Speicher verlangt. Sonst genau ctx – passt das nicht
+    /// auf die Grafikkarte, legt --fit Schichten in den Arbeitsspeicher.
+    /// </summary>
+    private static async Task EnsureRunning(string exe, string model, int ctx)
     {
-        if (_process is { HasExited: false } && _model == model) return;
-        StopLocked("anderes Modell");
+        if (IsRunning(model, ctx)) return;
+        StopLocked(_model == model ? "anderer Kontext" : "anderes Modell");
 
         _port = FreePort();
         lock (Tail) Tail.Clear();
@@ -252,8 +265,13 @@ internal static class LlamaServer
             RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(exe)!
         };
-        foreach (var arg in new[] { "-m", model, "--host", "127.0.0.1", "--port", _port.ToString(), "-c", ContextSize.ToString(), "-np", "1" })
+        foreach (var arg in new[] { "-m", model, "--host", "127.0.0.1", "--port", _port.ToString(), "-np", "1" })
             info.ArgumentList.Add(arg);
+        if (ctx > 0)
+        {
+            info.ArgumentList.Add("-c");
+            info.ArgumentList.Add(ctx.ToString());
+        }
 
         var started = DateTime.UtcNow;
         Log.Line($"ki: lade Modell {Path.GetFileName(model)} (Port {_port})");
@@ -265,6 +283,7 @@ internal static class LlamaServer
         process.BeginErrorReadLine();
         _process = process;
         _model = model;
+        _ctxSetting = ctx;
 
         // Bis das Modell geladen ist, meldet /health 503.
         while (true)
@@ -292,8 +311,29 @@ internal static class LlamaServer
             }
             await Task.Delay(300);
         }
-        Log.Line($"ki: Modell geladen in {(DateTime.UtcNow - started).TotalSeconds:0.0} s");
+        await ReadContext();
+        Log.Line($"ki: Modell geladen in {(DateTime.UtcNow - started).TotalSeconds:0.0} s, Kontext {_ctx} (Modell max. {_ctxTrain}, gewünscht {(ctx > 0 ? ctx : "auto")})");
         Changed?.Invoke();
+    }
+
+    /// <summary>Welchen Kontext der Server tatsächlich hat (nach --fit) und welchen das Modell kann.</summary>
+    private static async Task ReadContext()
+    {
+        _ctx = _ctxSetting;
+        _ctxTrain = 0;
+        try
+        {
+            using var models = await Http.GetAsync($"http://127.0.0.1:{_port}/v1/models");
+            var meta = JsonNode.Parse(await models.Content.ReadAsStringAsync())?["data"]?[0]?["meta"];
+            _ctx = meta.Int(_ctx, "n_ctx");
+            _ctxTrain = meta.Int(0, "n_ctx_train");
+            using var props = await Http.GetAsync($"http://127.0.0.1:{_port}/props");
+            _ctx = JsonNode.Parse(await props.Content.ReadAsStringAsync()).Int(_ctx, "default_generation_settings", "n_ctx");
+        }
+        catch (Exception err)
+        {
+            Log.Line($"ki: Kontext nicht lesbar: {err.Message}");
+        }
     }
 
     private static void UnloadIfIdle()

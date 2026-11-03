@@ -9,12 +9,6 @@ import { state } from './state.js'
 import { $, el } from './util.js'
 import { onView, currentView, renderTiles } from './hub.js'
 
-const SUGGESTIONS = [
-  'Erkläre mir in drei Sätzen, was ein VPN macht.',
-  'Schreib eine freundliche Antwort: Das Notebook ist ab Mittwoch abholbereit.',
-  'Write a PowerShell one-liner that lists the 10 largest files in a folder.'
-]
-
 const chat = {
   messages: [], // { role, content, thinking?, stats?, error?, node? }
   current: null, // laufende Antwort (ein Eintrag aus messages) mit .live
@@ -243,7 +237,7 @@ function metaRow (msg, live) {
   const row = el('div', 'ac-meta')
   if (live) {
     if (live.tokens) {
-      row.appendChild(chip(`⚡ ${tps(liveTps(live))} Tokens/s`, 'Tempo der Antwort', 'speed'))
+      row.appendChild(chip(`${tps(liveTps(live))} Tok./s`, 'Tempo der Antwort', 'speed'))
       row.appendChild(chip(`${num(live.tokens)} Tokens`, 'Bisher erzeugt (inkl. Denken)'))
     }
     row.appendChild(chip(ms(Date.now() - live.sentAt), 'Seit dem Absenden'))
@@ -251,7 +245,7 @@ function metaRow (msg, live) {
   }
   const s = msg.stats
   if (!s) return row
-  if (s.genTps) row.appendChild(chip(`⚡ ${tps(s.genTps)} Tokens/s`, `Erzeugen: ${num(s.genTokens)} Tokens in ${ms(s.genMs)}`, 'speed'))
+  if (s.genTps) row.appendChild(chip(`${tps(s.genTps)} Tok./s`, `Erzeugen: ${num(s.genTokens)} Tokens in ${ms(s.genMs)}`, 'speed'))
   if (s.genTokens != null) row.appendChild(chip(`${num(s.genTokens)} Tokens`, 'Erzeugte Tokens (inkl. Denken)'))
   if (s.thinkMs != null) row.appendChild(chip(`Denken ${ms(s.thinkMs)}${s.thinkTokens ? ` · ${num(s.thinkTokens)} Tok.` : ''}`, 'Wie lange das Modell vor der Antwort überlegt hat', 'think'))
   if (s.ttftMs != null) row.appendChild(chip(`Erstes Token ${ms(s.ttftMs)}`, 'Zeit vom Absenden bis zum ersten Zeichen (Verlauf lesen inkl.)'))
@@ -305,13 +299,15 @@ function renderSide () {
   )
 
   // Kontext: wie voll der Verlauf ist (danach muss ein neuer Chat her).
-  const ctxSize = last?.ctxSize || 8192
+  const ctxSize = last?.ctxSize || chat.ai?.loadedCtx || chat.ai?.model?.maxCtx || 0
   const used = last?.ctxUsed || 0
   const meter = el('div', 'ac-meter')
   const fill = meter.appendChild(el('span'))
-  fill.style.width = `${Math.min(100, (used / ctxSize) * 100)}%`
-  meter.classList.toggle('full', used / ctxSize > 0.85)
-  const context = card('Kontext', meter, stat('Belegt', `${num(used)} / ${num(ctxSize)}`, 'Verlauf und letzte Antwort in Tokens'))
+  fill.style.width = ctxSize ? `${Math.min(100, (used / ctxSize) * 100)}%` : '0%'
+  meter.classList.toggle('full', !!ctxSize && used / ctxSize > 0.85)
+  const context = card('Kontext', meter,
+    stat('Belegt', ctxSize ? `${num(used)} / ${num(ctxSize)}` : num(used), 'Verlauf und letzte Antwort in Tokens'),
+    stat('Einstellung', chat.ai?.ctx ? `${num(chat.ai.ctx)} Tok.` : 'automatisch', 'Einstellungen → KI'))
 
   const session = card('Diese Unterhaltung',
     stat('Antworten', num(answers.length)),
@@ -378,23 +374,7 @@ function renderModel () {
 function renderLog () {
   const log = $('ac-log')
   if (!chat.messages.length) {
-    const empty = el('div', 'ac-empty')
-    empty.append(
-      el('h2', null, 'Lokale KI'),
-      el('p', null, 'Läuft auf diesem PC – nichts verlässt den Rechner. Unter jeder Antwort siehst du Tempo, Tokens und Denkzeit.')
-    )
-    const list = el('div', 'ac-suggestions')
-    for (const text of SUGGESTIONS) {
-      const btn = el('button', 'ac-suggestion', text)
-      btn.type = 'button'
-      btn.addEventListener('click', () => {
-        $('ac-input').value = text
-        send()
-      })
-      list.appendChild(btn)
-    }
-    empty.appendChild(list)
-    log.replaceChildren(empty)
+    log.replaceChildren(el('div', 'ac-empty', 'Neue Unterhaltung – läuft lokal auf diesem PC.'))
     return
   }
   log.replaceChildren(...chat.messages.map(messageNode))
@@ -446,6 +426,7 @@ on('ai.chat', (e) => {
 on('ai.state', (ai) => {
   chat.ai = ai
   renderModel()
+  if (!chat.current) renderSide()
 })
 
 function historyFor (except) {
@@ -566,7 +547,7 @@ export function initAiChat () {
   document.addEventListener('keydown', onKey)
 
   const activate = () => {
-    api.aiState().then((ai) => { chat.ai = ai; renderModel() }).catch(() => {})
+    api.aiState().then((ai) => { chat.ai = ai; renderModel(); renderSide() }).catch(() => {})
     input.focus()
   }
   onView((v) => { if (v === 'chat') activate() })

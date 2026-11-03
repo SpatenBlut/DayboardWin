@@ -12,6 +12,8 @@ let message = null // { text, problem } – Rückmeldung zur letzten Aktion
 
 on('ai.state', (ai) => { if (box?.isConnected) render(ai) })
 
+const tokens = (n) => Number(n || 0).toLocaleString('de-CH')
+
 const gb = (bytes) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`
 
 /** Baut die Seite in page auf und holt den aktuellen Stand. */
@@ -61,13 +63,54 @@ function render (ai) {
   // Eingetippten Link beim Neuaufbau nicht verlieren.
   const typed = box.querySelector('.ai-link')?.value || ''
   const focused = document.activeElement?.classList.contains('ai-link')
+  const ctxInput = box.querySelector('.ai-ctx')
+  const typedCtx = ctxInput && ctxInput.value !== String(ctxInput.dataset.saved) ? ctxInput.value : null
+  const ctxFocused = document.activeElement === ctxInput
 
   box.replaceChildren(
     el('div', 'look-label', 'Stand'), statusCard(ai),
     el('div', 'look-label', 'Modelle'), modelsCard(ai),
+    el('div', 'look-label', 'Kontext'), contextCard(ai, typedCtx),
     el('div', 'look-label', 'Modell von Hugging Face'), downloadCard(ai, typed),
     hint(`Läuft vollständig auf diesem PC – Texte verlassen den Rechner nicht. Das Modell wird bei der ersten Nutzung geladen und nach ${ai.idleMinutes} Minuten ohne Nutzung wieder aus dem Speicher entfernt.`))
   if (focused) box.querySelector('.ai-link')?.focus()
+  if (ctxFocused) box.querySelector('.ai-ctx')?.focus()
+}
+
+/** Kontext: automatisch (Maximum des Modells, begrenzt durch den Speicher) oder ein eigener Wert. */
+function contextCard (ai, typed) {
+  const max = ai.model.maxCtx || 0
+  const line = el('div', 'ai-status')
+  line.append(el('b', null, ai.ctx ? `${tokens(ai.ctx)} Tokens` : 'Automatisch'))
+  const facts = []
+  if (max) facts.push(`Modell kann bis ${tokens(max)} Tokens`)
+  if (ai.loaded && ai.loadedCtx) facts.push(`geladen mit ${tokens(ai.loadedCtx)}`)
+  if (facts.length) line.appendChild(el('span', 'ai-muted', facts.join(' · ')))
+
+  const input = el('input', 'ai-ctx')
+  input.type = 'number'
+  input.min = '512'
+  input.step = '1024'
+  if (max) input.max = String(max)
+  input.placeholder = max ? `automatisch (${tokens(max)})` : 'automatisch'
+  input.dataset.saved = ai.ctx ? String(ai.ctx) : ''
+  input.value = typed ?? input.dataset.saved
+  input.setAttribute('aria-label', 'Kontext in Tokens')
+  const apply = button('Übernehmen', 'btn-primary', () => {
+    const value = Math.round(Number(input.value) || 0)
+    act(() => api.aiSetContext(value), value ? `Kontext auf ${tokens(value)} Tokens gesetzt.` : 'Kontext automatisch.')
+  })
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply.click() } })
+  const field = el('div', 'field ai-link-field')
+  field.appendChild(input)
+  const row = el('div', 'ai-link-row')
+  row.append(field, apply)
+  if (ai.ctx) row.appendChild(button('Automatisch', 'btn-ghost', () => act(() => api.aiSetContext(0), 'Kontext automatisch.')))
+
+  const node = card(line, row)
+  if (ai.ctx && max && ai.ctx > max) node.appendChild(el('p', 'ai-message problem', `Mehr als das Modell kann (${tokens(max)}) – längere Chats werden unzuverlässig.`))
+  node.appendChild(hint('Automatisch nimmt das Maximum des Modells. Reicht der Speicher dafür nicht, wird der Kontext so weit verkleinert, bis es passt. Ein eigener Wert gilt genau – passt er nicht auf die Grafikkarte, läuft ein Teil im Arbeitsspeicher (langsamer). Ein geladenes Modell startet beim nächsten Senden neu.'))
+  return node
 }
 
 function statusCard (ai) {

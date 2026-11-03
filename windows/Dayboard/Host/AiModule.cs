@@ -30,6 +30,9 @@ internal static class AiModule
                     result["ok"] = true;
                     return result;
                 }
+                case "ai.setContext":
+                    LocalAi.SetContext(args.Count > 0 ? args[0].Int(0) : 0);
+                    break;
                 case "ai.chatStop":
                     LocalAi.StopChat();
                     break;
