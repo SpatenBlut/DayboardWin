@@ -49,6 +49,16 @@ public sealed partial class JiraClient
         return (items, Math.Max(items.Count, result.Int(items.Count, "total")));
     }
 
+    /// <summary>Schlüssel der Tickets, die mir zugewiesen sind und seit since gelöst wurden – älteste zuerst (für TicketMemory).</summary>
+    public async Task<List<string>> ResolvedByMe(DateTimeOffset since)
+    {
+        if (_baseUrl.Length == 0 || _token.Length == 0) return [];
+        var from = since.ToLocalTime().ToString("yyyy/MM/dd HH:mm");
+        var jql = $"project = \"{ProjectKey}\" AND assignee = currentUser() AND resolved >= \"{from}\" ORDER BY resolved ASC";
+        var result = await GetJson($"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults=100&fields=key");
+        return (result["issues"] as JsonArray ?? new JsonArray()).Select(i => i.Str("key")).Where(IsIssueKey).ToList();
+    }
+
     /// <summary>Nummer („96100“), Schlüssel („SUP-96100“) oder Volltext.</summary>
     private string SearchJql(string project, string query)
     {

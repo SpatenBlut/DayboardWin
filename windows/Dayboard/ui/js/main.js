@@ -13,7 +13,7 @@ import { applyAutoStatus } from './ticket-auto-status.js'
 import { initTicketSearch, openSearch } from './ticket-search.js'
 import { renderMeetings } from './meetings.js'
 import { renderTodos, initTodos } from './todos.js'
-import { initSettings } from './settings.js'
+import { initSettings, saveShortcut } from './settings.js'
 import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles } from './hub.js'
 import { askNameIfMissing } from './welcome.js'
 import { initTicketsTool } from './tickets-tool.js'
@@ -48,6 +48,8 @@ async function loadTickets () {
       state.weekly = weekly
       renderTiles()
     }).catch(() => {})
+    // Gelöste Tickets fürs KI-Gedächtnis nachtragen (lokal, höchstens alle 5 Minuten).
+    api.ticketsLearn().catch(() => {})
   }
   else {
     api.log(`tickets laden FEHLER: ${res.error}`)
@@ -226,6 +228,7 @@ function onKey (e) {
     else if (currentView() === 'dayboard' && layout.expanded && !document.activeElement?.matches('input, textarea')) toggleExpanded(layout.expanded)
   }
   if (ctrl && e.key === ',') { e.preventDefault(); openSettings() }
+  if (ctrl && e.key.toLowerCase() === 's' && isSettingsOpen()) { e.preventDefault(); saveShortcut() }
   // Ab hier nur im Dayboard.
   if (currentView() !== 'dayboard') return
   if (ctrl && e.key.toLowerCase() === 'r') { e.preventDefault(); refreshAll() }

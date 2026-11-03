@@ -117,6 +117,29 @@ public sealed class Bridge
                 return await FetchJira();
             case "calendar.fetch":
                 return await FetchCalendar();
+            // „Verbindung testen“ in den Einstellungen – mit den eingetippten, noch nicht gespeicherten Werten.
+            case "jira.test":
+                try
+                {
+                    var config = new JsonObject { ["jira"] = new JsonObject { ["baseUrl"] = ArgStr(args, 0).Trim(), ["token"] = ArgStr(args, 1).Trim() } };
+                    return new JsonObject { ["ok"] = true, ["name"] = await new JiraClient(config).TestConnection() };
+                }
+                catch (Exception err)
+                {
+                    return new JsonObject { ["ok"] = false, ["error"] = err.Message };
+                }
+            case "calendar.test":
+                try
+                {
+                    var config = new JsonObject { ["calendar"] = new JsonObject { ["source"] = ArgStr(args, 0), ["icsUrl"] = ArgStr(args, 1).Trim() } };
+                    var today = DateTime.Today;
+                    var events = await Calendar.FetchRange(config, today, today.AddDays(14));
+                    return new JsonObject { ["ok"] = true, ["count"] = events.Count };
+                }
+                catch (Exception err)
+                {
+                    return new JsonObject { ["ok"] = false, ["error"] = err.Message };
+                }
             case "jira.weekly":
                 try
                 {

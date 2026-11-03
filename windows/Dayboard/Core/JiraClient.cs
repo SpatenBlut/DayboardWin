@@ -307,6 +307,16 @@ public sealed partial class JiraClient
         }
     }
 
+    /// <summary>„Verbindung testen“: Anzeigename des Kontos hinter dem Token – oder eine verständliche Fehlermeldung.</summary>
+    public async Task<string> TestConnection()
+    {
+        if (!Uri.TryCreate(_baseUrl, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http"))
+            throw new Exception("Die Basis-URL ist keine gültige Adresse (https://…).");
+        if (_token.Length == 0) throw new Exception("Kein Token eingetragen.");
+        var me = await GetJson($"{_baseUrl}/rest/api/2/myself");
+        return me.Str("displayName") is { Length: > 0 } name ? name : me.Str("name");
+    }
+
     public async Task<(string Name, string Key)?> CurrentUser()
     {
         try

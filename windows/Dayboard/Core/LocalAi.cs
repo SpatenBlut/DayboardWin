@@ -663,6 +663,65 @@ public static class LocalAi
         return CleanAnswer(answer, text);
     }
 
+    // Englisch wie oben; die Sprache gibt das Ticket vor.
+    private const string ReplyPrompt =
+        "You draft the next comment of an IT service desk agent on a ticket. " +
+        "Write it exactly the way this agent writes: same tone, form of address, greeting, closing and typical wording as in the agent's earlier replies. " +
+        "If an earlier ticket of the same kind got a short standard reply (for example that a device is ready for pickup), reuse that reply, adapted to this ticket. " +
+        "Use only facts from the ticket and the earlier replies. Do not invent names, dates, numbers or ticket keys; if something important is missing, write a placeholder like [...]. " +
+        "Keep it short, like the agent's earlier replies. " +
+        "LANGUAGE: {0} " +
+        "Reply with the comment text only – no introduction, no quotes, no explanation.";
+
+    /// <summary>
+    /// Antwort auf ein Ticket entwerfen – mit deinen Antworten auf ähnliche gelöste
+    /// Tickets als Vorbild (TicketMemory). Liefert nur den Text, gesendet wird nichts.
+    /// </summary>
+    public static async Task<(string Text, int Examples)> Reply(JsonObject ticket)
+    {
+        var summary = ticket.Str("summary");
+        var description = TicketMemory.Cut(TicketMemory.Plain(ticket.Str("description")), 3000);
+        await EnsureReady();
+
+        var examples = TicketMemory.Examples(ticket.Str("type"), summary, description, 6);
+        var prompt = new System.Text.StringBuilder();
+        if (examples.Count > 0)
+        {
+            prompt.AppendLine("EARLIER TICKETS OF THIS AGENT AND THE AGENT'S REPLIES:");
+            foreach (var e in examples)
+            {
+                prompt.AppendLine("---");
+                prompt.AppendLine($"Ticket: {e.Str("summary")}");
+                if (e.Str("description") is { Length: > 0 } d) prompt.AppendLine($"Request: {TicketMemory.Cut(d, 500)}");
+                foreach (var r in e["replies"] as JsonArray ?? new JsonArray())
+                    prompt.AppendLine($"Agent reply{(r.Bool(true, "public") ? "" : " (internal)")}: {TicketMemory.Cut(r.Str("text"), 700)}");
+            }
+            prompt.AppendLine("---").AppendLine();
+        }
+        prompt.AppendLine("NEW TICKET:");
+        prompt.AppendLine($"Title: {summary}");
+        if (ticket.Str("type") is { Length: > 0 } type) prompt.AppendLine($"Type: {type}");
+        if (ticket.Str("reporter") is { Length: > 0 } reporter) prompt.AppendLine($"Reporter: {reporter}");
+        prompt.AppendLine($"Description: {(description.Length > 0 ? description : "(empty)")}");
+        var comments = (ticket["comments"] as JsonArray ?? new JsonArray()).OrderBy(c => c.Str("created")).TakeLast(8).ToList();
+        if (comments.Count > 0)
+        {
+            prompt.AppendLine("Conversation so far (oldest first):");
+            foreach (var c in comments)
+                prompt.AppendLine($"[{(c.Bool(false, "mine") ? "Agent" : c.Str("author"))}{(c.Bool(true, "public") ? "" : ", internal")}] {TicketMemory.Cut(TicketMemory.Plain(c.Str("body")), 800)}");
+        }
+        prompt.AppendLine().Append("Write the agent's next reply to this ticket.");
+
+        var language = DetectLanguage($"{summary} {description}") switch
+        {
+            "de" => "The ticket is German – write the reply in German (Swiss spelling: ss instead of ß).",
+            "en" => "The ticket is English – write the reply in English.",
+            _ => "Write the reply in the language of the ticket."
+        };
+        var answer = await LlamaServer.Chat(ServerExe, ActiveModel, Context, string.Format(ReplyPrompt, language), prompt.ToString(), 600);
+        return (CleanAnswer(answer, ""), examples.Count);
+    }
+
     // Englisch, aus demselben Grund wie oben: die Sprache gibt der Benutzer vor.
     private const string ChatPrompt =
         "You are a helpful assistant that runs locally on the user's PC – nothing leaves the computer. " +

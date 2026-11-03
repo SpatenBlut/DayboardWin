@@ -576,8 +576,21 @@ function mentionPicker (text, t) {
   }
 }
 
+/** Was die KI für einen Antwort-Entwurf braucht – ohne Anhänge und Bilder. */
+function replyInput (t) {
+  return {
+    key: t.key,
+    summary: t.summary,
+    type: t.type,
+    reporter: t.reporter,
+    description: t.description,
+    comments: t.comments.map((c) => ({ author: c.author, mine: c.mine, public: c.public, created: c.created, body: c.body }))
+  }
+}
+
 /**
- * Kommentarfeld: links „Mit KI verbessern“ (lokale KI, ersetzt nur den Text), rechts
+ * Kommentarfeld: links „Mit KI verbessern“ bzw. bei leerem Feld „Antwort generieren“
+ * (lokale KI, ersetzt nur den Text), rechts
  * zwei Sende-Knöpfe – intern (nur Team) und an den Kunden (er bekommt eine Mail).
  * Strg+Enter sendet sicherheitshalber intern. @ erwähnt jemanden (mentionPicker).
  */
@@ -590,10 +603,20 @@ function composer (t) {
   text.setAttribute('aria-label', 'Kommentar')
   const mentions = mentionPicker(text, t)
 
+  // Leeres Feld: „Antwort generieren“ (mit deinen früheren Antworten als Vorbild), sonst „Mit KI verbessern“.
   const improve = el('button', 'btn btn-ghost tt-ai-btn')
   improve.type = 'button'
-  improve.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' Mit KI verbessern'))
-  improve.title = 'Rechtschreibung und Formulierung verbessern – läuft lokal auf diesem PC, gesendet wird nichts'
+  const improveLabel = document.createTextNode('')
+  improve.append(el('span', 'tt-ai-mark', '✦'), improveLabel)
+  const updateImprove = () => {
+    const empty = !text.value.trim()
+    improveLabel.textContent = empty ? ' Antwort generieren' : ' Mit KI verbessern'
+    improve.title = empty
+      ? 'Entwirft eine Antwort im Stil deiner früheren Antworten auf ähnliche Tickets – läuft lokal, gesendet wird nichts'
+      : 'Rechtschreibung und Formulierung verbessern – läuft lokal auf diesem PC, gesendet wird nichts'
+  }
+  updateImprove()
+  text.addEventListener('input', updateImprove)
 
   const status = el('span', 'tt-send-state')
   const internal = el('button', 'btn btn-ghost tt-send-internal', 'Intern senden')
@@ -617,33 +640,36 @@ function composer (t) {
   // Die KI ersetzt nur den Text im Feld – gesendet wird erst mit einem der Sende-Knöpfe.
   improve.addEventListener('click', async () => {
     const draft = text.value.trim()
-    if (!draft) {
-      text.focus()
-      return
-    }
+    const generate = !draft
     // Während die KI arbeitet, nichts senden – sonst ginge der alte Text raus.
     improve.disabled = text.readOnly = internal.disabled = customer.disabled = true
     const ai = await api.aiState().catch(() => null)
-    showStatus(ai?.loaded ? 'KI verbessert den Text …' : 'KI wird geladen und verbessert den Text …', 'info')
+    const doing = generate ? 'schreibt einen Entwurf' : 'verbessert den Text'
+    showStatus(ai?.loaded ? `KI ${doing} …` : `KI wird geladen und ${doing} …`, 'info')
     try {
-      const res = await api.aiImprove(draft)
+      const res = generate ? await api.aiReply(replyInput(t)) : await api.aiImprove(draft)
       if (!res.ok) throw new Error(res.error)
       // Inzwischen anderes Ticket geöffnet? Dann gibt es dieses Feld nicht mehr.
       if (!text.isConnected) return
       const before = text.value
       text.value = res.text
-      showStatus('Verbessert – noch nicht gesendet. ', 'ok')
-      const undo = el('button', 'link-btn', 'Rückgängig')
+      updateImprove()
+      showStatus(generate
+        ? `Entwurf${res.examples ? ` (Vorbild: ${res.examples} frühere Antworten)` : ''} – prüfen, gesendet wird nichts. `
+        : 'Verbessert – noch nicht gesendet. ', 'ok')
+      const undo = el('button', 'link-btn', generate ? 'Verwerfen' : 'Rückgängig')
       undo.type = 'button'
       undo.addEventListener('click', () => {
         text.value = before
-        showStatus('Ursprünglicher Text wiederhergestellt.', 'info')
+        updateImprove()
+        showStatus(generate ? 'Entwurf verworfen.' : 'Ursprünglicher Text wiederhergestellt.', 'info')
         text.focus()
       })
       status.appendChild(undo)
+      text.focus()
     } catch (err) {
       showStatus(err.message, 'problem')
-      api.log(`ki verbessern ${t.key} FEHLER: ${err.message}`)
+      api.log(`ki ${generate ? 'antwort' : 'verbessern'} ${t.key} FEHLER: ${err.message}`)
     } finally {
       improve.disabled = text.readOnly = internal.disabled = customer.disabled = false
     }
@@ -662,6 +688,7 @@ function composer (t) {
       const res = await api.ticketComment(t.key, body, isPublic)
       if (!res.ok) throw new Error(res.error)
       text.value = ''
+      updateImprove()
       mentions.reset()
       showStatus(isPublic ? 'An Kunde gesendet ✓' : 'Intern gespeichert ✓')
       await loadDetail(t.key)

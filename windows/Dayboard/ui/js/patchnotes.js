@@ -7,6 +7,18 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.11.0',
+    date: '03.11.2026',
+    items: [
+      ['Antwort generieren', 'Ist das Kommentarfeld eines Tickets leer, heisst der KI-Knopf „✦ Antwort generieren“: Die lokale KI entwirft eine Antwort im Stil deiner früheren Antworten auf ähnliche Tickets. Der Entwurf steht nur im Feld – gesendet wird nie von selbst.'],
+      ['Die KI lernt von dir', 'Ab jetzt merkt sich der HUB jedes Ticket, das dir zugewiesen war und gelöst wurde, samt deinen Antworten – nur lokal auf diesem PC. Steht etwa bei einem Notebook-Auftrag nichts weiter, schlägt die KI so deine übliche Antwort vor („Notebook ist abholbereit“).'],
+      ['Kommentarfeld lesbar', 'Im Stil Glass ist das Kommentarfeld dunkler hinterlegt – Platzhalter und Text sind auch auf hellem Hintergrund gut lesbar.'],
+      ['Speichern nur bei Änderungen', 'Die Leiste mit „Speichern“ in den Einstellungen erscheint erst, wenn du etwas geändert hast. Ein Punkt in der Seitenleiste zeigt, auf welcher Seite. Strg+S speichert.'],
+      ['Verbindung testen', 'Unter Verbindungen und Kalender prüft „Verbindung testen“ Token, Adresse oder Outlook sofort – mit den eingetippten Werten, ohne zu speichern.'],
+      ['Eingaben prüfen', 'Falsche Adressen, Queue-IDs oder Zahlen ausserhalb des Bereichs werden beim Tippen rot markiert und nicht gespeichert.']
+    ]
+  },
+  {
     version: '3.10.1',
     date: '03.11.2026',
     items: [

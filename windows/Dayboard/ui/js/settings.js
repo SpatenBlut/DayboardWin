@@ -123,7 +123,9 @@ function build () {
     el('div', 'look-label', 'Jira'),
     card(
       field('Basis-URL', input('cfg-jira-url', cfg.jira.baseUrl, { placeholder: 'https://jira.example.com' })),
-      field('Personal Access Token', input('cfg-jira-token', cfg.jira.token, { type: 'password', placeholder: 'Jira → Profil → Personal Access Tokens' }))),
+      field('Personal Access Token', input('cfg-jira-token', cfg.jira.token, { type: 'password', placeholder: 'Jira → Profil → Personal Access Tokens' })),
+      testRow('jira', () => api.testJira($('cfg-jira-url').value, $('cfg-jira-token').value),
+        (res) => `Verbunden als ${res.name} ✓`)),
     hint('Weitere Zugänge (z. B. für die Ticket-KI) kommen hierher, sobald die Werkzeuge da sind.'))
 
   // KI: wirkt sofort, eigener Stand vom Host
@@ -159,7 +161,9 @@ function build () {
   page.calendar.append(
     card(
       field('Quelle', select('cfg-cal-source', [['outlook', 'Lokales Outlook (empfohlen, kein Token nötig)'], ['ics', 'Veröffentlichter ICS-Feed']], cal.source === 'ics' ? 'ics' : 'outlook')),
-      ics),
+      ics,
+      testRow('calendar', () => api.testCalendar($('cfg-cal-source').value, $('cfg-ics').value),
+        (res) => `Klappt ✓ – ${res.count} ${res.count === 1 ? 'Termin' : 'Termine'} in den nächsten 14 Tagen`)),
     card(
       field('Zeitraum', select('cfg-range-mode', [['week', 'Feste Wochentage'], ['days', 'Ab heute']], cal.rangeMode === 'days' ? 'days' : 'week')),
       weekRow,
@@ -187,6 +191,67 @@ function build () {
   page.info.append(card(about), card(data))
 
   return layout
+}
+
+/** Knopf „Verbindung testen“ mit Ergebnis daneben – prüft die eingetippten Werte, ohne zu speichern. */
+function testRow (id, run, success) {
+  const wrap = el('div', 'test-row')
+  const btn = el('button', 'btn btn-ghost', 'Verbindung testen')
+  btn.type = 'button'
+  const result = el('span', 'test-result')
+  btn.addEventListener('click', async () => {
+    btn.disabled = true
+    result.className = 'test-result'
+    result.textContent = 'Prüfe …'
+    try {
+      const res = await run()
+      if (!res.ok) throw new Error(res.error)
+      result.textContent = success(res)
+      result.classList.add('ok')
+    } catch (err) {
+      result.textContent = err.message
+      result.classList.add('problem')
+    }
+    btn.disabled = false
+  })
+  wrap.append(btn, result)
+  return wrap
+}
+
+/* ------------------------------------------------------------- prüfen */
+
+const isUrl = (v) => /^https?:\/\/[^\s/]+\.\S+/i.test(v.trim())
+
+// Feld → Fehlermeldung (leer = in Ordnung). Ausgeblendete Felder zählen nicht.
+const RULES = {
+  'cfg-jira-url': (v) => v.trim() && !isUrl(v) ? 'Keine gültige Adresse – sie beginnt mit https://' : '',
+  'cfg-jira-project': (v) => $('cfg-jira-mode').value === 'queue' && v.trim() && !/^[A-Za-z][A-Za-z0-9_]*$/.test(v.trim()) ? 'Nur Buchstaben und Ziffern, z. B. SUP' : '',
+  'cfg-jira-queue': (v) => $('cfg-jira-mode').value === 'queue' && v.trim() && !/^\d+$/.test(v.trim()) ? 'Nur Ziffern, z. B. 222' : '',
+  'cfg-jira-jql': (v) => $('cfg-jira-mode').value === 'jql' && !v.trim() ? 'Ohne JQL zeigt das Dayboard keine Tickets' : '',
+  'cfg-ics': (v) => $('cfg-cal-source').value === 'ics' && !/^(https?|webcal):\/\/\S+/i.test(v.trim()) ? 'Adresse des ICS-Links nötig (https://… oder webcal://…)' : '',
+  'cfg-days-ahead': (v) => $('cfg-range-mode').value === 'days' && !(Number(v) >= 1 && Number(v) <= 14) ? 'Zwischen 1 und 14 Tagen' : '',
+  'cfg-refresh': (v) => !(Number(v) >= 1 && Number(v) <= 120) ? 'Zwischen 1 und 120 Minuten' : ''
+}
+
+/** Alle Regeln anwenden: Feld rot, Meldung darunter. Liefert die erste Meldung (leer = alles gut). */
+function validate () {
+  let first = ''
+  for (const [id, rule] of Object.entries(RULES)) {
+    const node = $(id)
+    if (!node) continue
+    const message = rule(node.value)
+    node.classList.toggle('invalid', !!message)
+    const wrap = node.closest('.field')
+    let note = wrap?.querySelector('.field-error')
+    if (message && wrap && !note) {
+      note = el('span', 'field-error')
+      wrap.appendChild(note)
+    }
+    // Nur bei Änderung schreiben – sonst löste der MutationObserver (updateFoot) endlos neu aus.
+    if (note && note.textContent !== message) note.textContent = message
+    if (message && !first) first = message
+  }
+  return first
 }
 
 function toggleRows () {
@@ -235,7 +300,9 @@ export async function mountSettings (container, page) {
   loadDrafts()
 
   const box = el('div', 'hub-card settings-card')
-  const foot = el('div', 'modal-foot')
+  const foot = el('div', 'modal-foot settings-foot')
+  foot.id = 'settings-foot'
+  foot.hidden = true // erst sichtbar, wenn etwas geändert wurde (updateFoot)
   const saved = el('span', 'save-state')
   saved.id = 'save-state'
   const discard = el('button', 'btn btn-ghost', 'Verwerfen')
@@ -250,6 +317,11 @@ export async function mountSettings (container, page) {
 
   box.append(build(), foot)
   container.replaceChildren(box)
+
+  // Änderungen kommen über Tippen, Schalter, eigene Auswahllisten und Ziehen
+  // in den Listen. Erst nach den Handlern prüfen, die den Entwurf anpassen.
+  for (const type of ['input', 'change', 'click', 'keyup', 'pointerup']) box.addEventListener(type, scheduleFoot)
+  new MutationObserver(scheduleFoot).observe(box, { childList: true, subtree: true })
 
   renderStatusEditor(statusDraft)
   renderTemplateEditor(templateDraft)
@@ -270,18 +342,54 @@ export async function mountSettings (container, page) {
   }
   if (mounted !== container) return
   snapshot = currentForm()
+  updateFoot()
   fillInfo().catch((err) => api.log(`info fehlgeschlagen: ${err.message}`))
 }
 
-/** Alles, was „Speichern“ übernehmen würde – als Text zum Vergleichen. */
-function currentForm () {
-  const fields = [...mounted.querySelectorAll('input, select')]
-    .filter((node) => node.id)
-    .map((node) => [node.id, node.type === 'checkbox' ? node.checked : node.value])
-  return JSON.stringify([fields, statusDraft, templateDraft])
+/** Alles, was „Speichern“ übernehmen würde – je Seite als Text zum Vergleichen. */
+function pageForms () {
+  const pages = {}
+  for (const node of mounted.querySelectorAll('.settings-page input, .settings-page select')) {
+    if (!node.id) continue
+    const page = node.closest('.settings-page').dataset.page
+    ;(pages[page] ||= []).push([node.id, node.type === 'checkbox' ? node.checked : node.value])
+  }
+  pages.status = [pages.status, statusDraft]
+  pages.templates = [pages.templates, templateDraft]
+  return Object.fromEntries(Object.entries(pages).map(([page, value]) => [page, JSON.stringify(value)]))
 }
 
-export const isSettingsDirty = () => !!mounted && snapshot !== null && currentForm() !== snapshot
+const currentForm = () => JSON.stringify(pageForms())
+
+/** Seiten mit ungespeicherten Änderungen. */
+function dirtyPages () {
+  if (!mounted || snapshot === null) return []
+  const before = JSON.parse(snapshot)
+  return Object.entries(pageForms()).filter(([page, value]) => before[page] !== value).map(([page]) => page)
+}
+
+export const isSettingsDirty = () => dirtyPages().length > 0
+
+/** Ctrl+S: speichern, wenn es etwas zu speichern gibt. */
+export function saveShortcut () {
+  if (isSettingsDirty()) saveSettings()
+}
+
+let footTimer = null
+function scheduleFoot () {
+  clearTimeout(footTimer)
+  footTimer = setTimeout(updateFoot, 0)
+}
+
+/** Fussleiste nur zeigen, wenn es Ungespeichertes gibt – oder solange „Gespeichert ✓“ bzw. ein Fehler dort steht. */
+function updateFoot () {
+  const foot = $('settings-foot')
+  if (!foot) return
+  const dirty = dirtyPages()
+  for (const node of document.querySelectorAll('.settings-nav button')) node.classList.toggle('dirty', dirty.includes(node.dataset.page))
+  foot.hidden = !dirty.length && !$('save-state')?.classList.contains('show')
+  validate()
+}
 
 /**
  * Vor dem Verlassen der Einstellungen: bei Ungespeichertem fragen.
@@ -336,6 +444,14 @@ export function unmountSettings () {
 
 /** Speichert alles; liefert true bei Erfolg. Fehler stehen sichtbar im Fussbereich und im Log. */
 async function saveSettings () {
+  const invalid = validate()
+  if (invalid) {
+    showSaveState(`NICHT gespeichert: ${invalid}`, true)
+    // Zur ersten Seite mit einem Fehler springen.
+    const page = document.querySelector('.settings-page input.invalid')?.closest('.settings-page')?.dataset.page
+    if (page && page !== currentPage) showPage(page)
+    return false
+  }
   try {
     await writeSettings()
   } catch (err) {
@@ -358,7 +474,8 @@ function showSaveState (text, problem) {
   saved.classList.add('show')
   clearTimeout(savedTimer)
   // Fehler bleiben stehen, bis erneut gespeichert wird.
-  if (!problem) savedTimer = setTimeout(() => saved.classList.remove('show'), 2500)
+  if (!problem) savedTimer = setTimeout(() => { saved.classList.remove('show'); updateFoot() }, 2500)
+  updateFoot()
 }
 
 async function writeSettings () {

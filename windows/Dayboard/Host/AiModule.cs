@@ -23,6 +23,12 @@ internal static class AiModule
                     return LocalAi.State();
                 case "ai.improve":
                     return new JsonObject { ["ok"] = true, ["text"] = await LocalAi.Improve(Arg(0)) };
+                case "ai.reply":
+                {
+                    var ticket = args.Count > 0 && args[0] is JsonObject t ? (JsonObject)t.DeepClone() : throw new Exception("Ticket fehlt");
+                    var (text, examples) = await LocalAi.Reply(ticket);
+                    return new JsonObject { ["ok"] = true, ["text"] = text, ["examples"] = examples };
+                }
                 case "ai.chat":
                 {
                     var history = (args.Count > 1 ? args[1] as JsonArray : null)?.DeepClone() as JsonArray ?? new JsonArray();
