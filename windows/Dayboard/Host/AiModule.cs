@@ -33,6 +33,22 @@ internal static class AiModule
                 case "ai.setContext":
                     LocalAi.SetContext(args.Count > 0 ? args[0].Int(0) : 0);
                     break;
+                case "ai.setOptions":
+                    LocalAi.SetOptions(args.Count > 0 && args[0] is JsonObject options ? (JsonObject)options.DeepClone() : new JsonObject());
+                    break;
+                case "ai.unload":
+                    LocalAi.Unload();
+                    break;
+                case "ai.chatList":
+                    return new JsonObject { ["ok"] = true, ["chats"] = ChatStore.List() };
+                case "ai.chatGet":
+                    return new JsonObject { ["ok"] = true, ["chat"] = ChatStore.Get(Arg(0)) };
+                case "ai.chatSave":
+                    ChatStore.Save(args.Count > 0 && args[0] is JsonObject chat ? (JsonObject)chat.DeepClone() : throw new Exception("Chat fehlt"));
+                    break;
+                case "ai.chatDelete":
+                    ChatStore.Delete(Arg(0));
+                    break;
                 case "ai.chatStop":
                     LocalAi.StopChat();
                     break;

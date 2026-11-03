@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Dayboard.Core;
 
@@ -17,7 +18,8 @@ namespace Dayboard.Core;
 /// </summary>
 internal static class LlamaServer
 {
-    public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(2);
+    /// <summary>Nach so langer Zeit ohne Anfrage entladen – null = nie (bleibt geladen, bis der HUB endet).</summary>
+    public static TimeSpan? IdleTimeout { get; set; } = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(5);
 
     // Eine Anfrage nach der anderen – Start, Antwort und Entladen laufen nie gleichzeitig.
@@ -40,6 +42,41 @@ internal static class LlamaServer
     public static string? LoadedModel => _process is { HasExited: false } ? _model : null;
     /// <summary>Kontext in Tokens (Verlauf + Antwort), den der laufende Server hat – 0, wenn nichts geladen ist.</summary>
     public static int LoadedContext => LoadedModel is null ? 0 : _ctx;
+
+    /// <summary>Wo das geladene Modell liegt (Grafikkarte/Arbeitsspeicher) – null, wenn nichts geladen ist.</summary>
+    public static JsonObject? Memory
+    {
+        get
+        {
+            if (LoadedModel is null) return null;
+            lock (MemoryGate)
+            {
+                return new JsonObject
+                {
+                    ["gpu"] = _memory.Gpu,
+                    ["layers"] = _memory.Layers,
+                    ["layersTotal"] = _memory.LayersTotal,
+                    ["gpuMiB"] = Math.Round(_memory.GpuMiB),
+                    ["ramMiB"] = Math.Round(_memory.RamMiB),
+                    ["kvMiB"] = Math.Round(_memory.KvMiB)
+                };
+            }
+        }
+    }
+
+    private sealed class MemoryInfo
+    {
+        public string Gpu = "";
+        public int Layers, LayersTotal;
+        public double GpuMiB, RamMiB, KvMiB;
+    }
+
+    private static readonly object MemoryGate = new();
+    private static MemoryInfo _memory = new();
+    // Zeilen aus dem Protokoll von llama-server (ab -lv 4) beim Laden des Modells.
+    private static readonly Regex OffloadedLine = new(@"offloaded (\d+)/(\d+) layers to GPU");
+    private static readonly Regex BufferLine = new(@"(\S+)\s+(model|KV|compute|output) buffer size\s*=\s*([\d.]+) MiB");
+    private static readonly Regex DeviceLine = new(@"using device \S+ \((.+?)\) \(");
 
     private static bool IsRunning(string model, int ctx) => _process is { HasExited: false } && _model == model && _ctxSetting == ctx;
     public static bool Busy => _busy;
@@ -88,7 +125,7 @@ internal static class LlamaServer
     /// (Laden, erstes Token, Denkzeit, Tokens, Tempo). Abbrechen über ct liefert
     /// das bis dahin Erhaltene mit stopped = true.
     /// </summary>
-    public static async Task<JsonObject> ChatStream(string exe, string model, int ctx, JsonArray messages, bool think,
+    public static async Task<JsonObject> ChatStream(string exe, string model, int ctx, JsonArray messages, bool think, double temperature,
         Action<JsonObject> onEvent, CancellationToken ct)
     {
         await Gate.WaitAsync(ct);
@@ -112,7 +149,7 @@ internal static class LlamaServer
             var body = new JsonObject
             {
                 ["messages"] = messages,
-                ["temperature"] = 0.7,
+                ["temperature"] = temperature,
                 ["stream"] = true,
                 ["stream_options"] = new JsonObject { ["include_usage"] = true },
                 // Zeiten in jedem Stück – so stimmt das Tempo schon während der Antwort.
@@ -265,7 +302,9 @@ internal static class LlamaServer
             RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(exe)!
         };
-        foreach (var arg in new[] { "-m", model, "--host", "127.0.0.1", "--port", _port.ToString(), "-np", "1" })
+        lock (MemoryGate) _memory = new MemoryInfo();
+        // -lv 4: dann meldet llama-server, was auf der Grafikkarte und was im Arbeitsspeicher liegt.
+        foreach (var arg in new[] { "-m", model, "--host", "127.0.0.1", "--port", _port.ToString(), "-np", "1", "-lv", "4" })
             info.ArgumentList.Add(arg);
         if (ctx > 0)
         {
@@ -338,11 +377,11 @@ internal static class LlamaServer
 
     private static void UnloadIfIdle()
     {
-        if (_process is null || _busy || DateTime.UtcNow - _lastUse < IdleTimeout) return;
+        if (IdleTimeout is not { } idle || _process is null || _busy || DateTime.UtcNow - _lastUse < idle) return;
         if (!Gate.Wait(0)) return;
         try
         {
-            if (DateTime.UtcNow - _lastUse >= IdleTimeout) StopLocked($"{IdleTimeout.TotalMinutes:0} Min. nicht benutzt");
+            if (DateTime.UtcNow - _lastUse >= idle) StopLocked($"{idle.TotalMinutes:0} Min. nicht benutzt");
         }
         finally
         {
@@ -390,10 +429,36 @@ internal static class LlamaServer
     private static void Remember(string? line)
     {
         if (string.IsNullOrWhiteSpace(line)) return;
+        NoteMemory(line);
         lock (Tail)
         {
             Tail.Enqueue(line);
             while (Tail.Count > 40) Tail.Dequeue();
+        }
+    }
+
+    /// <summary>Speicherangaben beim Laden mitlesen: Grafikkarte, Schichten, Puffer je Gerät.</summary>
+    private static void NoteMemory(string line)
+    {
+        if (!line.Contains("offloaded", StringComparison.Ordinal) && !line.Contains("buffer size", StringComparison.Ordinal)
+            && !line.Contains("using device", StringComparison.Ordinal)) return;
+        lock (MemoryGate)
+        {
+            if (DeviceLine.Match(line) is { Success: true } device) _memory.Gpu = device.Groups[1].Value;
+            else if (OffloadedLine.Match(line) is { Success: true } offloaded)
+            {
+                _memory.Layers = int.Parse(offloaded.Groups[1].Value);
+                _memory.LayersTotal = int.Parse(offloaded.Groups[2].Value);
+            }
+            else if (BufferLine.Match(line) is { Success: true } buffer
+                     && double.TryParse(buffer.Groups[3].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mib))
+            {
+                // CPU, CPU_Mapped, CPU_REPACK, Vulkan_Host/CUDA_Host: Arbeitsspeicher; alles andere: Grafikkarte.
+                var name = buffer.Groups[1].Value;
+                if (name.StartsWith("CPU", StringComparison.Ordinal) || name.EndsWith("_Host", StringComparison.Ordinal)) _memory.RamMiB += mib;
+                else _memory.GpuMiB += mib;
+                if (buffer.Groups[2].Value == "KV") _memory.KvMiB += mib;
+            }
         }
     }
 

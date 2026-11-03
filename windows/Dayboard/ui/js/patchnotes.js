@@ -7,6 +7,17 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.9.0',
+    date: '03.11.2026',
+    items: [
+      ['Chats bleiben', 'Jede Unterhaltung im KI-Chat wird gespeichert und steht links in der Liste – anklicken öffnet sie wieder, auch nach einem Neustart. Mit × und „Löschen?“ entfernen. Der zuletzt offene Chat ist beim nächsten Mal wieder da.'],
+      ['Modell im Chat wählen', 'Oben im Chat lässt sich das Modell direkt wechseln. „Entladen“ gibt den Speicher sofort frei.'],
+      ['Anweisung und Temperatur', 'Rechts im Chat: eine eigene Anweisung (Systemprompt) für alle Chats und die Temperatur – niedrig für genaue, hoch für freiere Antworten. „Standard“ setzt die Anweisung zurück.'],
+      ['Geladen halten', 'Unter Einstellungen → KI wählbar, wann das Modell ohne Nutzung entladen wird – nach 2 Minuten bis 1 Stunde oder nie.'],
+      ['Grafikkarte und Arbeitsspeicher', 'Im Chat und in den Einstellungen steht, wie viele Schichten auf der Grafikkarte laufen und wie viel Grafik- und Arbeitsspeicher das Modell samt Kontext-Cache belegt.']
+    ]
+  },
+  {
     version: '3.8.1',
     date: '03.11.2026',
     items: [

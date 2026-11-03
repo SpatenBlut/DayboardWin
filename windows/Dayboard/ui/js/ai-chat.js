@@ -6,10 +6,14 @@
 
 import { api, on } from './api.js'
 import { state } from './state.js'
-import { $, el } from './util.js'
+import { $, el, relativeTime } from './util.js'
+import { select } from './settings-parts.js'
 import { onView, currentView, renderTiles } from './hub.js'
 
 const chat = {
+  id: null, // gespeicherter Chat (chats\<id>.json), null = noch nicht gespeichert
+  created: null,
+  pending: null, // laufende Antwort samt Speichern (Promise)
   messages: [], // { role, content, thinking?, stats?, error?, node? }
   current: null, // laufende Antwort (ein Eintrag aus messages) mit .live
   ai: null // letzter Stand der KI (ai.state)
@@ -330,43 +334,264 @@ function renderSide () {
       ...(last.loadMs != null ? [stat('Modell laden', ms(last.loadMs))] : [])
     ))
   }
+  parts.push(memoryCard())
   $('ac-side').replaceChildren(...parts)
 
   state.chat = { answers: answers.length, tps: sum('genMs') ? sum('genTokens') / (sum('genMs') / 1000) : 0 }
 }
 
+const gib = (mib) => mib >= 1024 ? `${num(mib / 1024, 1)} GB` : `${num(mib)} MB`
+
+/** Wo das geladene Modell liegt: Grafikkarte (schnell) oder Arbeitsspeicher. */
+function memoryCard () {
+  const m = chat.ai?.memory
+  const idle = chat.ai?.idleMinutes
+  const unload = stat('Entladen', idle ? `nach ${idle} Min.` : 'nie', 'Ohne Nutzung – Einstellungen → KI')
+  if (!m) return card('Speicher', stat('Modell', 'nicht geladen'), unload)
+  const rows = []
+  if (m.gpu) rows.push(stat('Grafikkarte', m.gpu.replace(/ Generation| Laptop GPU/g, ''), m.gpu))
+  if (m.layersTotal) rows.push(stat('Schichten auf GPU', `${m.layers} / ${m.layersTotal}`, m.layers < m.layersTotal ? 'Der Rest läuft auf dem Prozessor – langsamer' : 'Alles auf der Grafikkarte'))
+  rows.push(stat('Grafikspeicher', gib(m.gpuMiB), 'Modell, Kontext-Cache und Rechenpuffer auf der Grafikkarte'))
+  rows.push(stat('Arbeitsspeicher', gib(m.ramMiB), 'Teile des Modells und Puffer im RAM'))
+  if (m.kvMiB) rows.push(stat('davon Kontext-Cache', gib(m.kvMiB)))
+  return card('Speicher', ...rows, unload)
+}
+
+/* ---------------------------------------------------------- einstellungen */
+
+let optionsTimer = null
+
+/** Anweisung und Temperatur – einmal aufgebaut, damit Eingaben beim Neuzeichnen nicht verloren gehen. */
+function buildOptions () {
+  const box = $('ac-options')
+  const temp = el('input', 'ac-temp')
+  temp.type = 'range'
+  temp.min = '0'
+  temp.max = '1.5'
+  temp.step = '0.05'
+  temp.id = 'ac-temp'
+  const tempValue = el('strong', 'ac-temp-value')
+  const tempRow = el('label', 'ac-stat')
+  tempRow.htmlFor = 'ac-temp'
+  tempRow.append(el('span', null, 'Temperatur'), tempValue)
+  tempRow.title = 'Niedrig: genau und gleichbleibend. Hoch: freier und abwechslungsreicher.'
+
+  const system = el('textarea', 'ac-system')
+  system.id = 'ac-system'
+  system.rows = 5
+  system.spellcheck = true
+  const systemWrap = el('div', 'field ac-system-field')
+  systemWrap.appendChild(system)
+  const reset = el('button', 'ac-copy', 'Standard')
+  reset.type = 'button'
+  reset.title = 'Eigene Anweisung entfernen'
+  const systemHead = el('div', 'ac-stat')
+  systemHead.append(el('span', null, 'Anweisung (Systemprompt)'), reset)
+
+  box.append(el('h3', null, 'Einstellungen'), tempRow, temp, systemHead, systemWrap)
+
+  const save = (options, delay) => {
+    clearTimeout(optionsTimer)
+    optionsTimer = setTimeout(() => {
+      optionsTimer = null
+      api.aiSetOptions(options).then((res) => { if (res?.ok === false) throw new Error(res.error) })
+        .catch((err) => api.log(`ki-chat optionen FEHLER: ${err.message}`))
+    }, delay)
+  }
+  temp.addEventListener('input', () => {
+    tempValue.textContent = num(Number(temp.value), 2)
+    save({ temperature: Number(temp.value) }, 300)
+  })
+  system.addEventListener('input', () => save({ system: system.value }, 700))
+  reset.addEventListener('click', () => {
+    system.value = ''
+    save({ system: '' }, 0)
+  })
+}
+
+/** Werte vom Host übernehmen – aber nie in ein Feld schreiben, in dem gerade getippt wird. */
+function renderOptions () {
+  const ai = chat.ai
+  if (!ai) return
+  const temp = $('ac-temp')
+  if (document.activeElement !== temp && !optionsTimer) {
+    temp.value = String(ai.temperature)
+    document.querySelector('.ac-temp-value').textContent = num(ai.temperature, 2)
+  }
+  const system = $('ac-system')
+  system.placeholder = ai.defaultSystem || ''
+  if (document.activeElement !== system && !optionsTimer) system.value = ai.system || ''
+}
+
 /* --------------------------------------------------------------- modell */
+
+let modelsShape = ''
 
 function renderModel () {
   const ai = chat.ai
-  const box = $('ac-model')
-  const [dot, label] = box.children
-  let text = 'KI'
+  let text = ''
   let status = 'off'
   if (ai) {
-    text = ai.model?.name || 'Kein Modell'
     if (ai.download) {
       const pct = ai.download.total ? ` ${Math.floor((ai.download.received / ai.download.total) * 100)} %` : ''
-      text += ` · wird heruntergeladen${pct}`
+      text = `wird heruntergeladen${pct}`
       status = 'busy'
     } else if (!ai.runtimeReady || !ai.model?.exists) {
-      text += ' · fehlt (Einstellungen → KI)'
+      text = 'fehlt (Einstellungen → KI)'
       status = 'problem'
     } else if (ai.busy) {
-      text += ' · arbeitet'
+      text = 'arbeitet'
       status = 'busy'
     } else if (ai.loaded) {
-      text += ' · geladen'
+      text = 'geladen'
       status = 'on'
     } else {
-      text += ` · entladen (lädt beim Senden)`
+      text = 'entladen – lädt beim Senden'
     }
   }
-  label.textContent = text
-  dot.className = `ac-dot ${status}`
-  box.title = ai?.loaded
-    ? `Im Speicher – wird nach ${ai.idleMinutes} Min. ohne Nutzung entladen`
-    : 'Das Modell wird bei der ersten Nachricht geladen'
+  $('ac-model-status').textContent = text
+  $('ac-dot').className = `ac-dot ${status}`
+  $('ac-unload').hidden = !ai?.loaded || ai.busy
+
+  // Auswahl nur neu bauen, wenn sich die Modelle ändern – sonst flackert das Menü.
+  const models = (ai?.models || []).filter((m) => m.exists)
+  const shape = JSON.stringify([models.map((m) => m.path), ai?.model?.path])
+  if (shape !== modelsShape) {
+    modelsShape = shape
+    const options = models.map((m) => [m.path, m.name])
+    if (ai?.model && !models.some((m) => m.active)) options.unshift([ai.model.path, ai.model.name || 'Kein Modell'])
+    const pick = select('ac-model', options.length ? options : [['', 'Kein Modell']], ai?.model?.path || '')
+    pick.querySelector('select').addEventListener('change', async (e) => {
+      try {
+        const res = await api.aiSelect(e.target.value)
+        if (res?.ok === false) throw new Error(res.error)
+      } catch (err) {
+        api.log(`ki-chat modell wählen FEHLER: ${err.message}`)
+      }
+    })
+    $('ac-model-pick').replaceChildren(pick)
+  }
+  const btn = document.querySelector('#ac-model-pick .select-btn')
+  if (btn) btn.disabled = !!chat.current
+}
+
+/* ----------------------------------------------------------------- chats */
+
+const LAST_KEY = 'chat.last'
+let chats = [] // Liste aus ai.chatList (ohne Nachrichten)
+
+async function loadList () {
+  try {
+    const res = await api.aiChatList()
+    if (res.ok === false) throw new Error(res.error)
+    chats = res.chats || []
+  } catch (err) {
+    api.log(`ki-chat liste FEHLER: ${err.message}`)
+  }
+  renderList()
+}
+
+function renderList () {
+  const list = $('ac-chats')
+  if (!chats.length) {
+    list.replaceChildren(el('div', 'ac-chats-empty', 'Noch keine gespeicherten Chats.'))
+    return
+  }
+  list.replaceChildren(...chats.map((c) => {
+    const row = el('div', `ac-chat${c.id === chat.id ? ' active' : ''}`)
+    row.tabIndex = 0
+    const text = el('div', 'ac-chat-text')
+    const when = Date.parse(c.updated)
+    text.append(el('span', 'ac-chat-title', c.title || 'Ohne Titel'), el('span', 'ac-chat-meta', when ? relativeTime(new Date(when)) : ''))
+    const remove = el('button', 'ac-chat-remove', '×')
+    remove.type = 'button'
+    remove.title = 'Chat löschen'
+    remove.addEventListener('click', async (e) => {
+      e.stopPropagation()
+      if (!remove.classList.contains('confirm')) {
+        remove.classList.add('confirm')
+        remove.textContent = 'Löschen?'
+        return
+      }
+      try {
+        await api.aiChatDelete(c.id)
+      } catch (err) {
+        api.log(`ki-chat löschen FEHLER: ${err.message}`)
+      }
+      if (c.id === chat.id) await newChat()
+      loadList()
+    })
+    remove.addEventListener('blur', () => {
+      remove.classList.remove('confirm')
+      remove.textContent = '×'
+    })
+    row.append(text, remove)
+    const open = () => openChat(c.id)
+    row.addEventListener('click', open)
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter') open() })
+    return row
+  }))
+}
+
+/** Für die Datei: nur das Nötige, ohne DOM und Live-Werte. */
+function stored (m) {
+  const out = { role: m.role, content: m.content }
+  if (m.thinking) out.thinking = m.thinking
+  if (m.stats) out.stats = m.stats
+  if (m.error) out.error = m.error
+  return out
+}
+
+async function saveChat () {
+  if (!chat.messages.length) return
+  const now = new Date().toISOString()
+  chat.id ??= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  chat.created ??= now
+  const first = chat.messages.find((m) => m.role === 'user')?.content || ''
+  const title = first.replace(/\s+/g, ' ').trim()
+  try {
+    const res = await api.aiChatSave({
+      id: chat.id,
+      title: title.length > 70 ? `${title.slice(0, 68)}…` : title,
+      created: chat.created,
+      updated: now,
+      model: chat.ai?.model?.name || '',
+      messages: chat.messages.map(stored)
+    })
+    if (res?.ok === false) throw new Error(res.error)
+    try { localStorage.setItem(LAST_KEY, chat.id) } catch { /* nur Komfort */ }
+  } catch (err) {
+    api.log(`ki-chat speichern FEHLER: ${err.message}`)
+  }
+  loadList()
+}
+
+/** Laufende Antwort abbrechen und warten, bis sie fertig gespeichert ist. */
+async function settle () {
+  if (!chat.pending) return
+  stop()
+  await chat.pending
+}
+
+async function openChat (id) {
+  if (id === chat.id && !chat.current) return
+  await settle()
+  try {
+    const res = await api.aiChatGet(id)
+    if (res.ok === false) throw new Error(res.error)
+    chat.id = res.chat.id
+    chat.created = res.chat.created
+    chat.messages = (res.chat.messages || []).map((m) => ({ ...m, content: m.content || '', thinking: m.thinking || '' }))
+    try { localStorage.setItem(LAST_KEY, chat.id) } catch { /* nur Komfort */ }
+  } catch (err) {
+    api.log(`ki-chat öffnen FEHLER: ${err.message}`)
+    try { localStorage.removeItem(LAST_KEY) } catch { /* nur Komfort */ }
+    return
+  }
+  renderLog()
+  renderSide()
+  renderList()
+  if (currentView() === 'chat') $('ac-input').focus()
 }
 
 /* -------------------------------------------------------------- ablauf */
@@ -426,6 +651,7 @@ on('ai.chat', (e) => {
 on('ai.state', (ai) => {
   chat.ai = ai
   renderModel()
+  renderOptions()
   if (!chat.current) renderSide()
 })
 
@@ -452,15 +678,20 @@ function setBusy (busy) {
   clearInterval(ticker)
   // Laufende Zeiten (Denken, seit dem Absenden) weiterzählen, auch ohne neue Tokens.
   if (busy) ticker = setInterval(schedulePaint, 200)
+  renderModel()
 }
 
-async function send () {
+function send () {
   const input = $('ac-input')
   const text = input.value.trim()
   if (!text || chat.current) return
   input.value = ''
   autosize()
+  chat.pending = answer(text).finally(() => { chat.pending = null })
+}
 
+async function answer (text) {
+  const input = $('ac-input')
   const user = { role: 'user', content: text }
   const msg = { role: 'assistant', content: '', thinking: '', id: `c${Date.now()}-${++seq}`, live: { sentAt: Date.now(), tokens: 0 } }
   if (!chat.messages.length) $('ac-log').replaceChildren()
@@ -478,7 +709,12 @@ async function send () {
     // Der Server hat das letzte Wort (Stücke könnten fehlen, wenn ein Ereignis verloren ging).
     if (res.text || !msg.content) msg.content = res.text || ''
     if (res.thinking || !msg.thinking) msg.thinking = res.thinking || ''
-    msg.stats = res
+    // Text und Denkspur stehen schon in der Nachricht – nicht doppelt speichern.
+    const stats = { ...res }
+    delete stats.ok
+    delete stats.text
+    delete stats.thinking
+    msg.stats = stats
     if (res.stopped && !msg.content) msg.error = 'Abgebrochen, bevor eine Antwort kam.'
   } catch (err) {
     msg.error = err.message
@@ -488,24 +724,31 @@ async function send () {
     chat.current = null
     delete msg.live
     setBusy(false)
-    const stick = nearBottom(log)
-    paintAnswer(msg)
+    if (msg.node?.isConnected) {
+      const stick = nearBottom(log)
+      paintAnswer(msg)
+      if (stick) log.scrollTop = log.scrollHeight
+    }
     renderSide()
     renderTiles()
-    if (stick) log.scrollTop = log.scrollHeight
     if (currentView() === 'chat') input.focus()
   }
+  await saveChat()
 }
 
 function stop () {
   if (chat.current) api.aiChatStop().catch(() => {})
 }
 
-function newChat () {
-  stop()
+async function newChat () {
+  await settle()
+  chat.id = null
+  chat.created = null
   chat.messages = []
+  try { localStorage.removeItem(LAST_KEY) } catch { /* nur Komfort */ }
   renderLog()
   renderSide()
+  renderList()
   $('ac-input').focus()
 }
 
@@ -544,15 +787,29 @@ export function initAiChat () {
     }
   })
   $('ac-new').addEventListener('click', newChat)
+  $('ac-unload').addEventListener('click', () => api.aiUnload().catch(() => {}))
   document.addEventListener('keydown', onKey)
+  buildOptions()
 
+  const refresh = () => api.aiState().then((ai) => {
+    chat.ai = ai
+    renderModel()
+    renderOptions()
+    renderSide()
+  }).catch(() => {})
   const activate = () => {
-    api.aiState().then((ai) => { chat.ai = ai; renderModel(); renderSide() }).catch(() => {})
+    refresh()
+    loadList()
     input.focus()
   }
   onView((v) => { if (v === 'chat') activate() })
   renderLog()
   renderSide()
   renderModel()
+  refresh()
+  // Zuletzt offenen Chat wieder öffnen.
+  let last = null
+  try { last = localStorage.getItem(LAST_KEY) } catch { /* nur Komfort */ }
+  if (last) openChat(last).catch(() => {})
   if (currentView() === 'chat') activate()
 }

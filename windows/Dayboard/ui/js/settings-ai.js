@@ -5,7 +5,7 @@
 
 import { api, on } from './api.js'
 import { el } from './util.js'
-import { hint, card } from './settings-parts.js'
+import { hint, card, select } from './settings-parts.js'
 
 let box = null // Inhalt der Seite, solange sie aufgebaut ist
 let message = null // { text, problem } – Rückmeldung zur letzten Aktion
@@ -70,11 +70,47 @@ function render (ai) {
   box.replaceChildren(
     el('div', 'look-label', 'Stand'), statusCard(ai),
     el('div', 'look-label', 'Modelle'), modelsCard(ai),
+    el('div', 'look-label', 'Speicher'), memoryCard(ai),
     el('div', 'look-label', 'Kontext'), contextCard(ai, typedCtx),
     el('div', 'look-label', 'Modell von Hugging Face'), downloadCard(ai, typed),
-    hint(`Läuft vollständig auf diesem PC – Texte verlassen den Rechner nicht. Das Modell wird bei der ersten Nutzung geladen und nach ${ai.idleMinutes} Minuten ohne Nutzung wieder aus dem Speicher entfernt.`))
+    hint(`Läuft vollständig auf diesem PC – Texte verlassen den Rechner nicht. Das Modell wird bei der ersten Nutzung geladen${ai.idleMinutes ? ` und nach ${ai.idleMinutes} Minuten ohne Nutzung wieder aus dem Speicher entfernt` : ' und bleibt geladen, bis du es entlädst oder den HUB beendest'}.`))
   if (focused) box.querySelector('.ai-link')?.focus()
   if (ctxFocused) box.querySelector('.ai-ctx')?.focus()
+}
+
+const IDLE_CHOICES = [[2, 'nach 2 Minuten'], [5, 'nach 5 Minuten'], [15, 'nach 15 Minuten'], [30, 'nach 30 Minuten'], [60, 'nach 1 Stunde'], [0, 'nie (bleibt geladen)']]
+
+const mb = (mib) => mib >= 1024 ? `${(mib / 1024).toFixed(1)} GB` : `${Math.round(mib)} MB`
+
+/** Wann das Modell den Speicher wieder freigibt, und wo es gerade liegt. */
+function memoryCard (ai) {
+  const choices = IDLE_CHOICES.some(([v]) => v === ai.idleMinutes) ? IDLE_CHOICES : [...IDLE_CHOICES, [ai.idleMinutes, `nach ${ai.idleMinutes} Minuten`]]
+  const pick = select('ai-idle', choices, ai.idleMinutes)
+  // Wirkt sofort – ohne id zählt es nicht als ungespeicherte Änderung der Seite.
+  const native = pick.querySelector('select')
+  native.removeAttribute('id')
+  native.addEventListener('change', () => {
+    const minutes = Number(native.value)
+    act(() => api.aiSetOptions({ idle: minutes }), minutes ? `Wird nach ${minutes} Min. ohne Nutzung entladen.` : 'Bleibt geladen, bis du es entlädst.')
+  })
+  const field = el('div', 'field ai-link-field')
+  field.appendChild(pick)
+  const row = el('div', 'ai-link-row')
+  row.append(el('span', 'ai-muted ai-idle-label', 'Entladen ohne Nutzung'), field)
+  if (ai.loaded) row.appendChild(button('Jetzt entladen', 'btn-ghost', () => act(api.aiUnload, 'Entladen – Speicher ist wieder frei.')))
+
+  const node = card(row)
+  const m = ai.memory
+  if (m) {
+    const parts = []
+    if (m.layersTotal) parts.push(`${m.layers}/${m.layersTotal} Schichten auf der Grafikkarte`)
+    parts.push(`Grafikspeicher ${mb(m.gpuMiB)}`, `Arbeitsspeicher ${mb(m.ramMiB)}`)
+    if (m.kvMiB) parts.push(`Kontext-Cache ${mb(m.kvMiB)}`)
+    const line = el('div', 'ai-status ai-memory')
+    line.append(el('b', null, m.gpu || 'Prozessor'), el('span', 'ai-muted', parts.join(' · ')))
+    node.appendChild(line)
+  }
+  return node
 }
 
 /** Kontext: automatisch (Maximum des Modells, begrenzt durch den Speicher) oder ein eigener Wert. */
@@ -120,7 +156,7 @@ function statusCard (ai) {
   if (ai.download) text = 'Wird heruntergeladen …'
   else if (!ai.runtimeReady || !ai.model.exists) text = 'Noch nicht eingerichtet'
   else if (ai.busy) text = 'Arbeitet gerade'
-  else if (ai.loaded) text = `Geladen – wird nach ${ai.idleMinutes} Min. ohne Nutzung entladen`
+  else if (ai.loaded) text = ai.idleMinutes ? `Geladen – wird nach ${ai.idleMinutes} Min. ohne Nutzung entladen` : 'Geladen – bleibt geladen'
   else text = 'Bereit – lädt bei der ersten Nutzung'
   line.append(el('span', `ai-dot${ai.loaded ? ' on' : ''}`), el('b', null, ai.model.name || '–'), el('span', 'ai-muted', text))
   node.appendChild(line)

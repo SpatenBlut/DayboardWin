@@ -64,6 +64,7 @@ public static class LocalAi
     static LocalAi()
     {
         LlamaServer.Changed += () => Changed?.Invoke();
+        LlamaServer.IdleTimeout = IdleFrom(Settings());
     }
 
     /* --------------------------------------------------------- einstellungen */
@@ -101,6 +102,52 @@ public static class LocalAi
 
     /// <summary>Gewünschter Kontext in Tokens – 0 = automatisch (so viel das Modell kann und der Speicher zulässt).</summary>
     public static int Context => Math.Max(0, Settings().Int(0, "ctx"));
+
+    private const double DefaultTemperature = 0.7;
+
+    /// <summary>Minuten bis zum Entladen aus ai.json – „idle“: 0 = nie, ohne Eintrag 2.</summary>
+    private static TimeSpan? IdleFrom(JsonObject settings)
+    {
+        var minutes = settings.Int(2, "idle");
+        return minutes > 0 ? TimeSpan.FromMinutes(minutes) : null;
+    }
+
+    private static double Temperature(JsonObject settings) =>
+        settings["temperature"] is JsonValue v && v.TryGetValue<double>(out var t) && double.IsFinite(t) ? Math.Clamp(t, 0, 2) : DefaultTemperature;
+
+    /// <summary>
+    /// Chat-Einstellungen ändern – nur, was mitkommt: idle (Minuten, 0 = nie entladen),
+    /// system (eigene Anweisung, leer = Standard), temperature (0–2).
+    /// </summary>
+    public static void SetOptions(JsonObject options)
+    {
+        var settings = Settings();
+        if (options.ContainsKey("idle"))
+        {
+            var idle = options.Int(-1, "idle");
+            if (idle < 0 || idle > 24 * 60) throw new Exception("Ungültige Zeit bis zum Entladen.");
+            settings["idle"] = idle;
+            LlamaServer.IdleTimeout = IdleFrom(settings);
+        }
+        if (options.ContainsKey("system"))
+        {
+            var system = options.Str("system").Trim();
+            if (system.Length > 0) settings["system"] = system;
+            else settings.Remove("system");
+        }
+        if (options.ContainsKey("temperature"))
+        {
+            if (options["temperature"] is not JsonValue v || !v.TryGetValue<double>(out var t) || !double.IsFinite(t))
+                throw new Exception("Ungültige Temperatur.");
+            settings["temperature"] = Math.Round(Math.Clamp(t, 0, 2), 2);
+        }
+        SaveSettings(settings);
+        Log.Line($"ki: Optionen {string.Join(", ", options.Select(o => o.Key))} geändert");
+        Changed?.Invoke();
+    }
+
+    /// <summary>Modell jetzt aus dem Speicher nehmen (lädt bei der nächsten Anfrage wieder).</summary>
+    public static void Unload() => LlamaServer.Stop("von Hand entladen");
 
     /// <summary>Kontext ändern. Ist ein Modell geladen, startet es bei der nächsten Anfrage damit neu.</summary>
     public static void SetContext(int tokens)
@@ -164,6 +211,7 @@ public static class LocalAi
 
     public static JsonObject State()
     {
+        var settings = Settings();
         var active = ActiveModel;
         var models = new JsonArray();
         var paths = new List<string>();
@@ -220,7 +268,11 @@ public static class LocalAi
             ["error"] = error,
             ["loaded"] = LlamaServer.LoadedModel is not null,
             ["busy"] = LlamaServer.Busy,
-            ["idleMinutes"] = LlamaServer.IdleTimeout.TotalMinutes
+            ["idleMinutes"] = LlamaServer.IdleTimeout?.TotalMinutes ?? 0,
+            ["system"] = settings.Str("system"),
+            ["defaultSystem"] = ChatPrompt,
+            ["temperature"] = Temperature(settings),
+            ["memory"] = LlamaServer.Memory
         };
     }
 
@@ -528,7 +580,9 @@ public static class LocalAi
     public static async Task<JsonObject> Chat(string id, JsonArray history, bool think)
     {
         await EnsureReady();
-        var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = ChatPrompt } };
+        var settings = Settings();
+        var system = settings.Str("system") is { Length: > 0 } own ? own : ChatPrompt;
+        var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = system } };
         foreach (var message in history)
         {
             var role = message.Str("role");
@@ -544,7 +598,7 @@ public static class LocalAi
         try
         {
             var model = ActiveModel;
-            var result = await LlamaServer.ChatStream(ServerExe, model, Context, messages, think, e =>
+            var result = await LlamaServer.ChatStream(ServerExe, model, Context, messages, think, Temperature(settings), e =>
             {
                 e["id"] = id;
                 ChatProgress?.Invoke(e);

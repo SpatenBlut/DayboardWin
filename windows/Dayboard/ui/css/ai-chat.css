@@ -10,6 +10,7 @@
 }
 .ai-chat [hidden] { display: none !important; }
 
+.ac-list,
 .ac-main,
 .ac-side {
   min-height: 0;
@@ -21,17 +22,41 @@
 
 .ac-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .ac-side { flex: 0 0 280px; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.ac-stats { display: flex; flex-direction: column; gap: 10px; }
 
+@media (max-width: 1100px) {
+  .ac-list { display: none; }
+}
 @media (max-width: 900px) {
   .ac-side { display: none; }
 }
+
+/* ---- Gespeicherte Chats */
+
+.ac-list { flex: 0 0 210px; display: flex; flex-direction: column; gap: 8px; padding: 12px 8px; overflow: hidden; }
+.ac-new { margin: 0 4px; }
+.ac-chats { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.ac-chats-empty { padding: 8px; color: var(--faint); font-size: 12px; }
+.ac-chat { display: flex; align-items: center; gap: 6px; padding: 7px 6px 7px 10px; border-radius: 9px; cursor: pointer; outline: none; transition: background 0.12s; }
+.ac-chat:hover, .ac-chat:focus-visible { background: var(--panel-2); }
+.ac-chat.active { background: var(--accent-soft); }
+.ac-chat-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ac-chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.ac-chat-meta { color: var(--faint); font-size: 11px; }
+.ac-chat-remove { flex: none; padding: 2px 7px; border: none; border-radius: 6px; background: none; color: var(--faint); font: inherit; font-size: 12px; cursor: pointer; opacity: 0; }
+.ac-chat:hover .ac-chat-remove, .ac-chat-remove:focus-visible, .ac-chat-remove.confirm { opacity: 1; }
+.ac-chat-remove:hover { color: var(--text); background: var(--panel-3); }
+.ac-chat-remove.confirm { color: var(--red); }
 
 /* ---- Leiste: Modell, Denken, neuer Chat */
 
 .ac-bar { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
 
-.ac-model { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 12.5px; }
-.ac-model span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-model-field { margin-top: 0; flex: 0 1 280px; min-width: 130px; }
+.ac-model-field .select-btn { padding: 5px 30px 5px 10px; font-size: 12.5px; }
+.ac-model-field .select-btn:disabled { opacity: 0.6; cursor: default; }
+.ac-model-status { flex: 0 0 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.ac-bar .ac-unload { padding: 4px 10px; font-size: 12px; }
 .ac-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
 .ac-dot.on { background: var(--green); box-shadow: 0 0 8px color-mix(in srgb, var(--green) 60%, transparent); }
 .ac-dot.busy { background: var(--amber); animation: pulse 1.2s ease-in-out infinite; }
@@ -147,8 +172,15 @@
 .ac-meter span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.3s var(--ease); }
 .ac-meter.full span { background: var(--amber); }
 
+/* Einstellungen: Temperatur und Anweisung */
+.ac-options .ac-stat { align-items: center; }
+.ac-temp { width: 100%; margin: 4px 0 10px; accent-color: var(--accent); }
+.ac-system-field { margin-top: 4px; }
+.ac-system-field textarea { min-height: 96px; max-height: 300px; resize: vertical; font: inherit; font-size: 12px; line-height: 1.45; }
+
 /* ---- Stile */
 
+[data-style="glass"] .ac-list,
 [data-style="glass"] .ac-main,
 [data-style="glass"] .ac-side {
   border: none;
@@ -164,5 +196,6 @@
 [data-style="glass"] .ac-card { background: color-mix(in srgb, var(--lg-hue) 6%, transparent); border-color: transparent; box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .ac-card { border-radius: 16px; }
 
+[data-style="flat"] .ac-list,
 [data-style="flat"] .ac-main,
 [data-style="flat"] .ac-side { background: var(--panel); box-shadow: none; }
