@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Net.Sockets;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -186,7 +184,7 @@ internal static class LlamaServer
         if (IsRunning(model, ctx)) return;
         StopLocked(_model == model ? "anderer Kontext" : "anderes Modell");
 
-        _port = FreePort();
+        _port = ChildProcesses.FreePort();
         lock (Tail) Tail.Clear();
         var info = new ProcessStartInfo(exe)
         {
@@ -218,7 +216,7 @@ internal static class LlamaServer
         var started = DateTime.UtcNow;
         Log.Line($"ki: lade Modell {Path.GetFileName(model)} (Port {_port})");
         var process = Process.Start(info) ?? throw new Exception("KI konnte nicht gestartet werden.");
-        KillWithHub.Add(process);
+        ChildProcesses.KillWithHub.Add(process);
         process.OutputDataReceived += (_, e) => Remember(e.Data);
         process.ErrorDataReceived += (_, e) => Remember(e.Data);
         process.BeginOutputReadLine();
@@ -374,61 +372,6 @@ internal static class LlamaServer
             foreach (var line in lines) Log.Line($"ki: llama-server: {line}");
             return lines.LastOrDefault(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)
                                             || l.Contains("failed", StringComparison.OrdinalIgnoreCase)) ?? "";
-        }
-    }
-
-    private static int FreePort()
-    {
-        var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
-    }
-
-    /// <summary>Job-Objekt mit „beim Schliessen alle beenden“ – der HUB hält den einzigen Griff.</summary>
-    private static class KillWithHub
-    {
-        private const int ExtendedLimitInformation = 9;
-        private const uint KillOnJobClose = 0x2000;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct BasicLimits
-        {
-            public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
-            public uint LimitFlags;
-            public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
-            public uint ActiveProcessLimit;
-            public UIntPtr Affinity;
-            public uint PriorityClass, SchedulingClass;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct ExtendedLimits
-        {
-            public BasicLimits Basic;
-            public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount, ReadTransferCount, WriteTransferCount, OtherTransferCount;
-            public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
-        }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateJobObject(IntPtr attributes, string? name);
-        [DllImport("kernel32.dll")] private static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref ExtendedLimits info, int length);
-        [DllImport("kernel32.dll")] private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-
-        private static readonly IntPtr Job = Create();
-
-        private static IntPtr Create()
-        {
-            var job = CreateJobObject(IntPtr.Zero, null);
-            var limits = new ExtendedLimits { Basic = { LimitFlags = KillOnJobClose } };
-            if (job != IntPtr.Zero) SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf<ExtendedLimits>());
-            return job;
-        }
-
-        public static void Add(Process process)
-        {
-            if (Job == IntPtr.Zero || !AssignProcessToJobObject(Job, process.Handle))
-                Log.Line("ki: Job-Objekt nicht verfügbar – llama-server endet nur mit dem normalen Beenden");
         }
     }
 }

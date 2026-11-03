@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.11.2',
+    date: '03.11.2026',
+    items: [
+      ['Strata als zweite Engine', 'Unter Einstellungen → KI kannst du neben llama.cpp auch Strata wählen. Dann laufen KI-Chat, „Mit KI verbessern“, „Antwort generieren“ und „KI entscheiden lassen“ über Strata. llama.cpp bleibt der Standard.'],
+      ['Grosse Modelle auf 12 GB', 'Strata lässt Qwen3.8-Flash-Next auf Grafikkarten mit 12 GB laufen – es braucht dafür aber 48–64 GB Arbeitsspeicher und rund 70 GB Platz. Die ~95 Token pro Sekunde gelten nur für die kleinste Stufe (Q2_0) auf einer RTX 5070 mit 64 GB.'],
+      ['Einrichten in den Einstellungen', 'Der HUB findet Strata selbst oder zeigt, wie man es installiert. Die erste Einrichtung (Download, ca. 70 GB) startest du von Hand mit „Strata einrichten“; Chat und Ticket-Knöpfe lösen nie einen Download aus.'],
+      ['Verbindung testen', 'Ein Knopf prüft, ob Strata antwortet und wie schnell. Die Karte zeigt auch, ob dein PC (Grafikkarte, Arbeitsspeicher) für jede Stufe reicht.']
+    ]
+  },
+  {
     version: '3.11.1',
     date: '03.11.2026',
     items: [

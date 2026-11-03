@@ -12,6 +12,26 @@ internal static class AiModule
 {
     public const string Prefix = "ai.";
 
+    /// <summary>„Verbindung testen“: Strata finden und, wenn der Server läuft (oder schon läuft), eine Mini-Anfrage stellen.</summary>
+    private static async Task<string> StrataTest()
+    {
+        var exe = StrataServer.FindCli(true) ?? throw new Exception("Strata nicht gefunden");
+        if (!StrataServer.Running)
+        {
+            // Nicht dazwischenfunken, wenn Strata gerade startet oder eingerichtet wird.
+            var adopted = await StrataServer.TryStatus();
+            if (adopted is null) return "Strata startet gerade …";
+            if (adopted == false)
+            {
+                var ready = StrataServer.IsReady(StrataServer.Selected());
+                return $"Strata gefunden ({exe}) – Server läuft nicht, " + (ready ? "startet bei der ersten Anfrage" : "noch nicht eingerichtet");
+            }
+        }
+        var (seconds, tps) = await StrataServer.Ping();
+        var rate = tps > 0 ? $", ~{tps:0} tok/s" : "";
+        return $"Klappt ✓ – Strata antwortet ({seconds:0.0} s{rate})";
+    }
+
     public static async Task<JsonNode?> Handle(string method, JsonArray args)
     {
         string Arg(int i) => i < args.Count ? args[i].Str() : "";
@@ -56,8 +76,30 @@ internal static class AiModule
                     LocalAi.SetOptions(args.Count > 0 && args[0] is JsonObject options ? (JsonObject)options.DeepClone() : new JsonObject());
                     break;
                 case "ai.unload":
-                    LocalAi.Unload();
+                    // Strata beendet seinen Server über die CLI (bis zu 20 s) – nicht auf dem UI-Thread.
+                    await Task.Run(LocalAi.Unload);
                     break;
+                case "ai.setEngine":
+                    LocalAi.SetEngine(Arg(0));
+                    break;
+                case "ai.strataOptions":
+                    LocalAi.SetStrataOptions(args.Count > 0 && args[0] is JsonObject strata ? (JsonObject)strata.DeepClone() : new JsonObject());
+                    break;
+                case "ai.strataStart":
+                    StrataServer.BeginSetup();
+                    break;
+                case "ai.strataStop":
+                    _ = Task.Run(() => StrataServer.Stop("von Hand", true));
+                    break;
+                case "ai.strataCancel":
+                    StrataServer.Cancel();
+                    break;
+                case "ai.strataDetect":
+                    StrataServer.FindCli(true);
+                    LocalAi.NotifyChanged();
+                    break;
+                case "ai.strataTest":
+                    return new JsonObject { ["ok"] = true, ["text"] = await StrataTest() };
                 case "ai.chatList":
                     return new JsonObject { ["ok"] = true, ["chats"] = ChatStore.List() };
                 case "ai.chatGet":

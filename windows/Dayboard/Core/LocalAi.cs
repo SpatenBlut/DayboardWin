@@ -64,7 +64,8 @@ public static class LocalAi
     static LocalAi()
     {
         LlamaServer.Changed += () => Changed?.Invoke();
-        LlamaServer.IdleTimeout = IdleFrom(Settings());
+        StrataServer.Changed += () => Changed?.Invoke();
+        LlamaServer.IdleTimeout = StrataServer.IdleTimeout = IdleFrom(Settings());
     }
 
     /* --------------------------------------------------------- einstellungen */
@@ -91,6 +92,81 @@ public static class LocalAi
     }
 
     internal static void NotifyChanged() => Changed?.Invoke();
+
+    private static readonly IAiEngine LlamaEngineInstance = new LlamaEngine(() => ServerExe, () => ActiveModel, () => Context);
+    private static readonly IAiEngine StrataEngineInstance = new StrataEngine();
+
+    private static bool UsesStrata(JsonObject? settings = null) => (settings ?? Settings()).Str("engine") == "strata";
+
+    /// <summary>Die gewählte lokale Engine (ai.json „engine“): llama.cpp oder Strata.</summary>
+    private static IAiEngine Engine => UsesStrata() ? StrataEngineInstance : LlamaEngineInstance;
+
+    private static string StrataName(JsonObject settings) => $"Qwen3.8 {StrataServer.Selected(settings).Label} (Strata)";
+
+    /// <summary>Engine wechseln. Es läuft nie beides gleichzeitig: die andere wird entladen.</summary>
+    public static void SetEngine(string id)
+    {
+        if (id is not ("llama" or "strata")) throw new Exception("Unbekannte Engine.");
+        var settings = Settings();
+        if (id == "strata")
+        {
+            LlamaServer.Stop("Engine gewechselt");
+            settings["engine"] = "strata";
+        }
+        else
+        {
+            StrataServer.Cancel();
+            _ = Task.Run(() => StrataServer.Stop("Engine gewechselt"));
+            settings.Remove("engine");
+        }
+        SaveSettings(settings);
+        Log.Line($"ki: Engine {id}");
+        Changed?.Invoke();
+    }
+
+    /// <summary>Strata-Einstellungen ändern – nur, was mitkommt: model (Grösse), ctx, exe (Pfad zur CLI, leer = automatisch).</summary>
+    public static void SetStrataOptions(JsonObject options)
+    {
+        var settings = Settings();
+        if (settings["strata"] is not JsonObject cfg)
+        {
+            cfg = new JsonObject();
+            settings["strata"] = cfg;
+        }
+        var restart = false;
+        if (options.ContainsKey("model"))
+        {
+            var model = options.Str("model");
+            if (!StrataServer.Variants.Any(v => v.Id == model)) throw new Exception("Unbekannte Grösse.");
+            restart |= StrataServer.Selected(settings).Id != model;
+            cfg["model"] = model;
+        }
+        if (options.ContainsKey("ctx"))
+        {
+            var ctx = options.Int(-1, "ctx");
+            if (!StrataServer.ContextChoices.Contains(ctx)) throw new Exception("Ungültiger Kontext.");
+            restart |= StrataServer.ContextSetting(settings) != ctx;
+            if (ctx == 0) cfg.Remove("ctx");
+            else cfg["ctx"] = ctx;
+        }
+        if (options.ContainsKey("exe"))
+        {
+            var exe = options.Str("exe").Trim().Trim('"');
+            if (exe.Length == 0) cfg.Remove("exe");
+            else
+            {
+                if (!File.Exists(exe) || !StrataServer.IsValidCliName(exe)) throw new Exception("Datei nicht gefunden – erwartet wird strata.exe (oder .cmd/.bat/.ps1).");
+                cfg["exe"] = Path.GetFullPath(exe);
+            }
+        }
+        if (!cfg.ContainsKey("family")) cfg["family"] = StrataServer.Family;
+        SaveSettings(settings);
+        Log.Line($"ki: Strata-Optionen {string.Join(", ", options.Select(o => o.Key))} geändert");
+        if (options.ContainsKey("exe")) StrataServer.FindCli(true);
+        // Läuft der Server mit anderer Grösse/Kontext, startet er bei der nächsten Anfrage neu.
+        if (restart && StrataServer.Running) _ = Task.Run(() => StrataServer.Stop("Einstellung geändert"));
+        Changed?.Invoke();
+    }
 
     /// <summary>Gewähltes Modell – ohne Wahl das Standardmodell.</summary>
     public static string ActiveModel
@@ -129,7 +205,7 @@ public static class LocalAi
             var idle = options.Int(-1, "idle");
             if (idle < 0 || idle > 24 * 60) throw new Exception("Ungültige Zeit bis zum Entladen.");
             settings["idle"] = idle;
-            LlamaServer.IdleTimeout = IdleFrom(settings);
+            LlamaServer.IdleTimeout = StrataServer.IdleTimeout = IdleFrom(settings);
         }
         if (options.ContainsKey("system"))
         {
@@ -149,7 +225,7 @@ public static class LocalAi
     }
 
     /// <summary>Modell jetzt aus dem Speicher nehmen (lädt bei der nächsten Anfrage wieder).</summary>
-    public static void Unload() => LlamaServer.Stop("von Hand entladen");
+    public static void Unload() => Engine.Stop("von Hand entladen");
 
     /// <summary>Kontext ändern. Ist ein Modell geladen, startet es bei der nächsten Anfrage damit neu.</summary>
     public static void SetContext(int tokens)
@@ -176,6 +252,13 @@ public static class LocalAi
             throw new Exception("Modelldatei nicht gefunden");
         var settings = Settings();
         settings["model"] = Path.GetFullPath(path);
+        // Ein .gguf-Modell läuft mit llama.cpp.
+        if (UsesStrata(settings))
+        {
+            settings.Remove("engine");
+            StrataServer.Cancel();
+            _ = Task.Run(() => StrataServer.Stop("Engine gewechselt"));
+        }
         // Eigene Dateien ausserhalb des Modellordners merken, damit man zurückwechseln kann.
         if (!IsManaged(path))
         {
@@ -250,31 +333,45 @@ public static class LocalAi
             error = _error;
         }
 
+        var strata = StrataServer.StateJson(settings);
+        var useStrata = UsesStrata(settings);
+        var engine = useStrata ? StrataEngineInstance : LlamaEngineInstance;
         return new JsonObject
         {
             ["dir"] = Directory,
-            ["runtimeReady"] = RuntimeReady,
-            ["model"] = new JsonObject
-            {
-                ["path"] = active,
-                ["name"] = Path.GetFileNameWithoutExtension(active),
-                ["exists"] = File.Exists(active),
-                ["isDefault"] = SamePath(active, DefaultModelPath),
-                ["maxCtx"] = Gguf.ContextLength(active)
-            },
-            ["ctx"] = Context,
-            ["loadedCtx"] = LlamaServer.LoadedContext,
+            ["engine"] = useStrata ? "strata" : "llama",
+            ["strata"] = strata,
+            ["runtimeReady"] = useStrata ? strata.Bool(false, "found") : RuntimeReady,
+            ["model"] = useStrata
+                ? new JsonObject
+                {
+                    ["path"] = "strata",
+                    ["name"] = StrataName(settings),
+                    ["exists"] = StrataServer.IsReady(StrataServer.Selected(settings), settings),
+                    ["isDefault"] = false,
+                    ["maxCtx"] = 262144
+                }
+                : new JsonObject
+                {
+                    ["path"] = active,
+                    ["name"] = Path.GetFileNameWithoutExtension(active),
+                    ["exists"] = File.Exists(active),
+                    ["isDefault"] = SamePath(active, DefaultModelPath),
+                    ["maxCtx"] = Gguf.ContextLength(active)
+                },
+            ["ctx"] = useStrata ? StrataServer.ContextSetting(settings) : Context,
+            ["loadedCtx"] = engine.LoadedContext,
             ["defaultModel"] = $"{DefaultRepo}/{DefaultFile}",
             ["models"] = models,
             ["download"] = download,
             ["error"] = error,
-            ["loaded"] = LlamaServer.LoadedModel is not null,
-            ["busy"] = LlamaServer.Busy || CloudAi.Busy,
+            ["loaded"] = engine.Loaded,
+            ["busy"] = engine.Busy || CloudAi.Busy,
             ["idleMinutes"] = LlamaServer.IdleTimeout?.TotalMinutes ?? 0,
             ["system"] = settings.Str("system"),
             ["defaultSystem"] = settings.Str("chatModel").Length > 0 ? CloudPrompt : ChatPrompt,
             ["temperature"] = Temperature(settings),
-            ["memory"] = LlamaServer.Memory,
+            ["memory"] = engine.Memory,
             ["cloud"] = CloudAi.Target(settings),
             ["providers"] = CloudAi.State(settings),
             ["presets"] = CloudAi.PresetList()
@@ -289,6 +386,8 @@ public static class LocalAi
     /// </summary>
     public static void EnsureInstalled()
     {
+        // Im Strata-Modus kein llama-Download beim Start.
+        if (UsesStrata()) return;
         var needRuntime = !RuntimeReady;
         var needModel = !File.Exists(ActiveModel) && SamePath(ActiveModel, DefaultModelPath);
         if (!needRuntime && !needModel) return;
@@ -340,6 +439,7 @@ public static class LocalAi
     {
         Cancel();
         LlamaServer.Stop("HUB beendet");
+        StrataServer.Shutdown();
     }
 
     private static void Run(Func<CancellationToken, Task> work)
@@ -659,7 +759,7 @@ public static class LocalAi
             "en" => "The text is English – write the result in English.",
             _ => "Write the result in exactly the same language as the text."
         };
-        var answer = await LlamaServer.Chat(ServerExe, ActiveModel, Context, string.Format(ImprovePrompt, language), text.Trim(), text.Length / 2 + 256);
+        var answer = await Engine.Chat(string.Format(ImprovePrompt, language), text.Trim(), text.Length / 2 + 256);
         return CleanAnswer(answer, text);
     }
 
@@ -718,7 +818,7 @@ public static class LocalAi
             "en" => "The ticket is English – write the reply in English.",
             _ => "Write the reply in the language of the ticket."
         };
-        var answer = await LlamaServer.Chat(ServerExe, ActiveModel, Context, string.Format(ReplyPrompt, language), prompt.ToString(), 600);
+        var answer = await Engine.Chat(string.Format(ReplyPrompt, language), prompt.ToString(), 600);
         return (CleanAnswer(answer, ""), examples.Count);
     }
 
@@ -817,7 +917,7 @@ public static class LocalAi
         }
         else prompt.AppendLine("Conversation: (no comments yet)");
 
-        var answer = await LlamaServer.Chat(ServerExe, ActiveModel, Context, StatusPrompt, prompt.ToString(), 3000, think: true);
+        var answer = await Engine.Chat(StatusPrompt, prompt.ToString(), 3000, think: true);
         var json = Regex.Match(Regex.Replace(answer, @"<think>.*?</think>", "", RegexOptions.Singleline), @"\{.*\}", RegexOptions.Singleline);
         JsonNode? parsed = null;
         try
@@ -891,9 +991,9 @@ public static class LocalAi
                 answer["model"] = cloud.Str("label");
                 return answer;
             }
-            var model = ActiveModel;
-            var result = await LlamaServer.ChatStream(ServerExe, model, Context, messages, think, Temperature(settings), Progress, cancel.Token);
-            result["model"] = Path.GetFileNameWithoutExtension(model);
+            var strata = UsesStrata(settings);
+            var result = await Engine.ChatStream(messages, think, Temperature(settings), Progress, cancel.Token);
+            result["model"] = strata ? StrataName(settings) : Path.GetFileNameWithoutExtension(ActiveModel);
             return result;
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
@@ -948,6 +1048,15 @@ public static class LocalAi
     /// <summary>Wirft eine verständliche Meldung, wenn Laufzeit oder Modell (noch) fehlen.</summary>
     private static Task EnsureReady()
     {
+        if (UsesStrata())
+        {
+            if (StrataServer.FindCli(false) is null)
+                throw new Exception("Strata ist nicht installiert – unter Einstellungen → KI steht, wie.");
+            if (StrataServer.SettingUp) throw new Exception($"Strata richtet sich noch ein ({StrataServer.Phase}) – bitte warten.");
+            var variant = StrataServer.Selected();
+            if (!StrataServer.IsReady(variant)) throw new Exception(StrataServer.NotSetUpMessage(variant));
+            return Task.CompletedTask;
+        }
         string? progress;
         lock (Gate)
         {

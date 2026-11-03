@@ -19,7 +19,8 @@ Jira-Tickets, Meetings und Todos in einem Fenster.
 | Gedächtnis der Ticket-KI (gelöste Tickets mit deinen Antworten, nur lokal) | `%APPDATA%\HUB\dayboard\ticket-memory.json` | **nein** |
 | Tägliche Sicherung (30 Tage) | `%APPDATA%\HUB\backup` | nein |
 | Jira-Anmeldung im Ticket-Fenster | `%LOCALAPPDATA%\Dayboard-WebView2` | nein |
-| Lokale KI (llama.cpp, Modelle, Wahl in `ai.json`), Cloud-Anbieter (Schlüssel mit DPAPI verschlüsselt in `ai.json`) | `%LOCALAPPDATA%\HUB\ai` | nein |
+| Lokale KI (llama.cpp, Modelle, Wahl der Engine und Strata-Einstellungen in `ai.json`), Cloud-Anbieter (Schlüssel mit DPAPI verschlüsselt in `ai.json`) | `%LOCALAPPDATA%\HUB\ai` | nein |
+| Strata (zweite Engine, eigenes Programm samt Modell – der HUB installiert es nie) | `~/.strata`, `%LOCALAPPDATA%\Strata` (bei Strata) | nein |
 | Programm | `%LOCALAPPDATA%\Dayboard\current` | ja – nur das |
 
 Dieselben Dateien und Formate wie die macOS-App (und die frühere Electron-Fassung)
@@ -140,7 +141,8 @@ Dayboard/
   Core/            Store (Dateien, Sicherung, Log), ConfigService, JiraClient,
                    Notifications, Calendar (Outlook COM, Zeitraum), IcsParser,
                    SystemServices (Autostart, Browser, Übernahme), Updater,
-                   LocalAi/LlamaServer (lokale KI), CloudAi (Anbieter mit
+                   LocalAi/LlamaServer/StrataServer (lokale KI, Engine
+                   llama.cpp oder Strata), CloudAi (Anbieter mit
                    API-Schlüssel), ChatReply (gestreamte Antworten), ChatStore
   ui/              index.html, css/ und js/ (je eine Datei pro Bereich,
                    z. B. tickets.js, ticket-sort.js, settings-lists.js)

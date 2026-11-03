@@ -76,10 +76,18 @@ function keepInputs () {
 
 function render (ai) {
   lastAi = ai
-  const next = JSON.stringify({ ...ai, download: ai.download && { label: ai.download.label, total: ai.download.total }, message })
-  if (next === shape && ai.download && box.querySelector('.ai-progress')) {
-    updateProgress(ai.download)
-    return
+  // Fortschritt (Download, Strata) und freier Platz ändern sich laufend: nur Balken und Text nachführen, nicht neu aufbauen.
+  const strata = ai.strata && { ...ai.strata, percent: null, phase: '', freeDiskGB: 0 }
+  const next = JSON.stringify({ ...ai, strata, download: ai.download && { label: ai.download.label, total: ai.download.total }, message, strataTest })
+  if (next === shape) {
+    if (ai.download && box.querySelector('.ai-progress:not(.ai-strata-progress)')) {
+      updateProgress(ai.download)
+      return
+    }
+    if (ai.strata?.starting && box.querySelector('.ai-strata-progress')) {
+      updateStrataProgress(ai.strata)
+      return
+    }
   }
   shape = next
   const restore = keepInputs()
@@ -87,13 +95,24 @@ function render (ai) {
   const typedCtx = ctxInput && ctxInput.value !== String(ctxInput.dataset.saved) ? ctxInput.value : null
   const ctxFocused = document.activeElement === ctxInput
 
-  box.replaceChildren(
-    el('div', 'look-label', 'Stand'), statusCard(ai),
-    el('div', 'look-label', 'Modelle'), modelsCard(ai),
-    el('div', 'look-label', 'Speicher'), memoryCard(ai),
-    el('div', 'look-label', 'Kontext'), contextCard(ai, typedCtx),
-    el('div', 'look-label', 'Modell von Hugging Face'), searchCard(ai),
-    el('div', 'look-label', 'Cloud-Anbieter'), providersCard(ai),
+  const parts = [el('div', 'look-label', 'Engine'), engineCard(ai)]
+  if (ai.engine === 'strata') {
+    parts.push(
+      el('div', 'look-label', 'Stand'), strataStatusCard(ai),
+      el('div', 'look-label', 'Strata'), strataCard(ai),
+      el('div', 'look-label', 'Speicher'), memoryCard(ai),
+      el('div', 'look-label', 'Cloud-Anbieter'), providersCard(ai),
+      hint('Eigene GGUF-Modelle laufen mit llama.cpp – Engine oben umstellen.'))
+  } else {
+    parts.push(
+      el('div', 'look-label', 'Stand'), statusCard(ai),
+      el('div', 'look-label', 'Modelle'), modelsCard(ai),
+      el('div', 'look-label', 'Speicher'), memoryCard(ai),
+      el('div', 'look-label', 'Kontext'), contextCard(ai, typedCtx),
+      el('div', 'look-label', 'Modell von Hugging Face'), searchCard(ai),
+      el('div', 'look-label', 'Cloud-Anbieter'), providersCard(ai))
+  }
+  box.replaceChildren(...parts,
     hint(`Lokale Modelle laufen vollständig auf diesem PC – Texte verlassen den Rechner nicht. Das Modell wird bei der ersten Nutzung geladen${ai.idleMinutes ? ` und nach ${ai.idleMinutes} Minuten ohne Nutzung wieder aus dem Speicher entfernt` : ' und bleibt geladen, bis du es entlädst oder den HUB beendest'}.`))
   restore()
   if (ctxFocused) box.querySelector('.ai-ctx')?.focus()
@@ -204,7 +223,7 @@ function statusCard (ai) {
 
 function updateProgress (d) {
   const pct = d.total ? Math.floor(d.received * 100 / d.total) : 0
-  const fill = box.querySelector('.ai-progress > span')
+  const fill = box.querySelector('.ai-progress:not(.ai-strata-progress) > span')
   if (fill) fill.style.width = `${pct}%`
   const amount = box.querySelector('.ai-amount')
   if (amount) amount.textContent = d.total ? `${gb(d.received)} von ${gb(d.total)} · ${pct} %` : ''
@@ -240,6 +259,159 @@ function modelsCard (ai) {
     button('Eigene .gguf-Datei wählen …', 'btn-ghost', () => act(api.aiPickFile)),
     button('Ordner öffnen', 'btn-ghost', () => api.aiOpenFolder()))
   return card(list, actions)
+}
+
+/* ----------------------------------------------------------------- strata */
+
+let strataTest = null // { busy, text, problem } – Ergebnis von „Verbindung testen“
+
+/** Welche lokale Engine antwortet: llama.cpp (Standard) oder Strata. Wirkt sofort. */
+function engineCard (ai) {
+  const pick = select('ai-engine', [['llama', 'llama.cpp (Standard)'], ['strata', 'Strata (grosse MoE-Modelle)']], ai.engine || 'llama')
+  const native = pick.querySelector('select')
+  native.removeAttribute('id')
+  native.addEventListener('change', () => {
+    const id = native.value
+    act(() => api.aiSetEngine(id), id === 'strata' ? 'Strata ist die aktive Engine.' : 'llama.cpp ist die aktive Engine.')
+  })
+  const field = el('div', 'field ai-link-field')
+  field.appendChild(pick)
+  const row = el('div', 'ai-link-row ai-engine-row')
+  row.append(el('span', 'ai-muted ai-idle-label', 'Lokale Engine'), field)
+  return card(row, hint('Strata ist ein eigenes Programm für sehr grosse Modelle (Qwen3.8-Flash-Next) auf Grafikkarten mit 12 GB. Es braucht viel Arbeitsspeicher und rund 70 GB Platz. Es läuft immer nur eine Engine.'))
+}
+
+function strataStatusCard (ai) {
+  const s = ai.strata
+  const node = card()
+  const line = el('div', 'ai-status')
+  let text
+  if (!s.found) text = 'Nicht installiert'
+  else if (s.starting) text = ai.model.exists ? 'Startet …' : 'Wird eingerichtet …'
+  else if (ai.busy) text = 'Arbeitet gerade'
+  else if (s.running) text = ai.idleMinutes ? `Läuft – wird nach ${ai.idleMinutes} Min. ohne Nutzung beendet` : 'Läuft – bleibt geladen'
+  else if (ai.model.exists) text = 'Bereit – startet bei der ersten Nutzung'
+  else text = 'Noch nicht eingerichtet'
+  line.append(el('span', `ai-dot${s.running ? ' on' : ''}`), el('b', null, ai.model.name || '–'), el('span', 'ai-muted', text))
+  node.appendChild(line)
+  if (s.starting) {
+    const bar = el('div', 'ai-progress ai-strata-progress')
+    bar.appendChild(el('span'))
+    const row = el('div', 'ai-progress-row')
+    row.append(
+      el('span', 'ai-strata-phase', s.phase || 'Vorbereiten …'),
+      el('span', 'ai-muted ai-strata-amount'),
+      button('Abbrechen', 'btn-ghost', () => act(api.aiStrataCancel, 'Abgebrochen.')))
+    node.append(bar, row)
+    queueMicrotask(() => updateStrataProgress(s))
+  }
+  if (s.error && !s.starting) node.appendChild(el('p', 'ai-message problem', s.error))
+  if (message) node.appendChild(el('p', `ai-message${message.problem ? ' problem' : ''}`, message.text))
+  return node
+}
+
+function updateStrataProgress (s) {
+  const fill = box.querySelector('.ai-strata-progress > span')
+  if (fill) fill.style.width = `${s.percent ?? 0}%`
+  const phase = box.querySelector('.ai-strata-phase')
+  if (phase) phase.textContent = s.phase || 'Vorbereiten …'
+  const amount = box.querySelector('.ai-strata-amount')
+  if (amount) amount.textContent = s.percent != null ? `${s.percent} %` : ''
+}
+
+function strataCard (ai) {
+  const s = ai.strata
+  if (!s.found) {
+    const cmd = el('code', 'ai-strata-cmd', s.installCommand)
+    const exeInput = el('input', 'ai-link')
+    exeInput.type = 'text'
+    exeInput.dataset.keep = 'strata-exe'
+    exeInput.placeholder = 'Pfad zu strata.exe (nur wenn die Suche nichts findet)'
+    exeInput.setAttribute('aria-label', 'Pfad zu strata.exe')
+    const apply = button('Übernehmen', 'btn-ghost', () => {
+      if (!exeInput.value.trim()) return exeInput.focus()
+      act(() => api.aiStrataOptions({ exe: exeInput.value.trim() }), 'Pfad übernommen.')
+    })
+    exeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply.click() } })
+    const exeField = el('div', 'field ai-link-field')
+    exeField.appendChild(exeInput)
+    const exeRow = el('div', 'ai-link-row')
+    exeRow.append(exeField, apply)
+    const actions = el('div', 'ai-actions')
+    actions.append(
+      button('Strata herunterladen ↗', 'btn-primary', () => api.openInBrowser(s.releaseUrl)),
+      button('Befehl kopieren', 'btn-ghost', () => act(() => api.copy(s.installCommand), 'Befehl kopiert – im PowerShell-Fenster einfügen.')),
+      button('Erneut suchen', 'btn-ghost', () => act(api.aiStrataDetect, 'Suche abgeschlossen.')))
+    return card(
+      el('p', 'ai-muted', 'Strata ist ein eigenes Programm und noch nicht auf diesem PC. Es braucht eine NVIDIA-Grafikkarte (RTX 20–50) oder AMD (RX 7000/9000) mit mindestens 12 GB sowie 48–64 GB Arbeitsspeicher.'),
+      actions, cmd,
+      hint('Die Installation braucht keine Adminrechte. Danach „Erneut suchen“. Der HUB führt den Befehl nie selbst aus.'),
+      exeRow)
+  }
+
+  const files = el('div', 'ai-files')
+  for (const v of s.variants) {
+    const row = el('div', 'ai-file')
+    const name = el('div', 'ai-model-name')
+    name.append(el('b', null, `Qwen3.8 ${v.label}`), el('span', 'ai-muted', `~${v.tps} tok/s · Speicher ${v.needGB} GB`))
+    row.appendChild(name)
+    if (/^i?q[1-3]_/.test(v.id)) {
+      const low = row.appendChild(el('span', 'ai-fit warn', 'wenige Bit – schwächer'))
+      low.title = 'Stark verkleinert: läuft in weniger Speicher, macht aber mehr Fehler als grössere Stufen.'
+    }
+    const fit = row.appendChild(el('span', `ai-fit ${v.fit}`, v.fitText))
+    fit.title = v.fitText
+    if (s.ready.includes(`${s.family}/${v.id}`)) row.appendChild(el('span', 'ai-muted', 'eingerichtet'))
+    if (s.model === v.id) row.appendChild(el('span', 'ai-badge', 'Aktiv'))
+    else row.appendChild(button('Verwenden', 'btn-ghost', () => act(() => api.aiStrataOptions({ model: v.id }))))
+    files.appendChild(row)
+  }
+
+  const isReady = ai.model.exists
+  const ctxChoices = s.contextChoices.map((c) => [c, c ? `${c / 1024} k Tokens` : 'Automatisch'])
+  const pick = select('ai-strata-ctx', ctxChoices, s.ctx)
+  const native = pick.querySelector('select')
+  native.removeAttribute('id')
+  native.addEventListener('change', () => act(() => api.aiStrataOptions({ ctx: Number(native.value) }), 'Kontext gespeichert – gilt ab dem nächsten Start.'))
+  const ctxField = el('div', 'field ai-link-field')
+  ctxField.appendChild(pick)
+  const ctxRow = el('div', 'ai-link-row ai-engine-row')
+  ctxRow.append(el('span', 'ai-muted ai-idle-label', 'Kontext'), ctxField)
+
+  const actions = el('div', 'ai-actions')
+  if (!s.running) {
+    const start = button(isReady ? 'Starten' : 'Strata einrichten', 'btn-primary', () => act(api.aiStrataStart))
+    start.disabled = s.starting
+    actions.appendChild(start)
+  } else {
+    actions.appendChild(button('Beenden', 'btn-ghost', () => act(api.aiStrataStop, 'Strata wird beendet …')))
+  }
+
+  const test = el('div', 'test-row')
+  const testBtn = button(strataTest?.busy ? 'Teste …' : 'Verbindung testen', 'btn-ghost', async () => {
+    strataTest = { busy: true }
+    redraw()
+    try {
+      const res = await api.aiStrataTest()
+      if (res.ok === false) throw new Error(res.error)
+      strataTest = { text: res.text, problem: false }
+    } catch (err) {
+      strataTest = { text: err.message, problem: true }
+    }
+    redraw()
+  })
+  testBtn.disabled = !!strataTest?.busy
+  test.appendChild(testBtn)
+  if (strataTest && !strataTest.busy) test.appendChild(el('span', `test-result ${strataTest.problem ? 'problem' : 'ok'}`, strataTest.text))
+
+  const node = card(el('p', 'ai-muted ai-path', `Gefunden: ${s.exe}`), files, ctxRow, actions, test)
+  if (!isReady) {
+    node.appendChild(hint(`Beim ersten Mal lädt Strata die Engine und das Modell herunter (${s.downloadHint}). Das dauert je nach Leitung lange und läuft in diesem Fenster weiter.`))
+    if (s.freeDiskGB && s.freeDiskGB < 85) node.appendChild(el('p', 'ai-message problem', `Nur noch ${s.freeDiskGB} GB frei – für die Einrichtung werden rund 85 GB gebraucht.`))
+  }
+  if (s.error && !s.starting) node.appendChild(el('p', 'ai-message problem', s.error))
+  node.appendChild(hint('Die gemessenen Werte (tok/s) gelten für eine RTX 5070 mit 12 GB und 64 GB Arbeitsspeicher; kürzere Chats sind schneller. Der Kontext gilt ab dem nächsten Start.'))
+  return node
 }
 
 /* ---------------------------------------------------------- hugging face */

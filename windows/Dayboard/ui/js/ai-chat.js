@@ -465,12 +465,14 @@ function renderModel () {
   // Lokale Modelle zuerst, dann die Cloud-Modelle („Anbieter · Modell“).
   const models = (ai?.models || []).filter((m) => m.exists)
   const remote = (ai?.providers || []).flatMap((p) => p.shown.map((id) => [`cloud:${p.id}/${id}`, `${p.name} · ${id}`]))
-  const current = cloud ? `cloud:${cloud.id}` : ai?.model?.path || ''
-  const shape = JSON.stringify([models.map((m) => m.path), ai?.model?.path, remote, current])
+  const strata = ai?.strata?.found ? `Strata · Qwen3.8 ${ai.strata.label}` : ''
+  const current = cloud ? `cloud:${cloud.id}` : ai?.engine === 'strata' ? 'strata' : ai?.model?.path || ''
+  const shape = JSON.stringify([models.map((m) => m.path), ai?.model?.path, remote, current, ai?.engine, strata])
   if (shape !== modelsShape) {
     modelsShape = shape
     const options = models.map((m) => [m.path, m.name])
-    if (ai?.model && !models.some((m) => m.active)) options.unshift([ai.model.path, ai.model.name || 'Kein Modell'])
+    if (ai?.model && ai.engine !== 'strata' && !models.some((m) => m.active)) options.unshift([ai.model.path, ai.model.name || 'Kein Modell'])
+    if (strata) options.push(['strata', strata])
     options.push(...remote)
     const pick = select('ac-model', options.length ? options : [['', 'Kein Modell']], current)
     pick.querySelector('select').addEventListener('change', async (e) => {
@@ -478,9 +480,13 @@ function renderModel () {
       try {
         let res
         if (value.startsWith('cloud:')) res = await api.aiChatModel(value.slice(6))
-        else {
+        else if (value === 'strata') {
           if (chat.ai?.cloud) res = await api.aiChatModel('')
-          if (res?.ok !== false && value !== chat.ai?.model?.path) res = await api.aiSelect(value)
+          if (res?.ok !== false && chat.ai?.engine !== 'strata') res = await api.aiSetEngine('strata')
+        } else {
+          if (chat.ai?.cloud) res = await api.aiChatModel('')
+          // aiSelect wählt bei Strata zugleich llama.cpp als Engine.
+          if (res?.ok !== false && (value !== chat.ai?.model?.path || chat.ai?.engine === 'strata')) res = await api.aiSelect(value)
         }
         if (res?.ok === false) throw new Error(res.error)
       } catch (err) {

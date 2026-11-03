@@ -207,6 +207,7 @@ public sealed class MainWindow : Window
             _updateTimer.Start();
             // Beim ersten Start KI-Laufzeit und Standardmodell im Hintergrund holen.
             LocalAi.EnsureInstalled();
+            _ = Task.Run(StrataServer.Reattach);
         });
     }
 

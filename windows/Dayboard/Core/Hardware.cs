@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace Dayboard.Core;
@@ -13,7 +14,7 @@ internal static class Hardware
 {
     private const string DisplayClass = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
-    private static readonly Lazy<(string Name, long Bytes)> Gpu = new(ReadGpu);
+    private static readonly Lazy<(string Name, long Bytes, bool Exact)> Gpu = new(ReadGpu);
 
     public static JsonObject Info() => new()
     {
@@ -38,9 +39,44 @@ internal static class Hardware
         return "big";
     }
 
-    private static (string, long) ReadGpu()
+    /// <summary>"nvidia", "amd" oder "other" – nach dem Namen der grössten Grafikkarte.</summary>
+    public static string GpuVendor()
     {
-        var best = ("", 0L);
+        var name = Gpu.Value.Name;
+        if (Regex.IsMatch(name, "NVIDIA|GeForce|RTX|Quadro", RegexOptions.IgnoreCase)) return "nvidia";
+        if (Regex.IsMatch(name, "Radeon|AMD", RegexOptions.IgnoreCase)) return "amd";
+        return "other";
+    }
+
+    /// <summary>
+    /// Passt eine Strata-Grösse auf diesen PC? Liefert "ok", "warn" oder "problem" mit einem Satz dazu.
+    /// Strata legt die Experten des Modells in den Arbeitsspeicher, den Rest auf die Grafikkarte;
+    /// 2 GiB Toleranz beim Arbeitsspeicher, Warnungen sperren nichts.
+    /// </summary>
+    public static (string Fit, string Text) StrataFit(double needGB, int minRamGiB)
+    {
+        const double GiB = 1024.0 * 1024 * 1024;
+        var vram = Gpu.Value.Bytes / GiB;
+        var ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / GiB;
+        var vendor = GpuVendor();
+        var name = Gpu.Value.Name;
+        if (name.Length == 0 || Gpu.Value.Bytes == 0) return ("warn", "Grafikkarte nicht erkannt");
+        if (vendor == "other") return ("problem", $"Strata braucht eine NVIDIA- (RTX 20–50) oder AMD-Grafikkarte (RX 7000/9000) – erkannt: {name}");
+        if (vram < 11.5)
+        {
+            // Nur das 32-Bit-Feld der Registry (höchstens 4 GiB): der Wert sagt bei grossen Karten nichts.
+            if (!Gpu.Value.Exact) return ("warn", $"Grafikspeicher nicht sicher erkannt ({name}) – Strata braucht 12 GB");
+            return ("problem", $"Nur {vram:0.#} GB Grafikspeicher erkannt ({name}) – Strata braucht 12 GB");
+        }
+        if (ram < minRamGiB - 2) return ("problem", $"Zu wenig Arbeitsspeicher: {ram:0} GB, nötig ca. {minRamGiB} GB");
+        if (vendor == "amd" && !Regex.IsMatch(Gpu.Value.Name, @"RX\s?[79]\d{3}", RegexOptions.IgnoreCase))
+            return ("warn", "AMD-Karte ausserhalb RX 7000/9000 – nicht sicher unterstützt");
+        return ("ok", $"Passt: {ram:0} GB Arbeitsspeicher + {vram:0} GB Grafikspeicher");
+    }
+
+    private static (string, long, bool) ReadGpu()
+    {
+        var best = ("", 0L, false);
         try
         {
             using var root = Registry.LocalMachine.OpenSubKey(DisplayClass);
@@ -49,9 +85,9 @@ internal static class Hardware
                 if (!int.TryParse(name, out _)) continue; // nur 0000, 0001, …
                 using var key = root!.OpenSubKey(name);
                 if (key is null) continue;
-                var bytes = Number(key.GetValue("HardwareInformation.qwMemorySize")) is > 0 and var q ? q
-                    : Number(key.GetValue("HardwareInformation.MemorySize"));
-                if (bytes > best.Item2) best = (key.GetValue("DriverDesc") as string ?? "", bytes);
+                var exact = Number(key.GetValue("HardwareInformation.qwMemorySize")) > 0;
+                var bytes = exact ? Number(key.GetValue("HardwareInformation.qwMemorySize")) : Number(key.GetValue("HardwareInformation.MemorySize"));
+                if (bytes > best.Item2) best = (key.GetValue("DriverDesc") as string ?? "", bytes, exact);
             }
         }
         catch (Exception err)
