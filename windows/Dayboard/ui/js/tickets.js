@@ -69,7 +69,9 @@ export function statusChip (issue, onChange) {
     if (auto) {
       const when = auto.at ? new Date(auto.at) : null
       const at = when && !Number.isNaN(when.getTime()) ? ` (${fmtShortDate(when)} ${fmtTime(when)})` : ''
-      chip.title += `\nAutomatisch gesetzt: ${auto.by ? `${auto.by} hat geschrieben` : 'du hast geantwortet'}${at}`
+      chip.title += auto.ai
+        ? `\nVon der KI gesetzt${at}${auto.reason ? `: ${auto.reason}` : ''}`
+        : `\nAutomatisch gesetzt: ${auto.by ? `${auto.by} hat geschrieben` : 'du hast geantwortet'}${at}`
       chip.classList.add('auto')
     }
   } else if (own) {

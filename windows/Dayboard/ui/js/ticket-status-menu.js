@@ -1,6 +1,7 @@
 // Status-Menü einer Karte: eigener Status, Kommentar und Notizen.
 
-import { state, entryOf, setEntry, ownStatuses, noteTemplates, noteTemplateFor } from './state.js'
+import { state, entryOf, setEntry, ownStatuses, statusDef, noteTemplates, noteTemplateFor, normNote } from './state.js'
+import { api } from './api.js'
 import { el, icon, ICONS, validColor } from './util.js'
 import { openPopover, closePopover, isPopoverOpen } from './popover.js'
 import { renderTickets } from './tickets.js'
@@ -18,6 +19,32 @@ export function flushPendingNote () {
 }
 
 export const isStatusMenuOpen = () => isPopoverOpen('status-pop')
+
+/**
+ * Was die KI zu einem Ticket mitbekommt: dein Kommentar, welcher Status bei dir
+ * meist zu einer Notiz gehört (ab 2 Tickets, mind. 60 %), und deine Wahl bei
+ * den anderen offenen Tickets – das Ticket selbst nie, sonst würde sie nur abschreiben.
+ */
+export function aiStatusHints (key) {
+  const byNote = new Map()
+  for (const [k, e] of Object.entries(state.ticketStatus)) {
+    if (k === key || !e?.status || !e.note) continue
+    const n = normNote(e.note)
+    if (!byNote.has(n)) byNote.set(n, { note: e.note.trim(), counts: new Map() })
+    const counts = byNote.get(n).counts
+    counts.set(e.status, (counts.get(e.status) || 0) + 1)
+  }
+  const habits = []
+  for (const { note, counts } of byNote.values()) {
+    const total = [...counts.values()].reduce((a, b) => a + b, 0)
+    const [status, count] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]
+    if (count >= 2 && count / total >= 0.6) habits.push({ note, status })
+  }
+  const examples = (state.issues || [])
+    .filter((i) => i.key !== key && entryOf(i.key).status)
+    .map((i) => ({ summary: i.summary, status: entryOf(i.key).status, note: entryOf(i.key).note || '' }))
+  return { note: entryOf(key).note || '', habits, examples }
+}
 
 /** onClose: zusätzlich nach dem Schliessen (z. B. das Werkzeug „Tickets“ neu zeichnen). */
 export function openStatusMenu (anchor, key, onClose) {
@@ -82,6 +109,48 @@ export function openStatusMenu (anchor, key, onClose) {
     grid.appendChild(tile)
   }
   menu.appendChild(grid)
+
+  // KI wählt den Status aus Ticket und Verlauf. Eine Notiz aus der Liste setzt sie
+  // nur, wenn das Kommentarfeld leer ist – eigener Text bleibt immer stehen.
+  const aiRow = el('div', 'sm-ai')
+  const aiBtn = el('button', 'btn btn-ghost sm-ai-btn')
+  aiBtn.type = 'button'
+  aiBtn.title = 'Die lokale KI liest das Ticket und setzt den passenden Status'
+  aiBtn.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' KI entscheiden lassen'))
+  const aiInfo = el('span', 'sm-ai-info')
+  aiRow.append(aiBtn, aiInfo)
+  aiBtn.addEventListener('click', async () => {
+    aiBtn.disabled = true
+    aiInfo.classList.remove('problem')
+    const ai = await api.aiState().catch(() => null)
+    aiInfo.textContent = ai?.loaded ? 'KI liest das Ticket …' : 'KI wird geladen und liest das Ticket …'
+    try {
+      flushPendingNote()
+      const res = await api.aiStatus(key, aiStatusHints(key))
+      if (!res.ok) throw new Error(res.error)
+      const isNone = !!statusDef(res.status)?.default
+      const changes = { status: isNone ? null : res.status, auto: isNone ? null : { ai: true, reason: res.reason || '', at: new Date().toISOString() } }
+      // Den neuesten Kommentar hat die KI schon gelesen – die Automatik soll ihn nicht nochmals umstellen.
+      const seen = (state.issues || []).find((i) => i.key === key)?.lastComment?.id
+      if (seen) changes.autoSeen = seen
+      if (res.note && !note.value.trim()) {
+        const color = noteTemplateFor(res.note)?.color
+        Object.assign(changes, { note: res.note, noteColor: color ? validColor(color) : null })
+        note.value = res.note
+      }
+      setEntry(key, changes)
+      sync()
+      flashSaved()
+      aiInfo.textContent = res.reason || 'Status gesetzt.'
+    } catch (err) {
+      aiInfo.textContent = err.message
+      aiInfo.classList.add('problem')
+      api.log(`ki status ${key} FEHLER: ${err.message}`)
+    } finally {
+      aiBtn.disabled = false
+    }
+  })
+  menu.appendChild(aiRow)
 
   menu.appendChild(el('div', 'sm-label', 'Kommentar'))
   const note = el('textarea', 'status-note')

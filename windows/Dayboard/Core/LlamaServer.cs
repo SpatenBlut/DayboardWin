@@ -83,8 +83,11 @@ internal static class LlamaServer
     private static bool IsRunning(string model, int ctx) => _process is { HasExited: false } && _model == model && _ctxSetting == ctx;
     public static bool Busy => _busy;
 
-    /// <summary>Eine Chat-Anfrage (Systemanweisung + Text); startet den Server bei Bedarf.</summary>
-    public static async Task<string> Chat(string exe, string model, int ctx, string system, string user, int maxTokens)
+    /// <summary>
+    /// Eine Chat-Anfrage (Systemanweisung + Text); startet den Server bei Bedarf.
+    /// think: das Modell darf vorher nachdenken (langsamer, aber bei Entscheidungen verlässlicher).
+    /// </summary>
+    public static async Task<string> Chat(string exe, string model, int ctx, string system, string user, int maxTokens, bool think = false)
     {
         await Gate.WaitAsync();
         _busy = true;
@@ -100,10 +103,10 @@ internal static class LlamaServer
                     new JsonObject { ["role"] = "user", ["content"] = user }
                 },
                 ["temperature"] = 0.3,
-                ["max_tokens"] = Math.Clamp(maxTokens, 256, 4096),
+                ["max_tokens"] = Math.Clamp(maxTokens, 256, think ? 8192 : 4096),
                 ["stream"] = false,
-                // Ohne „Nachdenken“: schneller, und die Antwort ist nur der Text.
-                ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false }
+                // Sonst ohne „Nachdenken“: schneller, und die Antwort ist nur der Text.
+                ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = think }
             };
             using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             using var response = await Http.PostAsync($"http://127.0.0.1:{_port}/v1/chat/completions", content);

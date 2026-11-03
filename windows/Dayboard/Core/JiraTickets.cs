@@ -53,7 +53,8 @@ public sealed partial class JiraClient
     public async Task<List<string>> ResolvedByMe(DateTimeOffset since)
     {
         if (_baseUrl.Length == 0 || _token.Length == 0) return [];
-        var from = since.ToLocalTime().ToString("yyyy/MM/dd HH:mm");
+        // Unveränderlich: mit de-CH würde „/“ zum Punkt, und Jira lehnt das Datum ab.
+        var from = since.ToLocalTime().ToString("yyyy/MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         var jql = $"project = \"{ProjectKey}\" AND assignee = currentUser() AND resolved >= \"{from}\" ORDER BY resolved ASC";
         var result = await GetJson($"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults=100&fields=key");
         return (result["issues"] as JsonArray ?? new JsonArray()).Select(i => i.Str("key")).Where(IsIssueKey).ToList();

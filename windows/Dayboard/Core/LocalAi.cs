@@ -722,6 +722,121 @@ public static class LocalAi
         return (CleanAnswer(answer, ""), examples.Count);
     }
 
+    // Englisch wie oben; die Begründung kommt auf Deutsch, weil sie im HUB steht.
+    // Die Stati heissen für die KI nur A, B, C …: an IDs wie „waiting“ oder
+    // „support“ blieben kleine Modelle hängen und wählten gegen die eigene Begründung.
+    private const string StatusPrompt =
+        "You set the personal working status of an IT service desk agent on one of the agent's tickets. " +
+        "First decide who has to act next: " +
+        "\"agent\" = the newest message is from someone else (a question, an answer, a confirmation) and the agent has to reply or do something; " +
+        "\"customer\" = the agent wrote last (asked something, gave instructions, asked to return or pick up a device) or the agent's own note says the agent waits for something from the customer; " +
+        "\"done\" = the work is finished and the ticket only has to be closed. " +
+        "Internal comments of the agent are the agent's own notes. The Jira status is often outdated – trust the conversation. " +
+        "Then pick the status letter that matches. Statuses marked [agent], [customer] or [done] belong to that answer; " +
+        "If \"agent\" because someone else wrote the newest message, pick the [agent] status – a status without tag only if its description fits better. " +
+        "For recurring or automated tasks follow the agent's choices on similar tickets. " +
+        "For the other statuses follow their description. Pick the [default] status only if nothing else fits. " +
+        "Pick a note only if one from the note list clearly fits this ticket, otherwise leave it empty. " +
+        "Reply with JSON only, no Markdown: {\"next\":\"agent|customer|done\",\"status\":\"<letter>\",\"note\":\"<note text or empty>\",\"reason\":\"<one short sentence in standard German, ss instead of ß>\"}";
+
+    /// <summary>
+    /// Eigenen Status für ein Ticket vorschlagen (Status-Menü „✦ KI“). statuses und
+    /// notes kommen aus der Config, hints von der Oberfläche: { note } (eigener
+    /// Kommentar), { habits: [{ note, status }] } (welcher Status meist zu einer Notiz
+    /// gehört) und { examples: [{ summary, status, note }] } (deine Wahl bei anderen
+    /// offenen Tickets). Ergebnis { status, note, reason }. Gesetzt wird hier nichts.
+    /// </summary>
+    public static async Task<JsonObject> SuggestStatus(JsonObject ticket, JsonArray statuses, JsonArray notes, JsonObject hints)
+    {
+        var ids = statuses.Select(s => s.Str("id")).Where(id => id.Length > 0).Take(26).ToList();
+        if (ids.Count == 0) throw new Exception("Es sind keine eigenen Stati eingerichtet.");
+        await EnsureReady();
+
+        static string Letter(int i) => ((char)('A' + i)).ToString();
+        var prompt = new System.Text.StringBuilder();
+        prompt.AppendLine("STATUSES:");
+        foreach (var s in statuses)
+        {
+            var i = ids.IndexOf(s.Str("id"));
+            if (i < 0) continue;
+            var tag = s.Bool(false, "default") ? " [default]" : s.Str("role") switch
+            {
+                "support" => " [agent]",
+                "customer" => " [customer]",
+                "done" => " [done]",
+                _ => ""
+            };
+            var menu = s.Str("menu") is { Length: > 0 } m && m != s.Str("label") ? $" – {m}" : "";
+            prompt.AppendLine($"{Letter(i)}: {s.Str("label")}{menu}{tag}");
+        }
+        var noteTexts = notes.Where(n => !n.Bool(false, "custom")).Select(n => n.Str("text")).Where(t => t.Length > 0).ToList();
+        if (noteTexts.Count > 0) prompt.AppendLine("NOTES: " + string.Join(" | ", noteTexts.Select(t => $"\"{t}\"")));
+        string LetterOf(string id) => ids.IndexOf(id) is >= 0 and var i ? Letter(i) : "";
+        // Deine bisherigen Entscheidungen – sonst kann die KI Gewohnheiten wie
+        // „nb rückgabe = ich warte“ oder „automatische Aufgaben = keine Prio“ nicht kennen.
+        var habits = (hints["habits"] as JsonArray ?? new JsonArray())
+            .Where(h => h.Str("note").Length > 0 && LetterOf(h.Str("status")).Length > 0).Take(12).ToList();
+        if (habits.Count > 0)
+        {
+            prompt.AppendLine("THE AGENT'S HABITS (an own note usually goes with this status):");
+            foreach (var h in habits) prompt.AppendLine($"- note \"{h.Str("note")}\" → {LetterOf(h.Str("status"))}");
+        }
+        var examples = (hints["examples"] as JsonArray ?? new JsonArray())
+            .Where(e => LetterOf(e.Str("status")).Length > 0).Take(20).ToList();
+        if (examples.Count > 0)
+        {
+            prompt.AppendLine("THE AGENT'S CHOICES ON OTHER OPEN TICKETS (they may be outdated – use them for similar kinds of tickets, the conversation decides):");
+            foreach (var e in examples)
+                prompt.AppendLine($"- {TicketMemory.Cut(e.Str("summary"), 120)} → {LetterOf(e.Str("status"))}{(e.Str("note") is { Length: > 0 } n ? $" (note: {TicketMemory.Cut(n, 60)})" : "")}");
+        }
+        prompt.AppendLine();
+        prompt.AppendLine($"TODAY: {DateTime.Now:yyyy-MM-dd}");
+        prompt.AppendLine($"TICKET: {ticket.Str("key")} – {ticket.Str("summary")}");
+        if (ticket.Str("type") is { Length: > 0 } type) prompt.AppendLine($"Type: {type}");
+        if (ticket.Str("status") is { Length: > 0 } jiraStatus) prompt.AppendLine($"Jira status: {jiraStatus}");
+        if (ticket.Str("reporter") is { Length: > 0 } reporter) prompt.AppendLine($"Reporter: {reporter}");
+        if (ticket.Str("created") is { Length: > 9 } created) prompt.AppendLine($"Created: {created[..10]}");
+        if (hints.Str("note").Trim() is { Length: > 0 } ownNote) prompt.AppendLine($"Agent's own note: {ownNote}");
+        var description = TicketMemory.Cut(TicketMemory.Plain(ticket.Str("description")), 2000);
+        prompt.AppendLine($"Description: {(description.Length > 0 ? description : "(empty)")}");
+        var comments = (ticket["comments"] as JsonArray ?? new JsonArray()).OrderBy(c => c.Str("created")).TakeLast(10).ToList();
+        string Who(JsonNode? c) => c.Bool(false, "mine") ? "Agent" : c.Str("author");
+        if (comments.Count > 0)
+        {
+            prompt.AppendLine("Conversation (oldest first):");
+            foreach (var c in comments)
+            {
+                var when = c.Str("created") is { Length: > 9 } at ? at[..10] + " " : "";
+                prompt.AppendLine($"{when}[{Who(c)}{(c.Bool(true, "public") ? "" : ", internal")}] {TicketMemory.Cut(TicketMemory.Plain(c.Str("body")), 600)}");
+            }
+            // Das Wichtigste ausdrücklich – kleine Modelle übersehen sonst, wer zuletzt schrieb.
+            var last = comments[^1];
+            var lastPublic = comments.LastOrDefault(c => c.Bool(true, "public"));
+            prompt.AppendLine($"Newest message: from {Who(last)}{(last.Bool(true, "public") ? "" : " (internal)")}.");
+            if (lastPublic is not null && lastPublic != last) prompt.AppendLine($"Newest message the customer can see: from {Who(lastPublic)}.");
+        }
+        else prompt.AppendLine("Conversation: (no comments yet)");
+
+        var answer = await LlamaServer.Chat(ServerExe, ActiveModel, Context, StatusPrompt, prompt.ToString(), 3000, think: true);
+        var json = Regex.Match(Regex.Replace(answer, @"<think>.*?</think>", "", RegexOptions.Singleline), @"\{.*\}", RegexOptions.Singleline);
+        JsonNode? parsed = null;
+        try
+        {
+            if (json.Success) parsed = JsonNode.Parse(json.Value);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // Unten als „keine brauchbare Antwort“ gemeldet.
+        }
+        var letter = parsed.Str("status").Trim().ToUpperInvariant();
+        var index = letter.Length == 1 ? letter[0] - 'A' : -1;
+        if (index < 0 || index >= ids.Count) throw new Exception("Die KI hat keinen gültigen Status geliefert – bitte nochmals versuchen.");
+        // Nur Notizen aus der Liste – frei erfundene Texte nicht übernehmen.
+        var note = parsed.Str("note").Trim();
+        note = noteTexts.FirstOrDefault(t => string.Equals(t.Trim(), note, StringComparison.OrdinalIgnoreCase)) ?? "";
+        return new JsonObject { ["status"] = ids[index], ["note"] = note, ["reason"] = parsed.Str("reason").Trim(), ["next"] = parsed.Str("next").Trim() };
+    }
+
     // Englisch, aus demselben Grund wie oben: die Sprache gibt der Benutzer vor.
     private const string ChatPrompt =
         "You are a helpful assistant that runs locally on the user's PC – nothing leaves the computer. " +

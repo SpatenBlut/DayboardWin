@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.11.1',
+    date: '03.11.2026',
+    items: [
+      ['Status per KI', 'Im Status-Menü jedes Tickets gibt es „✦ KI entscheiden lassen“: Die lokale KI liest Ticket und Verlauf und setzt deinen eigenen Status – mit einem Satz, warum. Als Vorbild nimmt sie deine Wahl bei den anderen offenen Tickets und welcher Status bei dir meist zu einer Notiz gehört. Dein Kommentar bleibt stehen.'],
+      ['Gut beschriebene Stati helfen', 'Die KI richtet sich nach Name und Beschreibung deiner Stati (Einstellungen → Stati). Je klarer dort steht, wann ein Status gilt, desto öfter trifft sie ihn.'],
+      ['Lernen aus gelösten Tickets repariert', 'Das Gedächtnis für „Antwort generieren“ konnte gelöste Tickets nicht abrufen (Jira lehnte das Datum ab). Jetzt füllt es sich wie gedacht.']
+    ]
+  },
+  {
     version: '3.11.0',
     date: '03.11.2026',
     items: [
