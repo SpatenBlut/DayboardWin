@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.8.0',
+    date: '03.11.2026',
+    items: [
+      ['KI-Chat', 'Neues Werkzeug im HUB: mit der lokalen KI chatten. Die Antwort erscheint Wort für Wort, mit Tabellen, Listen und Code. Enter sendet, Shift+Enter macht eine neue Zeile, Esc oder „Stopp“ bricht ab, Strg+L beginnt einen neuen Chat.'],
+      ['Tempo und Tokens', 'Unter jeder Antwort: Tokens pro Sekunde, Anzahl Tokens, Zeit bis zum ersten Zeichen, Gesamtzeit und – falls nötig – wie lange das Modell geladen wurde. Rechts die Summen der Unterhaltung und wie voll der Kontext ist.'],
+      ['Denken', 'Mit „Denken“ überlegt das Modell vor der Antwort. Die Gedanken lassen sich aufklappen, dazu Denkzeit und Denk-Tokens. Ausgeschaltet antwortet es schneller.']
+    ]
+  },
+  {
     version: '3.7.2',
     date: '30.10.2026',
     items: [

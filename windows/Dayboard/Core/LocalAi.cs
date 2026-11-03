@@ -491,6 +491,73 @@ public static class LocalAi
         return CleanAnswer(answer, text);
     }
 
+    // Englisch, aus demselben Grund wie oben: die Sprache gibt der Benutzer vor.
+    private const string ChatPrompt =
+        "You are a helpful assistant that runs locally on the user's PC – nothing leaves the computer. " +
+        "Always answer in the language of the user's last message. " +
+        "Be concise and use Markdown (lists, **bold**, `code`, code blocks) where it helps.";
+
+    /// <summary>Stücke der laufenden Chat-Antwort (Laden, Text, Denkspur) – die Oberfläche zeigt sie live.</summary>
+    public static event Action<JsonObject>? ChatProgress;
+
+    private static CancellationTokenSource? _chatCancel;
+
+    /// <summary>
+    /// Chat mit Verlauf (Rollen user/assistant). id kennzeichnet die Antwort in
+    /// den Ereignissen. Liefert Text, Denkspur und Messwerte.
+    /// </summary>
+    public static async Task<JsonObject> Chat(string id, JsonArray history, bool think)
+    {
+        await EnsureReady();
+        var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = ChatPrompt } };
+        foreach (var message in history)
+        {
+            var role = message.Str("role");
+            var content = message.Str("content");
+            if (role is "user" or "assistant" && content.Trim().Length > 0)
+                messages.Add(new JsonObject { ["role"] = role, ["content"] = content });
+        }
+        if (messages.Count < 2 || messages[^1].Str("role") != "user") throw new Exception("Keine Frage zum Beantworten.");
+
+        var cancel = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _chatCancel, cancel);
+        previous?.Cancel();
+        try
+        {
+            var model = ActiveModel;
+            var result = await LlamaServer.ChatStream(ServerExe, model, messages, think, e =>
+            {
+                e["id"] = id;
+                ChatProgress?.Invoke(e);
+            }, cancel.Token);
+            result["model"] = Path.GetFileNameWithoutExtension(model);
+            return result;
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            // Noch vor dem Start abgebrochen (wartete auf eine andere Anfrage).
+            return new JsonObject { ["stopped"] = true, ["text"] = "", ["thinking"] = "" };
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _chatCancel, null, cancel);
+            cancel.Dispose();
+        }
+    }
+
+    /// <summary>Laufende Chat-Antwort abbrechen – das bis dahin Geschriebene bleibt.</summary>
+    public static void StopChat()
+    {
+        try
+        {
+            _chatCancel?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Gerade fertig geworden.
+        }
+    }
+
     private static readonly HashSet<string> GermanWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "der", "die", "das", "und", "ist", "nicht", "ich", "ein", "eine", "einen", "mit", "für", "auf", "bitte", "danke",

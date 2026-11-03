@@ -6,6 +6,7 @@
 /* Jede Ansicht zeigt nur ihre Teile: .hub-only, .<werkzeug>-only, .tool-only (alle Werkzeuge). */
 :root:not([data-view="dayboard"]) .dayboard-only,
 :root:not([data-view="tickets"]) .tickets-only,
+:root:not([data-view="chat"]) .chat-only,
 [data-view="hub"] .tool-only,
 :root:not([data-view="hub"]) .hub-only { display: none !important; }
 

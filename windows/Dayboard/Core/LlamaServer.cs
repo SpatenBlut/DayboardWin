@@ -18,6 +18,8 @@ namespace Dayboard.Core;
 internal static class LlamaServer
 {
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(2);
+    /// <summary>Kontext in Tokens (Verlauf + Antwort), mit dem llama-server startet.</summary>
+    public const int ContextSize = 8192;
     private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(5);
 
     // Eine Anfrage nach der anderen – Start, Antwort und Entladen laufen nie gleichzeitig.
@@ -75,6 +77,166 @@ internal static class LlamaServer
         }
     }
 
+    /// <summary>
+    /// Chat mit Verlauf, Antwort als Stream: jedes Stück geht sofort an onDelta
+    /// (think: true = Denkspur). Liefert am Ende Text, Denkspur und Messwerte
+    /// (Laden, erstes Token, Denkzeit, Tokens, Tempo). Abbrechen über ct liefert
+    /// das bis dahin Erhaltene mit stopped = true.
+    /// </summary>
+    public static async Task<JsonObject> ChatStream(string exe, string model, JsonArray messages, bool think,
+        Action<JsonObject> onEvent, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        _busy = true;
+        Changed?.Invoke();
+        var clock = Stopwatch.StartNew();
+        var text = new StringBuilder();
+        var thinking = new StringBuilder();
+        var stats = new JsonObject { ["ctxSize"] = ContextSize };
+        try
+        {
+            if (_process is not { HasExited: false } || _model != model)
+            {
+                onEvent(new JsonObject { ["type"] = "loading" });
+                await EnsureRunning(exe, model);
+                stats["loadMs"] = clock.Elapsed.TotalMilliseconds;
+            }
+
+            var body = new JsonObject
+            {
+                ["messages"] = messages,
+                ["temperature"] = 0.7,
+                ["stream"] = true,
+                ["stream_options"] = new JsonObject { ["include_usage"] = true },
+                // Zeiten in jedem Stück – so stimmt das Tempo schon während der Antwort.
+                ["timings_per_token"] = true,
+                ["cache_prompt"] = true,
+                ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = think }
+            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{_port}/v1/chat/completions")
+            {
+                Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json")
+            };
+            var sent = clock.Elapsed;
+            TimeSpan? firstToken = null, thinkStart = null, thinkEnd = null;
+            var thinkTokens = 0;
+            var inThinkTag = false; // Modelle ohne reasoning_content schreiben <think>…</think> in den Text
+            JsonObject? timings = null, usage = null;
+            var finish = "";
+
+            void Add(string piece, bool isThink, int predicted)
+            {
+                if (piece.Length == 0) return;
+                firstToken ??= clock.Elapsed;
+                if (isThink)
+                {
+                    thinkStart ??= clock.Elapsed;
+                    thinking.Append(piece);
+                    thinkTokens = predicted > 0 ? predicted : thinkTokens + 1;
+                }
+                else
+                {
+                    if (thinkStart is not null) thinkEnd ??= clock.Elapsed;
+                    text.Append(piece);
+                }
+                onEvent(new JsonObject
+                {
+                    ["type"] = "delta",
+                    ["think"] = isThink,
+                    ["text"] = piece,
+                    ["tokens"] = predicted,
+                    ["tps"] = timings?["predicted_per_second"]?.DeepClone()
+                });
+            }
+
+            try
+            {
+                using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+                if (!response.IsSuccessStatusCode)
+                {
+                    var error = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
+                    throw new Exception($"KI-Fehler: {(error.Str("error", "message") is { Length: > 0 } m ? m : response.ReasonPhrase)}");
+                }
+                using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct), Encoding.UTF8);
+                while (await reader.ReadLineAsync(ct) is { } line)
+                {
+                    if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                    var data = line[5..].Trim();
+                    if (data == "[DONE]") break;
+                    var chunk = JsonNode.Parse(data);
+                    if (chunk.Str("error", "message") is { Length: > 0 } failed) throw new Exception($"KI-Fehler: {failed}");
+                    if (chunk?["timings"] is JsonObject t) timings = t;
+                    if (chunk?["usage"] is JsonObject u) usage = u;
+                    // Das letzte Stück (usage) kommt mit leerer choices-Liste.
+                    var choice = chunk?["choices"] is JsonArray { Count: > 0 } choices ? choices[0] : null;
+                    if (choice.Str("finish_reason") is { Length: > 0 } reason) finish = reason;
+                    var predicted = timings.Int(0, "predicted_n");
+
+                    Add(choice.Str("delta", "reasoning_content"), true, predicted);
+                    var content = choice.Str("delta", "content");
+                    if (!inThinkTag && content.Contains("<think>") && text.ToString().Trim().Length == 0)
+                    {
+                        inThinkTag = true;
+                        content = content.Replace("<think>", "");
+                    }
+                    if (inThinkTag)
+                    {
+                        var close = content.IndexOf("</think>", StringComparison.Ordinal);
+                        if (close < 0)
+                        {
+                            Add(content, true, predicted);
+                            continue;
+                        }
+                        Add(content[..close], true, predicted);
+                        content = content[(close + "</think>".Length)..].TrimStart();
+                        inThinkTag = false;
+                    }
+                    Add(content, false, predicted);
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // Abgebrochen: llama-server hört mit dem Schliessen der Verbindung auf.
+                stats["stopped"] = true;
+            }
+
+            var end = clock.Elapsed;
+            if (thinkStart is not null) thinkEnd ??= end;
+            stats["finish"] = finish;
+            stats["totalMs"] = (end - sent).TotalMilliseconds;
+            if (firstToken is { } first) stats["ttftMs"] = (first - sent).TotalMilliseconds;
+            if (thinkStart is { } ts && thinkEnd is { } te)
+            {
+                stats["thinkMs"] = (te - ts).TotalMilliseconds;
+                stats["thinkTokens"] = thinkTokens;
+            }
+            if (timings is not null)
+            {
+                stats["promptTokens"] = timings["prompt_n"]?.DeepClone();
+                stats["promptMs"] = timings["prompt_ms"]?.DeepClone();
+                stats["promptTps"] = timings["prompt_per_second"]?.DeepClone();
+                stats["cachedTokens"] = timings["cache_n"]?.DeepClone();
+                stats["genTokens"] = timings["predicted_n"]?.DeepClone();
+                stats["genMs"] = timings["predicted_ms"]?.DeepClone();
+                stats["genTps"] = timings["predicted_per_second"]?.DeepClone();
+            }
+            // Belegter Kontext: ganzer Verlauf (auch der zwischengespeicherte Teil) plus Antwort.
+            var promptAll = usage.Int(timings.Int(0, "prompt_n") + timings.Int(0, "cache_n"), "prompt_tokens");
+            var completion = usage.Int(timings.Int(0, "predicted_n"), "completion_tokens");
+            stats["ctxUsed"] = promptAll + completion;
+            stats["text"] = text.ToString().Trim();
+            stats["thinking"] = thinking.ToString().Trim();
+            return stats;
+        }
+        finally
+        {
+            _lastUse = DateTime.UtcNow;
+            _busy = false;
+            Gate.Release();
+            Changed?.Invoke();
+        }
+    }
+
     private static async Task EnsureRunning(string exe, string model)
     {
         if (_process is { HasExited: false } && _model == model) return;
@@ -90,7 +252,7 @@ internal static class LlamaServer
             RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(exe)!
         };
-        foreach (var arg in new[] { "-m", model, "--host", "127.0.0.1", "--port", _port.ToString(), "-c", "8192", "-np", "1" })
+        foreach (var arg in new[] { "-m", model, "--host", "127.0.0.1", "--port", _port.ToString(), "-c", ContextSize.ToString(), "-np", "1" })
             info.ArgumentList.Add(arg);
 
         var started = DateTime.UtcNow;

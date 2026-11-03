@@ -17,6 +17,7 @@ import { initSettings } from './settings.js'
 import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles } from './hub.js'
 import { askNameIfMissing } from './welcome.js'
 import { initTicketsTool } from './tickets-tool.js'
+import { initAiChat } from './ai-chat.js'
 import { initDesktop, flushDesktop } from './desktop.js'
 import { initNotifications, loadNotifications } from './notifications.js'
 import { closePopover, isPopoverOpen } from './popover.js'
@@ -265,6 +266,7 @@ async function init () {
   initNotifications()
   initUpdates()
   initTicketsTool()
+  initAiChat()
   initDesktop()
   showPatchNotes().catch(() => {})
   initSettings(() => {

@@ -23,6 +23,16 @@ internal static class AiModule
                     return LocalAi.State();
                 case "ai.improve":
                     return new JsonObject { ["ok"] = true, ["text"] = await LocalAi.Improve(Arg(0)) };
+                case "ai.chat":
+                {
+                    var history = (args.Count > 1 ? args[1] as JsonArray : null)?.DeepClone() as JsonArray ?? new JsonArray();
+                    var result = await LocalAi.Chat(Arg(0), history, args.Count > 2 && args[2].Bool(false));
+                    result["ok"] = true;
+                    return result;
+                }
+                case "ai.chatStop":
+                    LocalAi.StopChat();
+                    break;
                 case "ai.download":
                     await LocalAi.DownloadFromHuggingFace(Arg(0));
                     break;

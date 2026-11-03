@@ -111,6 +111,7 @@ public sealed class MainWindow : Window
 
         _updater.UpdateReady += version => Dispatcher.BeginInvoke(() => _bridge?.Emit("update.ready", version));
         LocalAi.Changed += () => Dispatcher.BeginInvoke(() => _bridge?.Emit("ai.state", LocalAi.State()));
+        LocalAi.ChatProgress += e => Dispatcher.BeginInvoke(() => _bridge?.Emit("ai.chat", e));
         _updateTimer.Tick += async (_, _) => await _updater.Check();
     }
 

@@ -76,6 +76,9 @@ export const api = {
   ticketComment: (key, body, isPublic) => call('tickets.comment', key, body, !!isPublic),
   aiState: () => call('ai.state'),
   aiImprove: (text) => callAi('ai.improve', text),
+  // Lange Antworten (mit Denken, auf der CPU) dürfen dauern – abbrechen geht über aiChatStop.
+  aiChat: (id, messages, think) => send(30 * 60_000, 'ai.chat', [id, messages, !!think]),
+  aiChatStop: () => call('ai.chatStop'),
   aiDownload: (link) => call('ai.download', link),
   aiSetup: () => call('ai.setup'),
   aiCancel: () => call('ai.cancel'),

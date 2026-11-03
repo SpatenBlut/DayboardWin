@@ -20,6 +20,8 @@ const AI_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="
 
 const TICKETS_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-tk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb86b"/><stop offset="1" stop-color="#ff6b8b"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-tk)"/><rect x="52" y="64" width="152" height="30" rx="10" fill="#fff"/><rect x="52" y="113" width="152" height="30" rx="10" fill="#fff" opacity=".85"/><rect x="52" y="162" width="104" height="30" rx="10" fill="#fff" opacity=".7"/><circle cx="70" cy="79" r="7" fill="#ff6b8b"/></svg>'
 
+const CHAT_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-ch" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6ee7c8"/><stop offset="1" stop-color="#5b8cff"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-ch)"/><path d="M62 70h132a14 14 0 0 1 14 14v70a14 14 0 0 1-14 14h-70l-34 28v-28H62a14 14 0 0 1-14-14V84a14 14 0 0 1 14-14z" fill="#fff"/><circle cx="96" cy="119" r="10" fill="#5b8cff"/><circle cx="128" cy="119" r="10" fill="#5b8cff" opacity=".75"/><circle cx="160" cy="119" r="10" fill="#5b8cff" opacity=".5"/></svg>'
+
 const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
 
 /**
@@ -29,6 +31,7 @@ const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="
 const TOOLS = [
   { id: 'dayboard', title: 'Dayboard', desc: 'Tickets, Meetings und Todos an einem Ort.', size: 'large', icon: DAYBOARD_ICON, stats: dayboardStats },
   { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf und Kommentaren.', size: 'wide', icon: TICKETS_ICON, stats: ticketsStats },
+  { id: 'chat', title: 'KI-Chat', desc: 'Mit der lokalen KI chatten – läuft auf diesem PC. Zeigt Tempo, Tokens und Denkzeit.', size: 'wide', icon: CHAT_ICON, stats: chatStats },
   { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Tickets automatisch analysieren und lösen lassen.', size: 'wide', icon: AI_ICON, soon: true }
 ]
 
@@ -116,6 +119,12 @@ function ticketsStats () {
   const stats = [[String(state.issues.length), 'in der Queue']]
   if (fresh) stats.push([String(fresh), fresh === 1 ? 'neu heute' : 'neu seit gestern'])
   return stats
+}
+
+function chatStats () {
+  const { answers, tps } = state.chat
+  if (!answers) return [['lokal', 'nichts verlässt den PC']]
+  return [[tps.toLocaleString('de-CH', { maximumFractionDigits: 1 }), 'Tokens/s im Schnitt'], [String(answers), answers === 1 ? 'Antwort' : 'Antworten']]
 }
 
 function dayboardStats () {

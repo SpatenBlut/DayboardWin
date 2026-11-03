@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="css/patchnotes.css" />
   <link rel="stylesheet" href="css/hub.css" />
   <link rel="stylesheet" href="css/tickets-tool.css" />
+  <link rel="stylesheet" href="css/ai-chat.css" />
   <link rel="stylesheet" href="css/desktop.css" />
   <link rel="stylesheet" href="css/themes.css" />
   <link rel="stylesheet" href="css/style-glass.css" />
@@ -154,6 +155,27 @@
       <div class="tt-list" id="tt-list" role="table" aria-label="Tickets"></div>
       <aside class="tt-detail" id="tt-detail" hidden aria-label="Ticket"></aside>
     </div>
+  </main>
+
+  <!-- Werkzeug „KI-Chat“ (js/ai-chat.js): Unterhaltung links, Messwerte rechts -->
+  <main class="ai-chat chat-only" id="ai-chat">
+    <div class="ac-main">
+      <div class="ac-bar">
+        <span class="ac-model" id="ac-model"><span class="ac-dot"></span><span></span></span>
+        <label class="ac-think" title="Das Modell überlegt vor der Antwort (falls es das kann) – genauer, aber langsamer">
+          <input type="checkbox" id="ac-think" checked>
+          <span class="ac-switch" aria-hidden="true"></span>
+          Denken
+        </label>
+        <button class="btn btn-ghost" id="ac-new" type="button" title="Unterhaltung leeren (Strg+L)">Neuer Chat</button>
+      </div>
+      <div class="ac-log" id="ac-log" aria-live="polite"></div>
+      <form class="ac-composer" id="ac-form" autocomplete="off">
+        <textarea id="ac-input" rows="1" placeholder="Nachricht an die lokale KI …  (Enter senden, Shift+Enter neue Zeile)" spellcheck="true" aria-label="Nachricht"></textarea>
+        <button class="btn btn-primary" id="ac-send" type="submit">Senden</button>
+      </form>
+    </div>
+    <aside class="ac-side" id="ac-side" aria-label="Messwerte"></aside>
   </main>
 
   <div class="zoom-toast" id="zoom-toast" aria-live="polite"></div>
