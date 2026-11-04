@@ -234,7 +234,6 @@
 .ta-bridge-steps { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .ta-bridge-info { color: var(--muted); font-size: 12px; }
 .ta-bridge-info.problem { color: var(--red); }
-.ta-bridge-vault { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; cursor: pointer; }
 .ta-bridge textarea { min-height: 96px; max-height: 240px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; resize: vertical; outline: none; }
 .ta-bridge textarea:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
 .ta-bridge-actions { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -11,9 +11,8 @@ namespace Dayboard.Core;
 ///
 /// Feste Grenzen, unabhängig davon, was das Modell schreibt:
 /// - Antworten kommen nur von <see cref="LocalAi.LocalChat"/>,
-///   <see cref="LocalAi.LocalComplete"/> oder <see cref="ClaudeCli"/>, nie von den
-///   Cloud-Anbietern des KI-Chats, auch wenn dort einer gewählt ist. Zusammenfassung
-///   und Notiz (<see cref="Summarize"/>, <see cref="WriteNote"/>) bleiben immer lokal.
+///   <see cref="LocalAi.TicketComplete"/> oder <see cref="ClaudeCli"/>, nie von den
+///   Cloud-Anbietern des KI-Chats, auch wenn dort einer gewählt ist.
 /// - Jira liest sie über <see cref="JiraClient.ReadOnly"/>, Confluence nur über
 ///   <see cref="ConfluenceClient"/>: Schreiben scheitert im <see cref="ReadOnlyHandler"/>.
 /// - Was sie tun darf, steht abschliessend in <see cref="ParseActions"/>: nur
@@ -74,7 +73,7 @@ public static partial class TicketAi
 
     /// <summary>
     /// Eine Antwort: Kontext aufbauen (Tickets, Wissen, lokale Daten), streamen, Aktionen
-    /// prüfen. options: { ticket, think, effort, vault, queue: [{ key, summary, status }] }.
+    /// prüfen. options: { ticket, think, effort, queue: [{ key, summary, status }] }.
     /// Ergebnis wie beim KI-Chat, dazu sources und actions. Ausgeführt wird hier nichts.
     /// </summary>
     public static async Task<JsonObject> Chat(string id, JsonArray history, JsonObject options)
@@ -98,7 +97,7 @@ public static partial class TicketAi
             JsonObject result;
             if (ClaudeCli.IsTarget(claude))
             {
-                hits = ClaudeDocs(last, tickets, options);
+                hits = ClaudeDocs(last, tickets);
                 messages = new JsonArray
                 {
                     new JsonObject { ["role"] = "system", ["content"] = ClaudePrompt + "\n\n" + Context(tickets, hits, queue, statuses) }
@@ -415,7 +414,7 @@ public static partial class TicketAi
     public static async Task<string> Summarize(string key)
     {
         var ticket = await JiraClient.ReadOnly(ConfigService.Load()).TicketDetail(key);
-        return await LocalAi.LocalComplete(SummaryPrompt, TicketText(ticket), 500);
+        return await LocalAi.TicketComplete(SummaryPrompt, TicketText(ticket), 500);
     }
 
     /// <summary>Notiz zu einem Ticket vorschreiben (mit passendem Firmenwissen) – speichern tut die Oberfläche, als ✦ markiert.</summary>
@@ -438,7 +437,7 @@ public static partial class TicketAi
             foreach (var h in hits) prompt.AppendLine($"{h.Title}: {h.Text}").AppendLine();
             prompt.AppendLine("</data>");
         }
-        return await LocalAi.LocalComplete(NotePrompt, prompt.ToString(), 250);
+        return await LocalAi.TicketComplete(NotePrompt, prompt.ToString(), 250);
     }
 
     private static string TicketText(JsonObject ticket)

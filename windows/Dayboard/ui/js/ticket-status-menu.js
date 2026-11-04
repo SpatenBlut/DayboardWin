@@ -111,7 +111,7 @@ export function openStatusMenu (anchor, key, onClose) {
   const aiRow = el('div', 'sm-ai')
   const aiBtn = el('button', 'btn btn-ghost sm-ai-btn')
   aiBtn.type = 'button'
-  aiBtn.title = 'Die lokale KI liest das Ticket und setzt den passenden Status'
+  aiBtn.title = 'Die KI (Modell aus Einstellungen → KI) liest das Ticket und setzt den passenden Status'
   aiBtn.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' KI entscheiden lassen'))
   const aiInfo = el('span', 'sm-ai-info')
   aiRow.append(aiBtn, aiInfo)

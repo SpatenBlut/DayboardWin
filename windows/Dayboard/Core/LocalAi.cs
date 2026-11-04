@@ -755,14 +755,13 @@ public static class LocalAi
     {
         if (text.Trim().Length == 0) throw new Exception("Kein Text zum Verbessern.");
         if (text.Length > 12_000) throw new Exception("Der Text ist zu lang für die KI.");
-        await EnsureReady();
         var language = DetectLanguage(text) switch
         {
             "de" => "The text is German – write the result in German (Swiss spelling: ss instead of ß).",
             "en" => "The text is English – write the result in English.",
             _ => "Write the result in exactly the same language as the text."
         };
-        var answer = await Engine.Chat(string.Format(ImprovePrompt, language), text.Trim(), text.Length / 2 + 256);
+        var answer = await TicketAnswer(string.Format(ImprovePrompt, language), text.Trim(), text.Length / 2 + 256);
         return CleanAnswer(answer, text);
     }
 
@@ -784,7 +783,6 @@ public static class LocalAi
     {
         var summary = ticket.Str("summary");
         var description = TicketMemory.Cut(TicketMemory.Plain(ticket.Str("description")), 3000);
-        await EnsureReady();
 
         var examples = TicketMemory.Examples(ticket.Str("type"), summary, description, 6);
         var prompt = new System.Text.StringBuilder();
@@ -829,7 +827,7 @@ public static class LocalAi
             "en" => "The ticket is English – write the reply in English.",
             _ => "Write the reply in the language of the ticket."
         };
-        var answer = await Engine.Chat(string.Format(ReplyPrompt, language) + " " + TicketAi.DeviceFacts, prompt.ToString(), 600);
+        var answer = await TicketAnswer(string.Format(ReplyPrompt, language) + " " + TicketAi.DeviceFacts, prompt.ToString(), 600);
         return (CleanAnswer(answer, ""), examples.Count);
     }
 
@@ -861,7 +859,6 @@ public static class LocalAi
     {
         var ids = statuses.Select(s => s.Str("id")).Where(id => id.Length > 0).Take(26).ToList();
         if (ids.Count == 0) throw new Exception("Es sind keine eigenen Stati eingerichtet.");
-        await EnsureReady();
 
         static string Letter(int i) => ((char)('A' + i)).ToString();
         var prompt = new System.Text.StringBuilder();
@@ -928,7 +925,7 @@ public static class LocalAi
         }
         else prompt.AppendLine("Conversation: (no comments yet)");
 
-        var answer = await Engine.Chat(StatusPrompt, prompt.ToString(), 3000, think: true);
+        var answer = await TicketAnswer(StatusPrompt, prompt.ToString(), 3000, think: true);
         var json = Regex.Match(Regex.Replace(answer, @"<think>.*?</think>", "", RegexOptions.Singleline), @"\{.*\}", RegexOptions.Singleline);
         JsonNode? parsed = null;
         try
@@ -1116,12 +1113,22 @@ public static class LocalAi
         return result;
     }
 
-    /// <summary>Nur lokal: eine einzelne Aufgabe ohne Stream (siehe <see cref="LocalChat"/>).</summary>
-    internal static async Task<string> LocalComplete(string system, string user, int maxTokens)
+    /// <summary>
+    /// Modell für alles rund um Tickets (ai.json „ticketModel“): Claude, wenn dort gewählt, sonst
+    /// die Engine auf diesem PC. Nie einer der Cloud-Anbieter des KI-Chats. Fällt nicht von
+    /// selbst zurück: Geht Claude nicht, gibt es einen Fehler statt einer lokalen Antwort.
+    /// </summary>
+    private static async Task<string> TicketAnswer(string system, string user, int maxTokens, bool think = false)
     {
+        var claude = Settings().Str("ticketModel");
+        if (ClaudeCli.IsTarget(claude)) return await ClaudeCli.Complete(claude, system, user);
         await EnsureReady();
-        return CleanAnswer(await Engine.Chat(system, user, maxTokens), "");
+        return await Engine.Chat(system, user, maxTokens, think: think);
     }
+
+    /// <summary>Einzelne Aufgabe zu einem Ticket, ohne Stream (siehe <see cref="TicketAnswer"/>).</summary>
+    internal static async Task<string> TicketComplete(string system, string user, int maxTokens) =>
+        CleanAnswer(await TicketAnswer(system, user, maxTokens), "");
 
     /// <summary>Kontext der lokalen Engine in Tokens – geladen, eingestellt oder der Mindestwert des automatischen Modus.</summary>
     internal static int LocalContextTokens =>

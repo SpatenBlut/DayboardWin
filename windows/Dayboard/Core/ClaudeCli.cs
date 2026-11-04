@@ -27,9 +27,9 @@ public static class ClaudeCli
     private const string DefaultEffort = "medium";
     private const int MaxInputChars = 9_000_000; // die CLI nimmt über stdin höchstens 10 MB
 
-    // Aliase statt fester Modellnamen: Sie zeigen immer auf die aktuelle Version.
+    // Aliase statt fester Modellnamen: Sie zeigen immer auf die neueste Version.
     private static readonly (string Alias, string Name)[] Models =
-        [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable")];
+        [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")];
 
     private static readonly string[] Efforts = ["low", DefaultEffort, "high", "xhigh", "max"];
 
@@ -82,6 +82,9 @@ public static class ClaudeCli
         var key = stored.Length > 0 ? CloudAi.Unprotect(stored) : "";
         var account = _account;
         var signedIn = account.Bool(false, "loggedIn");
+        var ready = _cli is not null && (signedIn || key is { Length: > 0 });
+        // Erst nach der ersten Prüfung: sonst stünde beim Start kurz ein falsches Ausrufezeichen da.
+        var problem = _checkedAt == DateTime.MinValue || ready ? "" : _cli is null ? "Claude-CLI fehlt" : "Nicht angemeldet";
         return new JsonObject
         {
             ["found"] = _cli is not null,
@@ -94,8 +97,8 @@ public static class ClaudeCli
             ["plan"] = account.Str("subscriptionType"),
             ["keyHint"] = key is { Length: > 8 } k ? $"…{k[^4..]}" : key is { Length: > 0 } ? "gesetzt" : "",
             ["keyLost"] = stored.Length > 0 && key is null,
-            ["ready"] = _cli is not null && (signedIn || key is { Length: > 0 }),
-            ["models"] = new JsonArray(Models.Select(m => (JsonNode)new JsonObject { ["id"] = TargetPrefix + m.Alias, ["name"] = Label(m.Alias) }).ToArray())
+            ["ready"] = ready,
+            ["models"] = new JsonArray(Models.Select(m => (JsonNode)new JsonObject { ["id"] = TargetPrefix + m.Alias, ["name"] = Label(m.Alias), ["problem"] = problem }).ToArray())
         };
     }
 
@@ -228,7 +231,7 @@ public static class ClaudeCli
         LocalAi.NotifyChanged();
     }
 
-    /// <summary>Modell der Ticket-KI: leer = lokal. Andere Cloud-Anbieter sind hier nicht wählbar.</summary>
+    /// <summary>Modell der Ticket-KI und aller Ticket-Funktionen: leer = lokal. Andere Cloud-Anbieter sind hier nicht wählbar.</summary>
     public static void SetTicketModel(string target)
     {
         if (target.Length > 0 && !IsTarget(target)) throw new Exception("In der Ticket-KI gibt es neben den lokalen Modellen nur Claude.");
@@ -256,6 +259,20 @@ public static class ClaudeCli
     }
 
     /* ------------------------------------------------------------------ chat */
+
+    /// <summary>Einzelne Aufgabe ohne Stream (Text verbessern, Zusammenfassung …). Liefert nur den Text.</summary>
+    public static async Task<string> Complete(string target, string system, string user)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var messages = new JsonArray
+        {
+            new JsonObject { ["role"] = "system", ["content"] = system },
+            new JsonObject { ["role"] = "user", ["content"] = user }
+        };
+        var result = await Chat(target, messages, DefaultEffort, _ => { }, timeout.Token);
+        if (result.Bool(false, "stopped")) throw new Exception("Claude hat in 5 Minuten nicht geantwortet.");
+        return result.Str("text");
+    }
 
     /// <summary>
     /// Eine Antwort, gestreamt wie bei den anderen Modellen. messages: Rollen system, user,
@@ -293,7 +310,8 @@ public static class ClaudeCli
             if (key is not null) stats["costUsd"] = stats["cost"]?.DeepClone(); // bei einer Anmeldung nur eine Schätzung: nicht anzeigen
             stats.Remove("cost");
             stats["cloud"] = "Anthropic";
-            stats["model"] = Label(alias);
+            stats["model"] = VersionLabel(stats.Str("resolvedModel")) ?? Label(alias);
+            stats.Remove("resolvedModel");
             return stats;
         }
         catch (Exception err) when (err is not OperationCanceledException)
@@ -309,9 +327,20 @@ public static class ClaudeCli
         }
     }
 
+    /// <summary>„claude-opus-5-5“ → „Claude · Opus 5.5“: zeigt unter der Antwort, welche Version wirklich geantwortet hat.</summary>
+    private static string? VersionLabel(string model)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(model, @"^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-|$)");
+        if (!match.Success) return null;
+        var name = char.ToUpperInvariant(match.Groups[1].Value[0]) + match.Groups[1].Value[1..];
+        var version = match.Groups[3].Success ? $"{match.Groups[2].Value}.{match.Groups[3].Value}" : match.Groups[2].Value;
+        return $"Claude · {name} {version}";
+    }
+
     private static async Task<JsonObject> Run(ProcessStartInfo start, string input, Action<JsonObject> onEvent, CancellationToken ct)
     {
         var clock = Stopwatch.StartNew();
+        var resolvedModel = "";
         var text = new StringBuilder();
         var thinking = new StringBuilder();
         TimeSpan? firstToken = null, thinkStart = null, thinkEnd = null;
@@ -364,6 +393,9 @@ public static class ClaudeCli
             }
             switch (node.Str("type"))
             {
+                case "system" when node.Str("subtype") == "init":
+                    resolvedModel = node.Str("model");
+                    break;
                 case "stream_event":
                     switch (node.Str("event", "delta", "type"))
                     {
@@ -409,7 +441,8 @@ public static class ClaudeCli
             ["totalMs"] = end.TotalMilliseconds,
             ["finish"] = result.Str("stop_reason") == "max_tokens" ? "length" : result.Str("stop_reason"),
             ["text"] = (result.Str("result") is { Length: > 0 } final && !ct.IsCancellationRequested ? final : text.ToString()).Trim(),
-            ["thinking"] = thinking.ToString().Trim()
+            ["thinking"] = thinking.ToString().Trim(),
+            ["resolvedModel"] = resolvedModel
         };
         if (ct.IsCancellationRequested) stats["stopped"] = true;
         if (firstToken is { } firstAt) stats["ttftMs"] = firstAt.TotalMilliseconds;

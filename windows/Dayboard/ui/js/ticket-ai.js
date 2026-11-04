@@ -227,7 +227,7 @@ function renderSide () {
 
   const boundary = el('ul', 'ta-rules')
   const sending = chat.ai?.ticketClaude
-    ? ['Mit „Senden“ gehen Frage, Tickets und Dokumentation an Claude.', 'Obsidian-Notizen nur, wenn du den Schalter einschaltest.']
+    ? ['Mit „Senden“ gehen Frage, Tickets, Dokumentation und passende Obsidian-Notizen an Claude.']
     : ['Mit „Senden“ entstehen Antworten nur auf diesem PC.', 'Zu Claude kommt etwas nur, wenn du es dort selbst einfügst.']
   for (const text of [...sending, 'Confluence und Jira werden nur gelesen.', 'Sie kommentiert und sendet nichts – Entwürfe kopierst du selbst.', 'Sie ändert nur lokal: Notizen, eigenen Status, Zusammenfassungen, Todos.']) {
     boundary.appendChild(el('li', null, text))
@@ -244,8 +244,6 @@ function renderModel () {
   const ai = chat.ai
   const claude = ai?.ticketClaude
   think.render(!!claude, !!chat.current)
-  $('ta-vault-wrap').hidden = !claude || !state.knowledge?.vaultEnabled
-  $('ta-vault').disabled = !!chat.current
   // Mit Claude im Menü braucht es den Umweg über die Zwischenablage nur, solange die Anmeldung fehlt.
   $('ta-claude').hidden = !!claude && !!ai.claude?.ready
   let text = ''
@@ -281,7 +279,7 @@ function renderModel () {
   // Lokale Modelle und Claude: die Cloud-Anbieter des KI-Chats stehen hier bewusst nicht zur Wahl.
   const models = (ai?.models || []).filter((m) => m.exists)
   const strata = ai?.strata?.found ? `Strata · Qwen3.8 ${ai.strata.label}` : ''
-  const claudeModels = (ai?.claude?.models || []).map((m) => [m.id, m.name])
+  const claudeModels = (ai?.claude?.models || []).map((m) => [m.id, m.problem ? `${m.name}  !` : m.name])
   const current = claude ? claude.id : ai?.engine === 'strata' ? 'strata' : ai?.model?.path || ''
   const shape = JSON.stringify([models.map((m) => m.path), ai?.model?.path, current, strata, claudeModels])
   if (shape !== modelsShape) {
@@ -456,7 +454,6 @@ async function openChat (id) {
     chat.id = res.chat.id
     chat.created = res.chat.created
     chat.ticket = res.chat.ticket || ''
-    $('ta-vault').checked = false
     chat.messages =(res.chat.messages || []).map((m) => ({ ...m, content: m.content || '', thinking: m.thinking || '' }))
     try { localStorage.setItem(LAST_KEY, chat.id) } catch { /* nur Komfort */ }
   } catch (err) {
@@ -583,7 +580,7 @@ async function answer (text) {
   setBusy(true)
 
   try {
-    const res = await api.ticketAiChat(msg.id, historyFor(msg), { ...askOptions(), think: think.on(), effort: think.effort(), vault: $('ta-vault').checked })
+    const res = await api.ticketAiChat(msg.id, historyFor(msg), { ...askOptions(), think: think.on(), effort: think.effort() })
     if (!res.ok) throw new Error(res.error)
     msg.content = res.text || ''
     if (res.thinking || !msg.thinking) msg.thinking = res.thinking || ''
@@ -644,7 +641,7 @@ async function copyBridgePrompt () {
   bridgeInfo('Wird vorbereitet …')
   try {
     const history = [...historyFor(null), { role: 'user', content: open.question }]
-    const res = await api.ticketAiBridgePrompt(history, { ...askOptions(), vault: open.parts.vault?.checked === true })
+    const res = await api.ticketAiBridgePrompt(history, askOptions())
     if (bridge !== open || run !== open.run) return false
     if (res.ok === false) throw new Error(res.error)
     await api.copy(res.prompt)
@@ -685,19 +682,8 @@ function renderBridge () {
   const actions = el('div', 'ta-bridge-actions')
   actions.append(apply, again, cancel)
 
-  const rows = [el('strong', null, 'An Claude mit deinem Firmenkonto'), steps, info]
-  let vault = null
-  if (state.knowledge?.vaultEnabled) {
-    const label = el('label', 'ta-bridge-vault')
-    vault = el('input')
-    vault.type = 'checkbox'
-    vault.addEventListener('change', copyBridgePrompt)
-    label.append(vault, 'Obsidian-Notizen mitgeben')
-    rows.push(label)
-  }
-  rows.push(answer, actions)
-  bridge.parts = { info, answer, apply, again, vault }
-  $('ta-bridge').replaceChildren(...rows)
+  bridge.parts = { info, answer, apply, again }
+  $('ta-bridge').replaceChildren(el('strong', null, 'An Claude mit deinem Firmenkonto'), steps, info, answer, actions)
   $('ta-bridge').hidden = false
   $('ta-form').hidden = true
 }
@@ -780,7 +766,6 @@ async function newChat () {
   chat.created = null
   chat.messages = []
   chat.ticket = ''
-  $('ta-vault').checked = false // gilt je Chat, ein neuer beginnt ohne Notizen
   try { localStorage.removeItem(LAST_KEY) } catch { /* nur Komfort */ }
   renderLog()
   renderSide()

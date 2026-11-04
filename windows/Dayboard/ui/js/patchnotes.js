@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.6',
+    date: '04.11.2026',
+    items: [
+      ['Claude für alle Ticket-Funktionen', 'Unter Einstellungen → KI → Modelle steht jetzt auch Claude. Mit „Verwenden“ laufen Ticket-KI, Mit KI verbessern, Antwort generieren, Zusammenfassung, KI-Notiz und KI-Status darüber. Ihre Texte gehen dann an Anthropic, aber nur, wenn du einen dieser Knöpfe oder die Ticket-KI nutzt.'],
+      ['Ausrufezeichen', 'Fehlt die Anmeldung oder die Claude-CLI, steht bei den Claude-Modellen ein Ausrufezeichen.'],
+      ['Immer die neueste Version', 'Die Modelle laufen über Kurznamen und nehmen so die neueste Version. Unter der Antwort steht, welche geantwortet hat. Fable ist nicht mehr im Menü.'],
+      ['Obsidian-Notizen immer dabei', 'In der Ticket-KI gehen passende Notizen jetzt immer mit, auch zu Claude und beim Kopieren. Der Schalter im Chat fällt weg. Ganz aus geht es weiter unter Einstellungen → Verbindungen.']
+    ]
+  },
+  {
     version: '3.12.5',
     date: '04.11.2026',
     items: [

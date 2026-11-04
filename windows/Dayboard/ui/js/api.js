@@ -113,7 +113,7 @@ export const api = {
   aiChatGet: (id) => call('ai.chatGet', id),
   aiChatSave: (chat) => call('ai.chatSave', chat),
   aiChatDelete: (id) => call('ai.chatDelete', id),
-  // Ticket-KI: nur lokal, nach aussen nur lesend (Core/TicketAi.cs).
+  // Ticket-KI: lokal oder Claude, nach aussen nur lesend (Core/TicketAi.cs).
   ticketAiChat: (id, messages, options) => send(30 * 60_000, 'ticketai.chat', [id, messages, options || {}]),
   ticketAiStop: () => call('ticketai.stop'),
   ticketAiBridgePrompt: (messages, options) => call('ticketai.bridgePrompt', messages, options || {}),

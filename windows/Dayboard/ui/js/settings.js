@@ -135,10 +135,10 @@ function build () {
       testRow('confluence', () => api.ticketAiTest($('cfg-confluence-url').value, $('cfg-confluence-token').value),
         (res) => `Verbunden als ${res.name} ✓`),
       knowledgeRow()),
-    hint('Nur lesend: Der HUB kann in Confluence nichts ändern. Die Seiten liegen danach als Kopie nur auf diesem PC, damit die lokale KI sie durchsuchen kann.'),
+    hint('Nur lesend: Der HUB kann in Confluence nichts ändern. Die Seiten liegen danach als Kopie auf diesem PC, damit die Ticket-KI sie durchsuchen kann. Ist Claude gewählt, gehen passende Stellen mit der Frage an Anthropic.'),
     el('div', 'look-label', 'Obsidian-Vault (für die Ticket-KI)'),
     card(
-      switchRow('cfg-ticket-vault', 'Eigenen Vault nutzen', 'Der HUB legt bei seinen Daten einen eigenen Vault an, und die Ticket-KI durchsucht die Notizen darin. Ausgeschaltet bleiben die Dateien liegen, sie werden nur nicht mehr gelesen.', cfg.ticketVault !== false),
+      switchRow('cfg-ticket-vault', 'Eigenen Vault nutzen', 'Der HUB legt bei seinen Daten einen eigenen Vault an, und die Ticket-KI durchsucht die Notizen darin. Ist Claude gewählt, gehen passende Notizen mit der Frage an Anthropic. Ausgeschaltet bleiben die Dateien liegen, sie werden nur nicht mehr gelesen.', cfg.ticketVault !== false),
       vaultRow()),
     hint('Die Ticket-KI liest den Vault nur und ändert darin nichts. In Obsidian öffnest du ihn einmalig mit „Ordner als Vault öffnen“.'))
 

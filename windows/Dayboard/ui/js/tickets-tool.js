@@ -653,7 +653,7 @@ function replyInput (t) {
 
 /**
  * Kommentarfeld: links „Mit KI verbessern“ bzw. bei leerem Feld „Antwort generieren“
- * (lokale KI, ersetzt nur den Text), rechts
+ * (Modell aus Einstellungen → KI, ersetzt nur den Text), rechts
  * zwei Sende-Knöpfe – intern (nur Team) und an den Kunden (er bekommt eine Mail).
  * Strg+Enter sendet sicherheitshalber intern. @ erwähnt jemanden (mentionPicker).
  */
@@ -685,8 +685,8 @@ function composer (t) {
     const empty = !text.value.trim()
     improveLabel.textContent = empty ? ' Antwort generieren' : ' Mit KI verbessern'
     improve.title = empty
-      ? 'Entwirft eine Antwort im Stil deiner früheren Antworten auf ähnliche Tickets – läuft lokal, gesendet wird nichts'
-      : 'Rechtschreibung und Formulierung verbessern – läuft lokal auf diesem PC, gesendet wird nichts'
+      ? 'Entwirft eine Antwort im Stil deiner früheren Antworten auf ähnliche Tickets – mit dem Modell aus Einstellungen → KI. Im Ticket wird nichts gesendet'
+      : 'Rechtschreibung und Formulierung verbessern – mit dem Modell aus Einstellungen → KI. Im Ticket wird nichts gesendet'
   }
   updateImprove()
   text.addEventListener('input', updateImprove)
@@ -784,7 +784,7 @@ function composer (t) {
 
 const summarizing = new Set() // Schlüssel, die die KI gerade zusammenfasst
 
-/** Zusammenfassung der lokalen KI: bleibt beim Ticket gespeichert, nur auf diesem PC. */
+/** KI-Zusammenfassung: bleibt beim Ticket gespeichert, nur auf diesem PC. */
 function summarySection (key) {
   const section = el('section', 'tt-ai')
   const paint = (problem = '') => {
@@ -795,7 +795,7 @@ function summarySection (key) {
     const run = el('button', 'btn btn-ghost tt-ai-btn', busy ? 'Liest das Ticket …' : aiSummary ? 'Neu' : 'Zusammenfassen')
     run.type = 'button'
     run.disabled = busy
-    run.title = 'Die lokale KI liest das Ticket und fasst es zusammen'
+    run.title = 'Die KI (Modell aus Einstellungen → KI) liest das Ticket und fasst es zusammen'
     run.addEventListener('click', async () => {
       summarizing.add(key)
       paint()
@@ -812,7 +812,7 @@ function summarySection (key) {
       if (section.isConnected) paint(failed)
     })
     head.append(el('h3', null, '✦ KI-Zusammenfassung'), run)
-    const text = el('p', problem ? 'problem' : null, problem || aiSummary || 'Worum es geht, was bisher passiert ist und was als Nächstes zu tun ist – auf Knopfdruck von der lokalen KI.')
+    const text = el('p', problem ? 'problem' : null, problem || aiSummary || 'Worum es geht, was bisher passiert ist und was als Nächstes zu tun ist – auf Knopfdruck von der KI.')
     section.replaceChildren(head, text)
   }
   paint()
@@ -881,7 +881,7 @@ function renderDetail () {
   const pills = detailPills(issue)
   const askAi = el('button', 'btn btn-ghost tt-ai-btn')
   askAi.type = 'button'
-  askAi.title = 'Mit diesem Ticket in der Ticket-KI weiterfragen (nur lokal)'
+  askAi.title = 'Mit diesem Ticket in der Ticket-KI weiterfragen'
   askAi.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' Ticket-KI'))
   askAi.addEventListener('click', () => openInTicketAi(issue.key))
   top.append(keyBtn, pills, askAi, close)

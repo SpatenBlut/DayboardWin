@@ -38,18 +38,13 @@ public static partial class TicketAi
         "If the user wants a reply to a customer, write a draft; the user sends it.\n" +
         ActionRules;
 
-    /// <summary>Dokumentation für Claude. Obsidian-Notizen nur auf Wunsch (vault): Sie gehören dem Menschen, nicht der Firma.</summary>
-    private static List<KnowledgeHit> ClaudeDocs(string question, List<JsonObject> tickets, JsonObject options)
-    {
-        var found = Knowledge.Search(SearchQuery(question, tickets), 24);
-        if (!options.Bool(false, "vault")) found = found.Where(h => h.Space != TicketVault.SpaceName).ToList();
-        return Fit(found.Take(12).ToList(), BridgeDocsBudget);
-    }
+    /// <summary>Dokumentation für Claude: Confluence und Obsidian-Notizen, ausser der Vault ist in den Einstellungen aus.</summary>
+    private static List<KnowledgeHit> ClaudeDocs(string question, List<JsonObject> tickets) =>
+        Fit(Knowledge.Search(SearchQuery(question, tickets), 12), BridgeDocsBudget);
 
     /// <summary>
     /// Text für die Zwischenablage: Anweisungen, Tickets, Dokumentation, Verlauf und
-    /// Frage. options wie beim Chat, dazu vault: Treffer aus den Obsidian-Notizen mitgeben
-    /// (ohne ausdrückliche Wahl nicht – sie gehören dem Menschen, nicht der Firma).
+    /// Frage. options wie beim Chat.
     /// </summary>
     public static async Task<JsonObject> BridgePrompt(JsonArray history, JsonObject options)
     {
@@ -58,7 +53,7 @@ public static partial class TicketAi
 
         var config = ConfigService.Load();
         var tickets = await ReadTickets(config, KeysIn(question, options));
-        var hits = ClaudeDocs(question, tickets, options);
+        var hits = ClaudeDocs(question, tickets);
 
         var conversation = new JsonArray();
         AddHistory(conversation, history, BridgeHistoryBudget);

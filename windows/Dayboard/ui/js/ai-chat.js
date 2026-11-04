@@ -325,7 +325,7 @@ function renderModel () {
   // Lokale Modelle zuerst, dann Claude und die Cloud-Modelle („Anbieter · Modell“).
   const models = (ai?.models || []).filter((m) => m.exists)
   const remote = [
-    ...(ai?.claude?.models || []).map((m) => [`cloud:${m.id}`, m.name]),
+    ...(ai?.claude?.models || []).map((m) => [`cloud:${m.id}`, m.problem ? `${m.name}  !` : m.name]),
     ...(ai?.providers || []).flatMap((p) => p.shown.map((id) => [`cloud:${p.id}/${id}`, `${p.name} · ${id}`]))
   ]
   const strata = ai?.strata?.found ? `Strata · Qwen3.8 ${ai.strata.label}` : ''

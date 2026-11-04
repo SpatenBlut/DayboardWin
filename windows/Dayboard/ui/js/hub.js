@@ -27,8 +27,8 @@ const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="
  */
 const TOOLS = [
   { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf, Kommentaren und Notizen.', size: 'large', icon: TICKETS_ICON, stats: ticketsStats },
-  { id: 'chat', title: 'KI-Chat', desc: 'Mit der lokalen KI chatten – oder über einen Cloud-Anbieter wie DeepSeek. Zeigt Tempo, Tokens und Denkzeit.', size: 'wide', icon: CHAT_ICON, stats: chatStats },
-  { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Fragen zu Tickets und zur Firmendokumentation – läuft nur lokal und ändert nur lokale Daten.', size: 'wide', icon: AI_ICON, stats: ticketAiStats }
+  { id: 'chat', title: 'KI-Chat', desc: 'Mit der lokalen KI chatten – oder über Claude oder einen Cloud-Anbieter wie DeepSeek. Zeigt Tempo, Tokens und Denkzeit.', size: 'wide', icon: CHAT_ICON, stats: chatStats },
+  { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Fragen zu Tickets und zur Firmendokumentation – lokal oder mit Claude, ändert nur lokale Daten.', size: 'wide', icon: AI_ICON, stats: ticketAiStats }
 ]
 
 const TAB_KEY = 'hub.tab'
@@ -128,7 +128,7 @@ function ticketAiStats () {
   const pages = (state.knowledge?.pages || 0) + (state.knowledge?.vaultPages || 0)
   return pages
     ? [[pages.toLocaleString('de-CH'), pages === 1 ? 'Seite oder Notiz' : 'Seiten und Notizen']]
-    : [['lokal', 'nichts verlässt den PC']]
+    : [['Chat', 'lokal oder mit Claude']]
 }
 
 function tile (tool, index) {

@@ -235,6 +235,8 @@
 .ai-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .ai-link-row { display: flex; align-items: center; gap: 8px; }
 .ai-link-row + .ai-link-row { margin-top: 10px; }
+.ai-model-problem { color: var(--red); font-weight: 800; }
+.ai-model-problem-text { color: var(--red); font-size: 12px; }
 .ai-link-field { flex: 1; min-width: 0; margin-top: 0; }
 .ai-link-row .btn:disabled { opacity: 0.5; cursor: default; }
 .ai-idle-label { flex: none; }

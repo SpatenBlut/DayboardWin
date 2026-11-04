@@ -101,6 +101,7 @@ function render (ai) {
     parts.push(
       el('div', 'look-label', 'Stand'), strataStatusCard(ai),
       el('div', 'look-label', 'Strata'), strataCard(ai),
+      el('div', 'look-label', 'Modelle'), card(claudeModelList(ai)),
       el('div', 'look-label', 'Speicher'), memoryCard(ai),
       el('div', 'look-label', 'Websuche für lokale Modelle'), webCard(ai),
       el('div', 'look-label', 'Claude'), claudeCard(ai),
@@ -234,17 +235,47 @@ function updateProgress (d) {
   if (amount) amount.textContent = d.total ? `${gb(d.received)} von ${gb(d.total)} · ${pct} %` : ''
 }
 
+/** Claude als Modell für die Ticket-KI und alle Ticket-Funktionen. */
+function claudeModelList (ai) {
+  const list = el('div', 'ai-models')
+  for (const m of ai.claude?.models || []) {
+    const active = ai.ticketClaude?.id === m.id
+    const row = el('div', `ai-model${active ? ' active' : ''}`)
+    const name = el('div', 'ai-model-name')
+    const title = el('b', null, m.name)
+    if (m.problem) title.appendChild(el('span', 'ai-model-problem', ' !'))
+    name.append(title, el('span', m.problem ? 'ai-model-problem-text' : 'ai-muted', m.problem || 'Immer die neueste Version · für Ticket-KI und Ticket-Funktionen'))
+    row.appendChild(name)
+    if (active) row.appendChild(el('span', 'ai-badge', 'Aktiv'))
+    else {
+      const use = button('Verwenden', 'btn-ghost', () => act(() => api.aiTicketModel(m.id), `${m.name} gilt jetzt für Ticket-KI und Ticket-Funktionen. Ihre Texte gehen an Anthropic.`))
+      use.disabled = !!m.problem
+      if (m.problem) use.title = 'Zuerst unten bei „Claude“ einrichten'
+      row.appendChild(use)
+    }
+    list.appendChild(row)
+  }
+  return list
+}
+
 function modelsCard (ai) {
   const list = el('div', 'ai-models')
   if (!ai.models.length) list.appendChild(el('p', 'ai-muted', 'Noch kein Modell vorhanden.'))
   for (const m of ai.models) {
-    const row = el('div', `ai-model${m.active ? ' active' : ''}`)
+    // Ist Claude gewählt, antwortet bei Tickets nicht dieses Modell: Es darf dann nicht „Aktiv“ heissen.
+    const active = m.active && !ai.ticketClaude
+    const row = el('div', `ai-model${active ? ' active' : ''}`)
     const name = el('div', 'ai-model-name')
     name.append(el('b', null, m.name),
       el('span', 'ai-muted', m.exists ? `${gb(m.size)}${m.managed ? '' : ` · ${m.path}`}` : `fehlt · ${m.path}`))
     row.appendChild(name)
-    if (m.active) row.appendChild(el('span', 'ai-badge', 'Aktiv'))
-    else if (m.exists) row.appendChild(button('Verwenden', 'btn-ghost', () => act(() => api.aiSelect(m.path))))
+    if (active) row.appendChild(el('span', 'ai-badge', 'Aktiv'))
+    else if (m.exists) {
+      row.appendChild(button('Verwenden', 'btn-ghost', () => act(async () => {
+        const cleared = ai.ticketClaude ? await api.aiTicketModel('') : null
+        return cleared?.ok === false ? cleared : api.aiSelect(m.path)
+      })))
+    }
 
     // Entfernen in zwei Schritten: heruntergeladene Modelle werden gelöscht, eigene Dateien nur vergessen.
     const remove = button(m.managed ? 'Löschen' : 'Entfernen', 'btn-ghost ai-remove', () => {
@@ -263,7 +294,7 @@ function modelsCard (ai) {
   actions.append(
     button('Eigene .gguf-Datei wählen …', 'btn-ghost', () => act(api.aiPickFile)),
     button('Ordner öffnen', 'btn-ghost', () => api.aiOpenFolder()))
-  return card(list, actions)
+  return card(list, claudeModelList(ai), actions)
 }
 
 /* ----------------------------------------------------------------- strata */
@@ -709,14 +740,14 @@ function claudeCard (ai) {
     parts.push(keyRow)
   }
   if (claudeNote) parts.push(el('p', `ai-message${claudeNote.problem ? ' problem' : ''}`, claudeNote.text))
-  parts.push(hint('Claude steht im KI-Chat und in der Ticket-KI im Modell-Menü und braucht eine Anmeldung oder einen Schlüssel. Die Anmeldung läuft im Fenster der offiziellen Claude-CLI und im Browser: Der HUB sieht weder dein Passwort noch deine Sitzung. Sie ist von einer privaten Claude-Anmeldung auf diesem PC getrennt. Was du mit Claude schreibst, geht an Anthropic; in der Ticket-KI auch Tickets und Dokumentation. Claude hat hier keine Werkzeuge und kann nichts auf dem PC lesen oder ändern. Klappt die Anmeldung mit deinem Konto nicht, bleibt „Für Claude kopieren“ in der Ticket-KI oder ein API-Schlüssel. Der Schlüssel wird mit Windows verschlüsselt gespeichert.'))
+  parts.push(hint('Claude steht im KI-Chat, in der Ticket-KI und unter „Modelle“ zur Wahl und braucht eine Anmeldung oder einen Schlüssel. Die Anmeldung läuft im Fenster der offiziellen Claude-CLI und im Browser: Der HUB sieht weder dein Passwort noch deine Sitzung. Sie ist von einer privaten Claude-Anmeldung auf diesem PC getrennt. Was du mit Claude schreibst, geht an Anthropic. Ist Claude für Tickets gewählt, gehen auch Tickets, Dokumentation und passende Obsidian-Notizen dorthin, sobald du einen KI-Knopf oder die Ticket-KI nutzt. Claude hat hier keine Werkzeuge und kann nichts auf dem PC lesen oder ändern. Klappt die Anmeldung mit deinem Konto nicht, bleibt „Für Claude kopieren“ in der Ticket-KI oder ein API-Schlüssel. Der Schlüssel wird mit Windows verschlüsselt gespeichert.'))
   return card(...parts)
 }
 
 function providersCard (ai) {
   const parts = (ai.providers || []).map((p) => providerNode(p))
   parts.push(providerForm(ai),
-    hint('Nur für den KI-Chat, nicht für die Ticket-KI – dort im Modell-Menü wählbar. Was du in einem Chat mit einem Cloud-Modell schreibst, geht an diesen Anbieter (und kostet dort je nach Tarif). „Mit KI verbessern“ bei Tickets läuft immer lokal. Der Schlüssel wird mit Windows verschlüsselt gespeichert – nur dein Windows-Konto kann ihn lesen.'))
+    hint('Nur für den KI-Chat, nicht für die Ticket-KI – dort im Modell-Menü wählbar. Was du in einem Chat mit einem Cloud-Modell schreibst, geht an diesen Anbieter (und kostet dort je nach Tarif). Der Schlüssel wird mit Windows verschlüsselt gespeichert – nur dein Windows-Konto kann ihn lesen.'))
   return card(...parts)
 }
 

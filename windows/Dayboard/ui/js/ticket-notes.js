@@ -1,6 +1,6 @@
 // Notizen eines Tickets im Werkzeug „Tickets“: mehrere Einträge mit Datum und
 // Herkunft (ich oder ✦ KI), bearbeiten, löschen, neue schreiben oder von der
-// lokalen KI vorschreiben lassen. Nur lokal – Notizen gehen nie nach Jira.
+// KI vorschreiben lassen. Gespeichert nur lokal – Notizen gehen nie nach Jira.
 
 import { api } from './api.js'
 import { notesOf, addNote, updateNote, removeNote } from './state.js'
@@ -99,7 +99,7 @@ export function notesSection (key, changed = () => {}) {
     const info = el('span', 'tt-notes-info')
     const write = el('button', 'btn btn-ghost tt-ai-btn')
     write.type = 'button'
-    write.title = 'Die lokale KI liest das Ticket und schreibt eine Notiz dazu – deine Notizen bleiben unberührt'
+    write.title = 'Die KI (Modell aus Einstellungen → KI) liest das Ticket und schreibt eine Notiz dazu – deine Notizen bleiben unberührt'
     write.disabled = writing.has(key)
     write.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(writing.has(key) ? ' Schreibt …' : ' KI-Notiz'))
     write.addEventListener('click', async () => {
