@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.4',
+    date: '04.11.2026',
+    items: [
+      ['Ticket-KI: Für Claude kopieren', 'Der neue Knopf legt deine Frage samt Ticket, Verlauf und Dokumentation in die Zwischenablage und öffnet Claude im Browser. Dort fügst du den Text mit deinem Firmenkonto ein und kopierst die Antwort zurück in den HUB.'],
+      ['Gleiche Grenze wie die lokale KI', 'Auch aus einer eingefügten Antwort führt der HUB nur erlaubte Aktionen aus: lokale Notizen, eigener Status, Zusammenfassungen und Todos. Der Chat zeigt „Claude · von Hand“.'],
+      ['Obsidian-Notizen bleiben draussen', 'Deine Notizen aus dem Vault kommen nur mit, wenn du den Schalter dafür einschaltest. Standardmässig ist er aus.'],
+      ['Tickets aktualisieren sich von selbst', 'Ein offenes Ticket lädt neue Kommentare und Statuswechsel automatisch nach, dein Entwurf bleibt dabei stehen. Ein Klick auf eine Benachrichtigung öffnet das Ticket im Werkzeug statt im Browser.']
+    ]
+  },
+  {
     version: '3.12.3',
     date: '04.11.2026',
     items: [

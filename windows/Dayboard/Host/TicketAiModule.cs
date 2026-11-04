@@ -7,7 +7,8 @@ namespace Dayboard;
 /// Brücken-Methoden der Ticket-KI (alle „ticketai.*“): Chat, einzelne Aufgaben,
 /// gespeicherte Chats und das Firmenwissen aus Confluence. Hier gibt es bewusst
 /// keinen Weg nach Jira- oder Confluence-Schreiben und keinen zu Cloud-Anbietern –
-/// siehe <see cref="TicketAi"/>.
+/// siehe <see cref="TicketAi"/>. Die Brücke zu Claude baut und prüft nur Text; das
+/// Einfügen im Claude-Chat macht der Mensch.
 /// </summary>
 internal static class TicketAiModule
 {
@@ -35,6 +36,22 @@ internal static class TicketAiModule
                     return new JsonObject { ["ok"] = true, ["text"] = await TicketAi.Summarize(Arg(0)) };
                 case "ticketai.note":
                     return new JsonObject { ["ok"] = true, ["text"] = await TicketAi.WriteNote(Arg(0)) };
+
+                case "ticketai.bridgePrompt":
+                {
+                    var history = (args.Count > 0 ? args[0] as JsonArray : null)?.DeepClone() as JsonArray ?? new JsonArray();
+                    var options = args.Count > 1 && args[1] is JsonObject o ? (JsonObject)o.DeepClone() : new JsonObject();
+                    var result = await TicketAi.BridgePrompt(history, options);
+                    result["ok"] = true;
+                    return result;
+                }
+                case "ticketai.bridgeAnswer":
+                {
+                    var options = args.Count > 2 && args[2] is JsonObject o ? (JsonObject)o.DeepClone() : new JsonObject();
+                    var result = TicketAi.BridgeAnswer(Arg(0), Arg(1), options);
+                    result["ok"] = true;
+                    return result;
+                }
 
                 case "ticketai.chatList":
                     return new JsonObject { ["ok"] = true, ["chats"] = ChatStore.List(TicketAi.ChatFolder) };

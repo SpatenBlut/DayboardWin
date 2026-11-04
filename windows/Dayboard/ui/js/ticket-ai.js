@@ -2,6 +2,7 @@
 // lokalen KI (Core/TicketAi.cs). Modelle aus der Cloud gibt es hier nicht.
 //
 // Feste Grenze: Dieses Modul kennt keinen Weg, der etwas nach aussen schickt.
+// „Für Claude kopieren“ legt Text nur in die Zwischenablage, einfügen tut der Mensch.
 // Aus einer Antwort wird nur umgesetzt, was der Host geprüft hat (actions), und
 // nur über applyAction: lokale Notiz, eigener Status, Zusammenfassung, Todo.
 // Entwürfe für Kunden sind Text zum Kopieren – senden tut der Mensch im Ticket.
@@ -28,6 +29,10 @@ let painting = false
 
 const LAST_KEY = 'ticketai.last'
 const THINK_KEY = 'ticketai.think'
+const CLAUDE_URL = 'https://claude.ai/new'
+
+// Offene Brücke zu Claude: { question, prompt, sources, parts, run }. Bleibt nur im Speicher, bis die Antwort da ist.
+let bridge = null
 
 /* ------------------------------------------------------- aktionen (lokal) */
 
@@ -61,6 +66,20 @@ function applyAction (action) {
     default:
       return null
   }
+}
+
+/** Geprüfte Aktionen ausführen. Liefert die Texte für die Anzeige unter der Antwort. */
+function applyActions (actions) {
+  const done = (actions || []).map((action) => {
+    try {
+      return applyAction(action)
+    } catch (err) {
+      api.log(`ticket-ki aktion FEHLER: ${err.message}`)
+      return null
+    }
+  }).filter(Boolean)
+  if (done.length) dataChanged()
+  return done
 }
 
 /* ------------------------------------------------------------ nachrichten */
@@ -205,7 +224,7 @@ function renderSide () {
   }
 
   const boundary = el('ul', 'ta-rules')
-  for (const text of ['Antworten entstehen nur auf diesem PC.', 'Confluence und Jira werden nur gelesen.', 'Sie kommentiert und sendet nichts – Entwürfe kopierst du selbst.', 'Sie ändert nur lokal: Notizen, eigenen Status, Zusammenfassungen, Todos.']) {
+  for (const text of ['Mit „Senden“ entstehen Antworten nur auf diesem PC.', 'Zu Claude kommt etwas nur, wenn du es dort selbst einfügst.', 'Confluence und Jira werden nur gelesen.', 'Sie kommentiert und sendet nichts – Entwürfe kopierst du selbst.', 'Sie ändert nur lokal: Notizen, eigenen Status, Zusammenfassungen, Todos.']) {
     boundary.appendChild(el('li', null, text))
   }
   parts.push(card('Feste Grenze', boundary))
@@ -293,7 +312,7 @@ function renderAttached () {
     box.hidden = false
   }
   const btn = box.querySelector('.select-btn')
-  if (btn) btn.disabled = !!chat.current
+  if (btn) btn.disabled = !!chat.current || !!bridge
 }
 
 /** Von aussen (Ticket-Detail): Werkzeug öffnen, Ticket anhängen – in einem neuen Chat, falls das Thema wechselt. */
@@ -403,6 +422,7 @@ async function settle () {
 
 async function openChat (id) {
   if (id === chat.id && !chat.current) return
+  closeBridge()
   await settle()
   try {
     const res = await api.ticketAiChatGet(id)
@@ -505,6 +525,7 @@ function setBusy (busy) {
   btn.classList.toggle('btn-primary', !busy)
   btn.classList.toggle('btn-stop', busy)
   btn.title = busy ? 'Antwort abbrechen (Esc)' : 'Senden (Enter)'
+  $('ta-claude').disabled = busy
   clearInterval(ticker)
   if (busy) ticker = setInterval(schedulePaint, 200)
   renderModel()
@@ -514,7 +535,7 @@ function setBusy (busy) {
 function send () {
   const input = $('ta-input')
   const text = input.value.trim()
-  if (!text || chat.current) return
+  if (!text || chat.current || bridge) return
   input.value = ''
   autosize()
   chat.pending = answer(text).finally(() => { chat.pending = null })
@@ -532,11 +553,7 @@ async function answer (text) {
   setBusy(true)
 
   try {
-    const res = await api.ticketAiChat(msg.id, historyFor(msg), {
-      ticket: chat.ticket,
-      think: $('ta-think').checked,
-      queue: (state.issues || []).map((i) => ({ key: i.key, summary: i.summary, status: i.status }))
-    })
+    const res = await api.ticketAiChat(msg.id, historyFor(msg), { ...askOptions(), think: $('ta-think').checked })
     if (!res.ok) throw new Error(res.error)
     msg.content = res.text || ''
     if (res.thinking || !msg.thinking) msg.thinking = res.thinking || ''
@@ -544,17 +561,7 @@ async function answer (text) {
     const { ok, text: _text, thinking, sources, actions, tickets, ...stats } = res
     msg.stats = stats
     if (res.stopped && !msg.content) msg.error = 'Abgebrochen, bevor eine Antwort kam.'
-    if (!res.stopped) {
-      msg.done = (actions || []).map((action) => {
-        try {
-          return applyAction(action)
-        } catch (err) {
-          api.log(`ticket-ki aktion FEHLER: ${err.message}`)
-          return null
-        }
-      }).filter(Boolean)
-      if (msg.done.length) dataChanged()
-    }
+    if (!res.stopped) msg.done = applyActions(actions)
     if (res.rejectedActions) api.log(`ticket-ki: ${res.rejectedActions} Aktion(en) verworfen`)
   } catch (err) {
     msg.error = err.message
@@ -579,7 +586,165 @@ function stop () {
   if (chat.current) api.ticketAiStop().catch(() => {})
 }
 
+/* ---------------------------------------------------------- brücke zu claude */
+
+const askOptions = () => ({
+  ticket: chat.ticket,
+  queue: (state.issues || []).map((i) => ({ key: i.key, summary: i.summary, status: i.status }))
+})
+
+const bridgeButton = (label, cls, onClick) => {
+  const button = el('button', `btn ${cls}`, label)
+  button.type = 'button'
+  button.addEventListener('click', onClick)
+  return button
+}
+
+function bridgeInfo (text, problem = false) {
+  bridge.parts.info.textContent = text
+  bridge.parts.info.classList.toggle('problem', problem)
+}
+
+/** Text bauen und kopieren. Eine neuere Anfrage (Vault umgeschaltet) gewinnt über eine ältere. */
+async function copyBridgePrompt () {
+  const open = bridge
+  const run = ++open.run
+  open.parts.apply.disabled = true
+  open.parts.again.disabled = true
+  bridgeInfo('Wird vorbereitet …')
+  try {
+    const history = [...historyFor(null), { role: 'user', content: open.question }]
+    const res = await api.ticketAiBridgePrompt(history, { ...askOptions(), vault: open.parts.vault?.checked === true })
+    if (bridge !== open || run !== open.run) return false
+    if (res.ok === false) throw new Error(res.error)
+    await api.copy(res.prompt)
+    if (bridge !== open || run !== open.run) return false
+    open.prompt = res.prompt
+    open.sources = res.sources || []
+    const parts = [`${num(res.prompt.length)} Zeichen kopiert`]
+    if (res.tickets?.length) parts.push(`Ticket ${res.tickets.join(', ')}`)
+    parts.push(`${num(open.sources.length)} Dokumentationsstellen`)
+    bridgeInfo(parts.join(' · '))
+    return true
+  } catch (err) {
+    if (bridge !== open || run !== open.run) return false
+    api.log(`ticket-ki claude kopieren FEHLER: ${err.message}`)
+    bridgeInfo(`Kopieren hat nicht geklappt: ${err.message}`, true)
+    return false
+  } finally {
+    if (bridge === open && run === open.run) {
+      open.parts.apply.disabled = false
+      open.parts.again.disabled = false
+    }
+  }
+}
+
+function renderBridge () {
+  const steps = el('ol', 'ta-bridge-steps')
+  for (const text of ['Im Browser bei Claude einfügen (Strg+V) und senden.', 'Die Antwort mit dem Kopieren-Knopf unter der Antwort von Claude kopieren.', 'Hier einfügen und übernehmen.']) {
+    steps.appendChild(el('li', null, text))
+  }
+  const info = el('div', 'ta-bridge-info')
+  const answer = el('textarea')
+  answer.placeholder = 'Antwort von Claude hier einfügen …'
+  answer.setAttribute('aria-label', 'Antwort von Claude')
+  answer.spellcheck = false
+  const apply = bridgeButton('Antwort übernehmen', 'btn-primary', applyBridgeAnswer)
+  const again = bridgeButton('Nochmals kopieren', 'btn-ghost', copyBridgePrompt)
+  const cancel = bridgeButton('Abbrechen', 'btn-ghost', () => closeBridge())
+  const actions = el('div', 'ta-bridge-actions')
+  actions.append(apply, again, cancel)
+
+  const rows = [el('strong', null, 'An Claude mit deinem Firmenkonto'), steps, info]
+  let vault = null
+  if (state.knowledge?.vaultEnabled) {
+    const label = el('label', 'ta-bridge-vault')
+    vault = el('input')
+    vault.type = 'checkbox'
+    vault.addEventListener('change', copyBridgePrompt)
+    label.append(vault, 'Obsidian-Notizen mitgeben')
+    rows.push(label)
+  }
+  rows.push(answer, actions)
+  bridge.parts = { info, answer, apply, again, vault }
+  $('ta-bridge').replaceChildren(...rows)
+  $('ta-bridge').hidden = false
+  $('ta-form').hidden = true
+}
+
+async function startBridge () {
+  const input = $('ta-input')
+  const question = input.value.trim()
+  if (!question) {
+    input.focus()
+    return
+  }
+  if (chat.current || bridge) return
+  bridge = { question, prompt: '', sources: [], run: 0 }
+  renderBridge()
+  renderAttached()
+  const open = bridge
+  if (await copyBridgePrompt() && bridge === open) {
+    open.parts.answer.focus()
+    api.openInBrowser(CLAUDE_URL).catch((err) => api.log(`ticket-ki claude öffnen FEHLER: ${err.message}`))
+  }
+}
+
+/** Panel schliessen. Ohne übernommene Antwort kommt die Frage zurück ins Eingabefeld. */
+function closeBridge (keepQuestion = true) {
+  if (!bridge) return
+  const question = bridge.question
+  bridge = null
+  $('ta-bridge').replaceChildren()
+  $('ta-bridge').hidden = true
+  $('ta-form').hidden = false
+  const input = $('ta-input')
+  if (keepQuestion) {
+    input.value = question
+    autosize()
+  }
+  renderAttached()
+  if (currentView() === 'ticket-ai') input.focus()
+}
+
+async function applyBridgeAnswer () {
+  const open = bridge
+  const pasted = open.parts.answer.value
+  open.parts.apply.disabled = true
+  try {
+    const res = await api.ticketAiBridgeAnswer(pasted, open.question, askOptions())
+    if (bridge !== open) return
+    if (res.ok === false) throw new Error(res.error)
+    const msg = {
+      role: 'assistant',
+      content: res.text || '',
+      thinking: '',
+      sources: open.sources,
+      stats: { bridge: true, model: 'Claude' },
+      done: applyActions(res.actions)
+    }
+    if (res.rejectedActions) api.log(`ticket-ki: ${res.rejectedActions} Aktion(en) verworfen`)
+    const user = { role: 'user', content: open.question }
+    const log = $('ta-log')
+    if (!chat.messages.length) log.replaceChildren()
+    chat.messages.push(user, msg)
+    log.append(messageNode(user), messageNode(msg))
+    log.scrollTop = log.scrollHeight
+    $('ta-input').value = ''
+    autosize()
+    closeBridge(false)
+    renderSide()
+    await saveChat()
+  } catch (err) {
+    if (bridge !== open) return
+    api.log(`ticket-ki claude antwort FEHLER: ${err.message}`)
+    bridgeInfo(err.message, true)
+    open.parts.apply.disabled = false
+  }
+}
+
 async function newChat () {
+  closeBridge()
   await settle()
   chat.id = null
   chat.created = null
@@ -639,6 +804,7 @@ export function initTicketAi () {
     }
   })
   $('ta-new').addEventListener('click', newChat)
+  $('ta-claude').addEventListener('click', startBridge)
   document.addEventListener('keydown', onKey)
 
   const refresh = () => api.aiState().then((ai) => {

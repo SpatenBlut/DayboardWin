@@ -109,6 +109,8 @@ export const api = {
   // Ticket-KI: nur lokal, nach aussen nur lesend (Core/TicketAi.cs).
   ticketAiChat: (id, messages, options) => send(30 * 60_000, 'ticketai.chat', [id, messages, options || {}]),
   ticketAiStop: () => call('ticketai.stop'),
+  ticketAiBridgePrompt: (messages, options) => call('ticketai.bridgePrompt', messages, options || {}),
+  ticketAiBridgeAnswer: (answer, question, options) => call('ticketai.bridgeAnswer', answer, question, options || {}),
   ticketAiSummary: (key) => callAi('ticketai.summary', key),
   ticketAiNote: (key) => callAi('ticketai.note', key),
   ticketAiChatList: () => call('ticketai.chatList'),

@@ -157,7 +157,7 @@
   outline: none;
 }
 .ac-composer textarea:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
-.ac-composer .btn { height: 38px; min-width: 86px; }
+.ac-composer .btn { height: 38px; min-width: 86px; white-space: nowrap; }
 .btn-stop { background: color-mix(in srgb, var(--red) 18%, transparent); border: 1px solid color-mix(in srgb, var(--red) 50%, transparent); color: var(--text); font-weight: 650; }
 .btn-stop:hover { filter: brightness(1.15); }
 
@@ -205,6 +205,14 @@
 .btn.ta-action { width: 100%; margin-top: 6px; padding: 5px 10px; font-size: 12px; }
 .ta-rules { margin: 0; padding-left: 16px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .ta-rules li { margin: 2px 0; }
+.ta-bridge { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; border-top: 1px solid var(--line-soft); }
+.ta-bridge-steps { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.ta-bridge-info { color: var(--muted); font-size: 12px; }
+.ta-bridge-info.problem { color: var(--red); }
+.ta-bridge-vault { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.ta-bridge textarea { min-height: 96px; max-height: 240px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; resize: vertical; outline: none; }
+.ta-bridge textarea:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.ta-bridge-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---- Stile */
 

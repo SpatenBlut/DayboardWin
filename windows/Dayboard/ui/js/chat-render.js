@@ -173,7 +173,8 @@ export function metaRow (msg, live) {
   if (s.genTokens != null) row.appendChild(chip(`${num(s.genTokens)} Tokens`, 'Erzeugte Tokens (inkl. Denken)'))
   if (s.thinkMs != null) row.appendChild(chip(`Denken ${ms(s.thinkMs)}${s.thinkTokens ? ` · ${num(s.thinkTokens)} Tok.` : ''}`, 'Wie lange das Modell vor der Antwort überlegt hat', 'think'))
   if (s.ttftMs != null) row.appendChild(chip(`Erstes Token ${ms(s.ttftMs)}`, 'Zeit vom Absenden bis zum ersten Zeichen (Verlauf lesen inkl.)'))
-  row.appendChild(chip(`Gesamt ${ms(s.totalMs)}`, 'Vom Absenden bis zum letzten Zeichen'))
+  if (s.totalMs != null) row.appendChild(chip(`Gesamt ${ms(s.totalMs)}`, 'Vom Absenden bis zum letzten Zeichen'))
+  if (s.bridge) row.appendChild(chip('Claude · von Hand', 'Im Claude-Chat deines Firmenkontos beantwortet und hier eingefügt'))
   if (s.promptTokens != null) {
     const cached = s.cachedTokens ? ` · ${num(s.cachedTokens)} aus dem Zwischenspeicher` : ''
     row.appendChild(chip(`Gelesen ${num(s.promptTokens)} Tok.${s.promptTps ? ` · ${tps(s.promptTps)}/s` : ''}`, `Neu verarbeiteter Verlauf (Prompt)${cached}`))
