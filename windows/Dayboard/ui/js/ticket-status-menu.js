@@ -1,10 +1,9 @@
-// Status-Menü einer Karte: eigener Status, Kommentar und Notizen.
+// Status-Menü eines Tickets: eigener Status, eigene Notiz und Vorlagen.
 
-import { state, entryOf, setEntry, ownStatuses, statusDef, noteTemplates, noteTemplateFor, normNote } from './state.js'
+import { state, entryOf, setEntry, ownStatuses, statusDef, noteTemplates, normNote, addNote, ownNoteOf, setOwnNote, dataChanged } from './state.js'
 import { api } from './api.js'
 import { el, icon, ICONS, validColor } from './util.js'
-import { openPopover, closePopover, isPopoverOpen } from './popover.js'
-import { renderTickets } from './tickets.js'
+import { openPopover, closePopover } from './popover.js'
 
 // Noch nicht geschriebener Kommentar – wird beim Schliessen sofort gesichert.
 let noteSaveTimer = null
@@ -17,8 +16,6 @@ export function flushPendingNote () {
   pendingNoteSave = null
   save()
 }
-
-export const isStatusMenuOpen = () => isPopoverOpen('status-pop')
 
 /**
  * Was die KI zu einem Ticket mitbekommt: dein Kommentar, welcher Status bei dir
@@ -49,12 +46,11 @@ export function aiStatusHints (key) {
 /** onClose: zusätzlich nach dem Schliessen (z. B. das Werkzeug „Tickets“ neu zeichnen). */
 export function openStatusMenu (anchor, key, onClose) {
   const menu = el('div', 'status-menu')
-  const entry = entryOf(key)
   const syncers = []
   let savedTimer = null
 
   // Das Menü bleibt offen: Auswahl setzen, Markierungen nachziehen, kurz „Gespeichert“ zeigen.
-  // Die Karten zeichnen sich erst beim Schliessen neu (onClose).
+  // Das Werkzeug zeichnet sich erst beim Schliessen neu (onClose).
   const saved = el('span', 'sm-saved')
   saved.append(icon(ICONS.check), document.createTextNode('Gespeichert'))
   const flashSaved = () => {
@@ -111,7 +107,7 @@ export function openStatusMenu (anchor, key, onClose) {
   menu.appendChild(grid)
 
   // KI wählt den Status aus Ticket und Verlauf. Eine Notiz aus der Liste setzt sie
-  // nur, wenn das Kommentarfeld leer ist – eigener Text bleibt immer stehen.
+  // nur, wenn es noch keine gibt – und immer als eigene ✦-Notiz, nie über deine.
   const aiRow = el('div', 'sm-ai')
   const aiBtn = el('button', 'btn btn-ghost sm-ai-btn')
   aiBtn.type = 'button'
@@ -133,12 +129,8 @@ export function openStatusMenu (anchor, key, onClose) {
       // Den neuesten Kommentar hat die KI schon gelesen – die Automatik soll ihn nicht nochmals umstellen.
       const seen = (state.issues || []).find((i) => i.key === key)?.lastComment?.id
       if (seen) changes.autoSeen = seen
-      if (res.note && !note.value.trim()) {
-        const color = noteTemplateFor(res.note)?.color
-        Object.assign(changes, { note: res.note, noteColor: color ? validColor(color) : null })
-        note.value = res.note
-      }
       setEntry(key, changes)
+      if (res.note && !note.value.trim() && !entryOf(key).notes?.length) addNote(key, res.note, 'ai')
       sync()
       flashSaved()
       aiInfo.textContent = res.reason || 'Status gesetzt.'
@@ -152,21 +144,19 @@ export function openStatusMenu (anchor, key, onClose) {
   })
   menu.appendChild(aiRow)
 
-  menu.appendChild(el('div', 'sm-label', 'Kommentar'))
+  menu.appendChild(el('div', 'sm-label', 'Meine Notiz'))
   const note = el('textarea', 'status-note')
   note.rows = 2
-  note.placeholder = 'Kommentar …'
-  note.value = entry.note || ''
-  note.setAttribute('aria-label', `Kommentar zu ${key}`)
+  note.placeholder = 'Notiz … (alle Notizen stehen im Ticket)'
+  note.value = ownNoteOf(key)?.text || ''
+  note.setAttribute('aria-label', `Notiz zu ${key}`)
 
   // Beim Tippen gebündelt sichern, beim Schliessen sofort. Die Farbe folgt dem
   // Text: passt er zu keiner Notiz mehr, gilt die Farbe von „Custom“.
   note.addEventListener('input', () => {
     clearTimeout(noteSaveTimer)
     pendingNoteSave = () => {
-      const text = note.value.trim()
-      const color = text ? noteTemplateFor(text)?.color : null
-      setEntry(key, text ? { note: text, noteColor: color ? validColor(color) : null } : { note: '', noteColor: null })
+      setOwnNote(key, note.value)
       flashSaved()
     }
     noteSaveTimer = setTimeout(flushPendingNote, 300)
@@ -182,16 +172,16 @@ export function openStatusMenu (anchor, key, onClose) {
   })
   menu.appendChild(note)
 
-  // Notizen: Klick ersetzt den Kommentar, übernimmt die Farbe. „Custom“ ist der
+  // Vorlagen: Klick ersetzt meine Notiz, übernimmt die Farbe. „Custom“ ist der
   // Standard (frei getippter Text). Als Liste mit vollem Text; bei vielen scrollt nur die Liste.
   const entries = noteTemplates().filter((t) => t && (t.custom || t.text))
   if (entries.length) {
-    menu.appendChild(el('div', 'sm-label', 'Notizen'))
+    menu.appendChild(el('div', 'sm-label', 'Vorlagen'))
     const list = el('div', 'templates')
     for (const t of entries) {
       const item = el('button', 'template')
       item.type = 'button'
-      item.title = t.custom ? 'Eigenen Text im Kommentarfeld schreiben' : t.text
+      item.title = t.custom ? 'Eigenen Text ins Notizfeld schreiben' : t.text
       item.style.setProperty('--st-color', validColor(t.color))
       const dot = el('span', 'swatch')
       dot.style.setProperty('--st-color', validColor(t.color))
@@ -206,14 +196,14 @@ export function openStatusMenu (anchor, key, onClose) {
       item.addEventListener('click', () => {
         if (t.custom) {
           // Eigener Text: Farbe des Standards übernehmen und ins Feld schreiben.
-          if (note.value.trim()) setEntry(key, { noteColor: validColor(t.color) })
+          if (note.value.trim()) setOwnNote(key, note.value, validColor(t.color))
           note.focus()
           note.select()
           return
         }
         clearTimeout(noteSaveTimer)
         pendingNoteSave = null
-        setEntry(key, { note: t.text, noteColor: validColor(t.color) })
+        setOwnNote(key, t.text, validColor(t.color))
         note.value = t.text
         sync()
         flashSaved()
@@ -238,7 +228,7 @@ export function openStatusMenu (anchor, key, onClose) {
     onClose: () => {
       clearTimeout(savedTimer)
       flushPendingNote() // erst sichern, dann wegräumen
-      renderTickets(state.issues) // Status/Kommentar sofort auf der Karte zeigen
+      dataChanged() // Status und Notiz sofort überall zeigen
       onClose?.()
     }
   })

@@ -8,7 +8,8 @@ namespace Dayboard.Core;
 /// <summary>
 /// Datenordner %APPDATA%\HUB. An der Wurzel liegt, was dem ganzen HUB gehört
 /// (config.json mit allen Einstellungen und Tokens, Fenster, Sicherungen),
-/// jedes Werkzeug hat seinen Unterordner – das Dayboard dayboard\. Die
+/// jedes Werkzeug hat seinen Unterordner – Tickets und Todos behalten den
+/// Ordner dayboard\ aus der Zeit vor dem HUB. Die
 /// Dateiformate sind dieselben wie früher in %APPDATA%\Dayboard (siehe
 /// <see cref="DataMigration"/>) und wie in der macOS-Fassung.
 ///
@@ -25,7 +26,6 @@ public static class Store
     public const string ConfigFile = "config.json";
     public const string TodosFile = @"dayboard\todos.json";
     public const string TicketStatusFile = @"dayboard\ticket-status.json";
-    public const string LayoutFile = @"dayboard\layout.json";
     public const string NotificationsFile = @"dayboard\notifications.json";
     public const string TicketWindowFile = @"dayboard\ticket-window.json";
     /// <summary>Fenster auf dem Desktop des HUB (Art, Lage, Grösse) – gehört dem HUB, nicht einem Werkzeug.</summary>

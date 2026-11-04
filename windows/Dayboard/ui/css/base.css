@@ -1,4 +1,4 @@
-/* Dayboard – dunkel, ruhig, mit Tiefe: geschichtete Flächen, weiche Schatten,
+/* HUB – dunkel, ruhig, mit Tiefe: geschichtete Flächen, weiche Schatten,
    kurze, federnde Animationen. Farben und Masse wie in der macOS-Fassung.
    Grundlage: Variablen, Titelleiste, Fensterkanten. Die übrigen Bereiche
    liegen in eigenen Dateien (Reihenfolge in index.html). */
@@ -109,8 +109,6 @@ input, textarea, select { font: inherit; user-select: text; }
 
 /* Zahnrad dreht sich beim Darüberfahren eine Achtel-Umdrehung */
 
-.today { color: var(--muted); font-size: 12px; }
-
 .titlebar-actions {
   app-region: no-drag;
   margin-left: auto;
@@ -125,6 +123,16 @@ input, textarea, select { font: inherit; user-select: text; }
 .synced.stale { color: var(--amber); }
 
 /* Notfallmeldung, wenn die Oberfläche nicht starten konnte (main.js) */
+.error {
+  margin: 4px;
+  padding: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--red) 22%, transparent);
+  color: #f0a49e;
+  font-size: 12px;
+}
+
 .fatal-banner { position: fixed; bottom: 16px; left: 16px; right: 16px; z-index: 300; }
 
 .icon-btn {

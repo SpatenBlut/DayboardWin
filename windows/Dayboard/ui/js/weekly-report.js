@@ -1,6 +1,6 @@
-// Wochenbericht: Kachel im HUB direkt unter dem Dayboard. Erledigte Tickets
+// Wochenbericht: Kachel im HUB direkt neben den Tickets. Erledigte Tickets
 // kommen aus Jira (jira.weekly, Bearbeiter = du, seit Montag), offene, wartende
-// und das älteste Ticket aus der Liste, die das Dayboard ohnehin geladen hat.
+// und das älteste Ticket aus der Liste, die der HUB ohnehin geladen hat.
 
 import { api } from './api.js'
 import { state, entryOf, statusByRole } from './state.js'
@@ -58,7 +58,7 @@ export function reportTile (index) {
     stat(ages.length ? String(Math.round(ages.reduce((a, b) => a + b, 0) / ages.length)) : '–', 'Ø Tage offen'))
   node.appendChild(row)
 
-  // Ältestes offenes Ticket – ein Klick öffnet es wie im Dayboard.
+  // Ältestes offenes Ticket – ein Klick öffnet es wie überall im HUB.
   const oldest = issues
     .map((issue) => ({ issue, age: ageDays(issue) }))
     .filter((x) => x.age !== null)

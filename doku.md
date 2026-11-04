@@ -73,9 +73,9 @@ verlieren. Früher gab es zusätzlich eine Electron-Fassung, die entfernt wurde
 | Datei | Inhalt | Geschrieben von |
 | --- | --- | --- |
 | `config.json` | Einstellungen inkl. Jira-Token | Einstellungen |
-| `todos.json` | Todo-Liste | Todos-Panel |
-| `ticket-status.json` | eigener Status + Kommentar pro Ticket-Key | Status-Menü |
-| `layout.json` | sichtbare Panels, Reihenfolge, Aufteilung, Zoom, Vollbild-Panel | Layout |
+| `todos.json` | Todo-Liste | Desktop-Fenster „Todos“, Ticket-KI |
+| `ticket-status.json` | eigener Status + Notizen pro Ticket-Key | Status-Menü, Notizen, Ticket-KI |
+| `layout.json` | sichtbare Panels, Reihenfolge, Aufteilung, Zoom (nur noch macOS; Windows lässt eine vorhandene Datei unbenutzt liegen) | macOS |
 | `window.json` | Grösse/Position Hauptfenster (Windows) | Host |
 | `ticket-window.json` | Grösse/Position Ticket-Fenster | Host |
 | `notifications.json` | gesehene Kommentare + Benachrichtigungen (Windows) | Host |
@@ -85,9 +85,9 @@ verlieren. Früher gab es zusätzlich eine Electron-Fassung, die entfernt wurde
 
 Windows (seit 3.4.0, „HUB“): An der Wurzel von `%APPDATA%\HUB` liegen
 `config.json` (alle Einstellungen und Tokens), `window.json`, `debug.log`,
-`seen-version.txt` und `backup\`; die Dateien des Dayboards (`todos.json`,
-`ticket-status.json`, `layout.json`, `notifications.json`, `ticket-window.json`)
-im Unterordner `dayboard\`. Die Formate sind unverändert.
+`seen-version.txt` und `backup\`; `todos.json`,
+`ticket-status.json`, `notifications.json` und `ticket-window.json` im Unterordner
+`dayboard\` (der Name bleibt, auch wenn es die Ansicht „Dayboard“ seit 3.12.0 nicht mehr gibt). Die Formate sind unverändert.
 [DataMigration.cs](windows/Dayboard/Core/DataMigration.cs) übernimmt beim
 ersten Start `%APPDATA%\Dayboard`: kopieren und byte-genau vergleichen, dann
 an den Platz schieben, Merker `migration.json` schreiben, erst dann den alten
@@ -350,62 +350,66 @@ Die CSP in `index.html` erlaubt nur Skripte/Styles aus demselben Ursprung.
 
 ```text
 ui/
-  index.html          Grundgerüst: Titelleiste, drei Panels, Toasts, Resize-Kanten
+  index.html          Grundgerüst: Titelleiste, HUB, Werkzeuge, Toasts, Resize-Kanten
   css/                eine Datei je Bereich, Reihenfolge der <link> in index.html zählt
-    base.css          Variablen in :root, Titelleiste, Fensterknöpfe, Resize-Kanten
-    board.css         Board, Panels, Panel-Kopf, Suchleiste, Sortier-Menü, Ziehen, Zustände
-    tickets.css / meetings.css / todos.css   die drei Panels
-    menus.css         Popover, Status-Menü, Ansicht-Menü, Benachrichtigungen, Toasts
-    settings.css      Einstellungs-Dialog, Seitenleiste, Felder, Schalter
+    base.css          Variablen in :root, Titelleiste, Fensterknöpfe, Resize-Kanten, Fehleranzeige
+    tickets.css       Chips und Prioritäten, die das Werkzeug und der Desktop teilen
+    menus.css         Popover, Status-Menü, Benachrichtigungen, Toasts
+    settings.css      Einstellungen: Seitenleiste, Felder (.field), Schalter
     settings-pages.css  Listen (Stati/Notizen), Info, Knöpfe, Darstellungs-Kacheln
     patchnotes.css    Patchnotes-Dialog
+    hub.css           HUB: Reiter und Kacheln
+    tickets-tool.css  Werkzeug „Tickets“ inkl. Notizen
+    ai-chat.css       KI-Chat und Ticket-KI (Präfixe ac-, ta-)
+    desktop.css       Desktop-Fenster und ihre Inhalte
     themes.css        Farb-Themes (data-theme)
     style-glass.css   Stil „Apple Glass“ (data-style="glass")
     style-flat-compact.css  Stile „Flach“ und „Kompakt“
   js/
-    main.js           Start, Laden/Aktualisieren, Uhr, Fensterknöpfe, Tastatur, Update-Hinweis
+    main.js           Start, Laden/Aktualisieren, Fensterknöpfe, Tastatur, Update-Hinweis
     api.js            Bridge-Client (call/on) + api-Objekt mit allen Methoden
-    state.js          gemeinsamer Zustand, Speichern von Ticket-Status und Todos, Notiz-Vorlagen
-    layout.js         Panels: Zustand, schliessen, Aufteilung, Ansicht-Menü; layout.json
-    layout-drag.js    Panel am Kopf ziehen
-    layout-zoom.js    Panel-Zoom (Strg + Mausrad / Tasten)
-    layout-expand.js  Doppelklick: Panel aufs ganze Fenster
-    tickets.js        Ticket-Karten, Gruppen, Öffnen, Kontextmenü
-    ticket-sort.js    Sortierkriterien + Sortier-Menü, Ansicht speichern
-    ticket-status-menu.js  Status-/Kommentar-Menü einer Karte
-    ticket-search.js  Ticketsuche (Ctrl+F)
+    state.js          gemeinsamer Zustand, Ticket-Einträge und Notizen, Todos, Vorlagen, dataChanged/onData
+    hub.js            Reiter, Kacheln (TOOLS), Ansichten (VIEWS)
+    tickets.js        openTicket, prioClass, statusChip – von Werkzeug und Desktop benutzt
+    tickets-tool.js   Werkzeug „Tickets“: Liste, Detail, Kommentare
+    ticket-notes.js   Notizen-Abschnitt im Ticket
+    ticket-status-menu.js  Status-Menü mit „Meine Notiz“ und Vorlagen
     ticket-auto-status.js  Status automatisch aus Jira-Kommentaren
-    meetings.js       Termine nach Tagen gruppiert
-    todos.js          Todo-Liste
+    ai-chat.js        KI-Chat (lokal oder Cloud)
+    ticket-ai.js      Ticket-KI (nur lokal) und Ausführung der erlaubten Aktionen
+    chat-render.js    gemeinsame Darstellung von KI-Chat und Ticket-KI
+    desktop.js / desktop-widgets.js  Reiter „Desktop“: Fenster-Manager und Inhalte
+    weekly-report.js  Wochenbericht-Kachel
     notifications.js  Glocke mit Benachrichtigungen
-    settings.js       Einstellungs-Dialog: Seiten aufbauen, öffnen, speichern
+    settings.js       Einstellungen: Seiten aufbauen, öffnen, speichern
     settings-parts.js Bausteine (Felder, Schalter, ziehbare Zeilen)
     settings-lists.js Listen der Stati und Notizen, Notiz-Umbenennung nachziehen
+    settings-ai.js    Seite „KI“
     settings-appearance.js  Theme, Stil, Hintergrund
     settings-info.js  Version, Updates, Datenordner
     appearance.js / backdrop.js / liquidglass.js  Theme/Stil anwenden, Hintergrund, Glas
     patchnotes.js     Patchnotes nach Updates
     popover.js        ein schwebendes Menü zur Zeit (Positionierung, Schliessen)
-    panels.js         gemeinsame Zustände: Laden (Skeleton), Fehler mit „Erneut versuchen“, leer
-    util.js           DOM-Helfer, Icons, Datumsformate, stagger-Animation, startRowDrag
+    segmented.js / welcome.js / boot.js  Umschalter, Namensabfrage, früher Start
+    util.js           DOM-Helfer, Icons, Datumsformate, startRowDrag
 ```
 
 #### main.js – Lebenszyklus
 
-1. `initWindow()` – Fensterknöpfe, Resize-Kanten, Ereignis `window.state`.
+1. `initWindow()` und `initHub()` – Fensterknöpfe, Resize-Kanten, Reiter.
 2. Config, Todos und Ticket-Status laden (`normalizeTicketStatus` hebt alte
-   Einträge, die nur ein String waren, auf `{ status, note }`).
-3. `initLayout`, `initTodos`, `initTicketSort`, `initNotifications`,
-   `initUpdates`, `initSettings`.
-4. Uhr: alle **30 s** `updateClock()` – aktualisiert Datum, „läuft jetzt“ bei
-   Meetings und „vor x Min.“ bei Tickets (nicht, solange das Status-Menü offen ist).
+   Einträge auf `{ status, note, notes }`, siehe Abschnitt 5).
+3. `initNotifications`, `initUpdates`, `initTicketsTool`, `initAiChat`,
+   `initTicketAi`, `initDesktop`, `initSettings`.
+4. Alle **30 s** `dataChanged()` – „läuft jetzt“ und „vor x Min.“ auf dem Desktop.
 5. Auto-Refresh alle `refreshMinutes` (Standard 10, min. 1) über `refreshAll()`,
-   das Tickets und Meetings parallel lädt (`Promise.allSettled`).
-6. Ohne Jira-Token: leere Tickets, Meetings laden, Einstellungen öffnen.
+   das Tickets und Meetings parallel lädt. Neue Daten melden `dataChanged()`; wer
+   sie anzeigt, abonniert sie mit `onData()`.
+6. Ohne Jira-Token: Einstellungen öffnen, nur Meetings laden.
 
-Tastatur: `Strg+R` aktualisieren, `Strg+N` Todo-Feld, `Strg+,` Einstellungen,
-`Esc` schliesst Popover/Einstellungen/Vollbild-Panel, `Strg +/-/0` und
-`Strg`+Mausrad zoomen das Panel unter der Maus.
+Tastatur: `Strg+R` aktualisieren (das Werkzeug „Tickets“ hat ein eigenes),
+`Strg+,` Einstellungen, `Strg+S` speichert in den Einstellungen, `Esc` schliesst
+Popover und Einstellungen.
 
 #### api.js
 
@@ -419,85 +423,32 @@ im normalen Browser) wird `window.__mockHost` verwendet, falls vorhanden.
 Ein globales `state`-Objekt (`config, todos, ticketStatus, issues, events,
 range`). `saveTicketStatus()` entfernt leere Einträge vor dem Speichern;
 `setEntry(key, changes)` ändert einen Ticket-Eintrag und speichert.
+`dataChanged()` meldet neue Daten an alle, die sich mit `onData()` eingetragen haben.
 `reportSaveResult` zeigt einen fehlgeschlagenen Schreibvorgang rot in der
 Titelleiste („… NICHT gespeichert“).
 
-#### ticket-sort.js – Sortierung
-
-Die Sortierung ist **konfigurierbar** (Knopf im Tickets-Kopf). Gespeichert in
-`config.ticketSort` als Liste `{ key, on, reverse }`; die Reihenfolge in der
-Liste ist die Wichtigkeit.
-
-| Kriterium | Wert („normal“ = kleiner zuerst) |
-| --- | --- |
-| `priority` | Rang aus der Jira-Priorität (Highest/Blocker 0 … Lowest/Trivial 4, unbekannt 5) |
-| `status` | Index des eigenen Status in den Einstellungen; ohne Status 1000; „hinten“-Stati +2000 |
-| `note` | Notiz aus einer Vorlage in Vorlagen-Reihenfolge, dann freie Notizen A–Z |
-| `updated` | letzte Aktivität, neueste zuerst |
-| `due` | Fälligkeit, früheste zuerst |
-| `key` | Ticket-Nummer, neueste zuerst |
-| `reporter` | Melder A–Z |
-
-Standard: Dringlichkeit → Status → letzte Aktivität. Werte `null` (kein Wert)
-landen immer unten, unabhängig von der Richtung; bei Gleichstand bleibt die
-Reihenfolge der Queue. `sortConfig()` ergänzt neu hinzugekommene Kriterien
-automatisch (ausgeschaltet). Im Sortier-Menü lassen sich die Kriterien als
-Boxen ziehen (`startRowDrag` aus util.js), ein-/ausschalten und umkehren;
-gespeichert wird entprellt (400 ms).
-
-Weitere Teile:
-
-- **Karte** (`card()` in `tickets.js`): Key, Status-Chip, Melder, Titel, Notiz (in
-  Vorlagenfarbe), Fälligkeit (rot wenn überfällig), Priorität, „vor x Min.“.
-  Klick öffnet das Ticket (Doppelklick-Schutz 800 ms), Rechtsklick öffnet das
-  Kontextmenü.
-- **Status-Menü** (`openStatusMenu` in `ticket-status-menu.js`): Stati als Kacheln, Kommentarfeld
-  (Speichern entprellt 300 ms, sofort bei Blur/Schliessen über
-  `flushPendingNote`), Antwortvorlagen (setzen Text **und** Farbe).
-  `Enter` speichert und schliesst, `Shift+Enter` neue Zeile.
-- `renderTickets` animiert Umsortieren per **FLIP** (alte Position merken,
-  neu zeichnen, per `transform` hingleiten).
-
-#### layout.js (+ layout-drag.js, layout-zoom.js, layout-expand.js)
-
-- `layout = { order, hidden, split2, zoom, expanded }`, gespeichert in
-  `layout.json` (entprellt 300 ms). `normalizeLayout` repariert kaputte Werte
-  und behält unbekannte Felder.
-- Spalten: 3 sichtbar → 3 × ⅓; 2 sichtbar → `50-50`, `33-66` oder `66-33`;
-  1 sichtbar oder Vollbild → volle Breite. Das letzte Panel lässt sich nicht
-  schliessen.
-- **Ziehen** am Panel-Kopf (ab 5 px Bewegung): Panel folgt der Maus mit
-  leichter Neigung, die anderen gleiten per FLIP, `#drop-slot` zeigt den
-  Zielplatz. `Esc` bricht ab.
-- **Doppelklick** am Kopf: `toggleExpanded` animiert Grösse (nicht Skalierung,
-  damit Text scharf bleibt) vom Platz aufs ganze Board und zurück.
-- **Zoom** pro Panel 50–200 % in 10-%-Schritten über CSS `zoom` auf
-  `.panel-content` (der Kopf bleibt gleich gross).
-- Respektiert `prefers-reduced-motion`.
-
 #### Weitere Module
 
-- **meetings.js**: zeigt jeden Tag des Zeitraums (max. 14) mit Überschrift,
-  auch leere Tage („keine Termine“); vergangene Termine gedimmt, laufende mit
-  Badge „jetzt“.
-- **todos.js**: Todo `{ id, text, done, priority: low|mid|high, created }`.
-  Sortierung: offene vor erledigten, dann Dringlichkeit, sonst
-  Eingabereihenfolge. Klick auf den Farbbalken schaltet die Dringlichkeit
-  weiter, Klick auf den Text bearbeitet.
+- **Status-Menü** (`openStatusMenu` in `ticket-status-menu.js`): Stati als Kacheln,
+  Feld „Meine Notiz“ (Speichern entprellt 300 ms, sofort bei Blur/Schliessen über
+  `flushPendingNote`), Vorlagen (setzen Text **und** Farbe). Es ändert immer nur die
+  neueste eigene Notiz, nie eine der KI.
+- **Notizen** (`ticket-notes.js`, Helfer `addNote`, `updateNote`, `removeNote`,
+  `ownNoteOf`, `setOwnNote` in `state.js`): beliebig viele Einträge je Ticket, mit
+  Datum und Herkunft (ich / ✦ KI). Die Spalte „Notiz“ zeigt die neueste.
 - **notifications.js**: Glocke mit Zähler (max. „99+“), Liste, „Alle
   gelesen“, „Alle löschen“; Klick öffnet das Ticket.
-- **settings.js**: Overlay mit Seitenleiste. Stati und Vorlagen werden in
+- **settings.js**: Seitenleiste. Stati und Vorlagen werden in
   Entwürfen (`statusDraft`, `templateDraft`) bearbeitet und erst mit
   „Speichern“ übernommen. Status-IDs bleiben beim Bearbeiten unverändert,
   weil die Ticket-Einträge auf sie verweisen. Nach dem Speichern werden
-  Refresh-Timer neu gestartet und alles neu geladen; die Tickets werden vorher
-  sofort mit den neuen Stati und Vorlagen neu gezeichnet (`main.js`), ohne auf
-  Jira zu warten. **Vorlagen umbenennen/umfärben:** Tickets speichern den
-  Vorlagentext, nicht die ID. `carryTemplateChanges` (`settings-lists.js`; auf dem
-  Mac gleichnamig in `AppState`) überträgt Text und Farbe auf alle Tickets,
-  deren Kommentar noch dem alten Text entspricht (ohne Gross-/Kleinschreibung
-  und Leerraum); entfernte Vorlagen lassen Kommentare stehen. Die Seite *Info* zeigt
-  Version, „Nach Updates suchen“ und den Datenordner.
+  Refresh-Timer neu gestartet und alles neu geladen; geänderte Stati und Vorlagen
+  erscheinen sofort, ohne auf Jira zu warten. **Vorlagen umbenennen/umfärben:**
+  Notizen speichern den Vorlagentext, nicht die ID. `carryTemplateChanges`
+  (`settings-lists.js`; auf dem Mac gleichnamig in `AppState`) überträgt Text und
+  Farbe auf alle Notizen, die noch dem alten Text entsprechen (ohne
+  Gross-/Kleinschreibung und Leerraum); entfernte Vorlagen lassen Notizen stehen.
+  Die Seite *Info* zeigt Version, „Nach Updates suchen“ und den Datenordner.
 - **popover.js**: höchstens ein Popover gleichzeitig; positioniert sich unter
   dem Anker oder am Mauspunkt und klappt am Fensterrand um; schliesst bei
   Klick daneben oder `Esc`; `onClose`-Callback.
@@ -527,6 +478,38 @@ Weitere Teile:
 - Neue Werkzeuge nach demselben Muster: Eintrag in `TOOLS`, `.<id>-only`-Markup,
   eigenes JS-Modul mit `onView`, eigenes Host-Modul mit Präfix.
 
+### Werkzeug „Ticket-KI“
+
+Ein Chat wie der KI-Chat, aber **nur lokal**: Fragen zu Tickets und zur Firmendokumentation,
+Ticket anhängen, Quellen mit Link. Oberfläche in
+[ticket-ai.js](windows/Dayboard/ui/js/ticket-ai.js), Host in
+[TicketAiModule.cs](windows/Dayboard/Host/TicketAiModule.cs) (`ticketai.*`) und
+[TicketAi.cs](windows/Dayboard/Core/TicketAi.cs).
+
+**Feste Grenze – im Code, nicht nur als Anweisung ans Modell:**
+
+- Kein Cloud-Weg: `TicketAi` ruft `LocalAi.LocalChat`/`LocalComplete` auf, die `CloudAi`
+  gar nicht kennen. Die Wahl im KI-Chat hat keinen Einfluss.
+- Jira und Confluence nur lesen: [ReadOnlyHttp.cs](windows/Dayboard/Core/ReadOnlyHttp.cs)
+  (`ReadOnlyHandler`) wirft bei allem ausser GET/HEAD, bevor etwas das Netz erreicht.
+  `JiraClient.ReadOnly` und `ConfluenceClient` laufen über diesen Handler;
+  `ConfluenceClient` hat zudem keine schreibende Methode.
+- Keine Werkzeuge fürs Modell: Es antwortet nur mit Text. Aktionen stehen in einem
+  ```` ```hub-actions ````-Block, den `TicketAi.ParseActions` prüft: nur `note`, `status`,
+  `summary`, `todo`, nur für Tickets aus dem Kontext, höchstens 20. Ausgeführt werden sie
+  allein in `applyAction` (`ticket-ai.js`) – dort gibt es nur lokale Änderungen.
+- Fremdtexte (Ticket, Kommentare, Doku) stehen eingezäunt im Prompt und gelten als Daten.
+
+**Firmenwissen** ([Confluence.cs](windows/Dayboard/Core/Confluence.cs),
+[Knowledge.cs](windows/Dayboard/Core/Knowledge.cs)): Seiten werden als Text in
+`%LOCALAPPDATA%\HUB\ticket-ai\knowledge.json.gz` kopiert (mit `HUB_DATA_DIR`: im
+Testordner) und in Abschnitte geteilt; gesucht wird mit BM25 und leichter deutscher
+Stammformbildung. Abgleich automatisch alle 6 Stunden, nur geänderte Seiten werden neu
+geladen. Anhänge (PDF, Word) und Embeddings sind noch nicht dabei.
+
+Zugang unter Einstellungen → Verbindungen, Token mit DPAPI verschlüsselt in `config.json`
+(Abschnitt `confluence`). Chats liegen getrennt vom KI-Chat in `ticket-ai\chats` im Datenordner.
+
 ### Desktop (Reiter im HUB)
 
 - [desktop.js](windows/Dayboard/ui/js/desktop.js): Fenster-Manager. Fenster stehen als
@@ -536,7 +519,7 @@ Weitere Teile:
 - [desktop-widgets.js](windows/Dayboard/ui/js/desktop-widgets.js): Inhalte (`WIDGETS`:
   calendar, tickets, todos, meetings). Neue Fensterart = Eintrag mit `title`, `icon`,
   `create(body)` → `{ show?, destroy? }`. Aktualisieren über `onData()` aus `state.js`
-  (ausgelöst von `renderTickets`, `renderMeetings`, `saveTodos`).
+  (ausgelöst von `dataChanged()`, z. B. nach dem Laden und bei `saveTodos`).
 - Der Kalender holt seine Woche selbst über `calendar.range` (Outlook bzw. ICS, höchstens 6 Wochen).
 - `hub.js`: Reiter `tools`/`desktop`/`settings`, `onTab()`; der zuletzt genutzte Reiter
   (Werkzeuge oder Desktop) steht in localStorage `hub.tab`.
@@ -548,7 +531,6 @@ Weitere Teile:
 | `config.get` / `config.set` | – / config | Config (mit Defaults) |
 | `todos.get` / `todos.set` | – / Array | Array / `{ok}` |
 | `ticketStatus.get` / `ticketStatus.set` | – / Objekt | Objekt / `{ok}` |
-| `layout.get` / `layout.set` | – / Objekt | Objekt / `{ok}` |
 | `jira.fetch` | – | `{ ok, items | error }` |
 | `calendar.fetch` | – | `{ ok, items, range:{from,to} | error }` |
 | `jira.weekly` | – | `{ ok, weekStart, resolvedThisWeek, resolvedLastWeek }` |
@@ -559,6 +541,11 @@ Weitere Teile:
 | `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API |
 | `tickets.approvals` | Array von keys | `{ ok, approvals: { key: [ { name, decision, approvers:[{name, decision}], completed } ] } }` – höchstens 6 Abrufe gleichzeitig |
 | `tickets.image` | URL (nur eigenes Jira) | `{ ok, dataUrl | error }` – Bild mit Token geladen, höchstens 10 MB, kein SVG |
+| `ticketai.chat` / `.stop` | Text, Verlauf, Optionen / – | `{ ok, text, sources, actions, … }` – nur lokal |
+| `ticketai.summary` / `.note` | key | `{ ok, text }` – Entwurf, gespeichert wird in der UI |
+| `ticketai.chatList` / `.chatGet` / `.chatSave` / `.chatDelete` | – / id / Chat / id | Chats im Ordner `ticket-ai\chats` |
+| `ticketai.knowledge` / `.sync` / `.syncCancel` / `.forget` | – | Stand des Wissens; `forget` löscht Kopie und Zugang |
+| `ticketai.test` | Adresse, Token | `{ ok, name | error }` |
 | `notifications.get` / `.markRead` / `.clear` | – / id / – | Array |
 | `ticket.open` | url, key | öffnet je nach `openTicketsInBrowser` |
 | `ticket.openInBrowser` / `ticket.openInWindow` | url (, key) | – |
@@ -802,13 +789,23 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
 
 ```json
 {
-  "SUP-1234": { "status": "waiting", "note": "warten auf NB rückgabe", "noteColor": "#d9a548" }
+  "SUP-1234": {
+    "status": "waiting",
+    "auto": { "ai": true, "reason": "Liegt bei mir", "at": "2026-11-04T08:35:01.746Z" },
+    "notes": [
+      { "id": "…", "text": "warten auf NB rückgabe", "by": "me", "at": "2026-11-04T08:00:00.000Z", "color": "#d9a548" },
+      { "id": "…", "text": "Zertifikat prüfen", "by": "ai", "at": "2026-11-04T09:00:00.000Z" }
+    ],
+    "note": "Zertifikat prüfen",
+    "aiSummary": "…"
+  }
 }
 ```
 
-Für die Ticket-KI reserviert (heute nur gelesen): `aiNote` (kurze Notiz, steht im
-Werkzeug „Tickets“ in der Spalte „Notiz“ mit ✦ statt der eigenen Notiz) und
-`aiSummary` (Zusammenfassung im Detail des Tickets).
+`notes` (Windows, seit 3.12.0): die neueste zuletzt, `by` ist `me` oder `ai`. `note` und
+`noteColor` bleiben als Abschrift der neuesten stehen, damit ältere Stände und die
+macOS-Fassung die Datei weiter lesen können. `aiSummary` ist die Zusammenfassung im
+Ticket. Beim ersten Laden wird eine alte `note` zum ersten Eintrag.
 
 `status` ist die **ID** eines Eintrags aus `ownStatuses`. Ist der Status in
 den Einstellungen gelöscht worden, bleibt die ID erhalten und die Karte zeigt
@@ -821,7 +818,7 @@ umgewandelt.
 [ { "id": "1727000000000-123", "text": "…", "done": false, "priority": "low", "created": "2026-10-06T08:00:00.000Z" } ]
 ```
 
-### layout.json
+### layout.json (nur macOS)
 
 ```json
 { "order": ["meetings", "tickets", "todos"], "hidden": [], "split2": "50-50", "zoom": { "tickets": 1.2 }, "expanded": "" }
@@ -833,12 +830,12 @@ umgewandelt.
 
 | Vorhaben | Windows | macOS |
 | --- | --- | --- |
-| Neues Feld aus Jira anzeigen | `JiraClient.MapIssue` (+ Feldliste in `EnrichFromSearch`/`FetchIssues`) → `tickets.js` `card()` | `JiraClient.swift`, `Models.swift` (Issue), `TicketsPanel.swift` |
-| Neues Sortierkriterium | `SORT_CRITERIA` + `DEFAULT_SORT` in `ticket-sort.js` | `AppState.swift` (Sortierung) |
+| Neues Feld aus Jira anzeigen | `JiraClient.MapIssue` (+ Feldliste in `EnrichFromSearch`/`FetchIssues`) → `tickets-tool.js` | `JiraClient.swift`, `Models.swift` (Issue), `TicketsPanel.swift` |
+| Neues Sortierkriterium | Ticket-Liste in `tickets-tool.js` | `AppState.swift` (Sortierung) |
 | Neue Einstellung | `ConfigService.Defaults()` + `settings.js` (Feld in `build()`, Wert in `saveSettings()`) | `Config.swift` + `SettingsSheet.swift` |
 | Neue Host-Funktion für die UI | `Bridge.Dispatch` + `api.js` | – |
 | Farben/Design | `ui/css/base.css` (`:root`), Themes in `themes.css` | `Theme.swift` |
-| Neues Panel | `index.html` (section), `PANELS` in `layout.js`, eigenes Modul | `BoardView.swift`, `Models.swift` (BoardLayout) |
+| Neues Werkzeug | `index.html` (`.<id>-only`), `TOOLS` in `hub.js`, eigenes Modul | `BoardView.swift`, `Models.swift` (BoardLayout) |
 | Kalender-Logik | `Calendar.cs` / `IcsParser.cs` | `CalendarService.swift` / `IcsParser.swift` |
 
 Bei Änderungen an Dateiformaten immer **beide Fassungen** im Blick behalten,

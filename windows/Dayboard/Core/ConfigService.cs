@@ -20,6 +20,13 @@ public static class ConfigService
             ["jql"] = "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC",
             ["maxResults"] = 50
         },
+        // Nur lesend, für das lokale Wissen der Ticket-KI. spaces: Bereichs-Schlüssel, leer = alle lesbaren.
+        ["confluence"] = new JsonObject
+        {
+            ["baseUrl"] = "",
+            ["token"] = "",
+            ["spaces"] = ""
+        },
         ["calendar"] = new JsonObject
         {
             ["source"] = "outlook", // 'outlook' = lokales Outlook, 'ics' = veröffentlichter Feed
@@ -83,7 +90,7 @@ public static class ConfigService
 
         foreach (var (key, value) in saved)
         {
-            if ((key == "jira" || key == "calendar") && value is JsonObject section && cfg[key] is JsonObject defaults)
+            if ((key == "jira" || key == "calendar" || key == "confluence") && value is JsonObject section && cfg[key] is JsonObject defaults)
             {
                 foreach (var (k, v) in section) defaults[k] = v?.DeepClone();
             }
@@ -101,13 +108,16 @@ public static class ConfigService
 
         // Token: in der Datei verschlüsselt (tokenEnc), nach aussen im Klartext –
         // die Oberfläche und der Jira-Abruf kennen nur „token“.
-        var jira = (JsonObject)cfg["jira"]!;
-        if (jira.Str("tokenEnc") is { Length: > 0 } enc)
+        foreach (var section in new[] { "jira", "confluence" })
         {
-            if (TokenProtection.Unprotect(enc) is { } plain) jira["token"] = plain;
-            else Log.Line("config: verschlüsselter Token nicht lesbar (anderes Windows-Konto?) – bitte neu eintragen");
+            if (cfg[section] is not JsonObject access) continue;
+            if (access.Str("tokenEnc") is { Length: > 0 } enc)
+            {
+                if (TokenProtection.Unprotect(enc) is { } plain) access["token"] = plain;
+                else Log.Line($"config: verschlüsselter {section}-Token nicht lesbar (anderes Windows-Konto?) – bitte neu eintragen");
+            }
+            access.Remove("tokenEnc");
         }
-        jira.Remove("tokenEnc");
         return cfg;
     }
 
@@ -131,17 +141,32 @@ public static class ConfigService
     public static JsonObject Save(JsonObject next)
     {
         var current = Load();
-        var currentToken = current.Str("jira", "token");
-        var nextJira = next["jira"] as JsonObject;
-
-        if (string.IsNullOrEmpty(nextJira?.Str("token")) && !string.IsNullOrEmpty(currentToken))
+        foreach (var section in new[] { "jira", "confluence" })
         {
-            nextJira ??= new JsonObject();
-            nextJira["token"] = currentToken;
-            next["jira"] = nextJira;
-            Log.Line("config:set: leeres Token-Feld ignoriert, gespeicherten Token behalten");
+            var currentToken = current.Str(section, "token");
+            var nextAccess = next[section] as JsonObject;
+            if (string.IsNullOrEmpty(nextAccess?.Str("token")) && !string.IsNullOrEmpty(currentToken))
+            {
+                nextAccess ??= new JsonObject();
+                nextAccess["token"] = currentToken;
+                next[section] = nextAccess;
+                Log.Line($"config:set: leeres {section}-Token-Feld ignoriert, gespeicherten Token behalten");
+            }
         }
 
+        return Persist(next);
+    }
+
+    /// <summary>Bewusst entfernen („Lokale Kopie und Zugang löschen“ der Ticket-KI) – das leere Feld von <see cref="Save"/> reicht dafür nicht.</summary>
+    public static JsonObject ForgetConfluence()
+    {
+        var next = Load();
+        next["confluence"] = new JsonObject { ["baseUrl"] = "", ["token"] = "", ["spaces"] = "" };
+        return Persist(next);
+    }
+
+    private static JsonObject Persist(JsonObject next)
+    {
         // Felder, die die Oberfläche nicht kennt, aus der gespeicherten Datei übernehmen.
         var saved = Store.ReadObject(Store.ConfigFile);
         foreach (var (key, value) in saved)
@@ -150,14 +175,15 @@ public static class ConfigService
         }
 
         // Token nie im Klartext in die Datei: verschlüsselt für dieses Windows-Konto.
-        if (next["jira"] is JsonObject outJira)
+        foreach (var section in new[] { "jira", "confluence" })
         {
-            outJira = (JsonObject)outJira.DeepClone();
-            var token = outJira.Str("token");
-            outJira.Remove("token");
-            outJira.Remove("tokenEnc");
-            if (token.Length > 0) outJira["tokenEnc"] = TokenProtection.Protect(token);
-            next["jira"] = outJira;
+            if (next[section] is not JsonObject access) continue;
+            access = (JsonObject)access.DeepClone();
+            var token = access.Str("token");
+            access.Remove("token");
+            access.Remove("tokenEnc");
+            if (token.Length > 0) access["tokenEnc"] = TokenProtection.Protect(token);
+            next[section] = access;
         }
 
         Store.Write(Store.ConfigFile, next);

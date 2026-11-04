@@ -1,38 +1,28 @@
-// Start der Oberfläche: HUB, Daten laden, Panels des Dayboards füllen, Fenster und Tastatur.
+// Start der Oberfläche: HUB, Daten laden (Tickets, Termine, Todos für Desktop und Werkzeuge), Fenster und Tastatur.
 
 import { api, on } from './api.js'
-import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel, saveConfig, configSaved } from './state.js'
+import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel, saveConfig, configSaved, dataChanged } from './state.js'
 import { $, fmtTime, icon, ICONS } from './util.js'
-import { initLayout, layout, flushLayout } from './layout.js'
-import { toggleExpanded } from './layout-expand.js'
-import { handleZoomKey } from './layout-zoom.js'
-import { renderTickets, refreshTicketTimes } from './tickets.js'
-import { flushPendingNote, isStatusMenuOpen } from './ticket-status-menu.js'
-import { initTicketSort, flushTicketView } from './ticket-sort.js'
+import { flushPendingNote } from './ticket-status-menu.js'
 import { applyAutoStatus } from './ticket-auto-status.js'
-import { initTicketSearch, openSearch } from './ticket-search.js'
-import { renderMeetings } from './meetings.js'
-import { renderTodos, initTodos } from './todos.js'
 import { initSettings, saveShortcut } from './settings.js'
 import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles } from './hub.js'
 import { askNameIfMissing } from './welcome.js'
 import { initTicketsTool } from './tickets-tool.js'
 import { initAiChat } from './ai-chat.js'
+import { initTicketAi } from './ticket-ai.js'
 import { initDesktop, flushDesktop } from './desktop.js'
 import { initNotifications, loadNotifications } from './notifications.js'
 import { closePopover, isPopoverOpen } from './popover.js'
-import { renderState } from './panels.js'
 import { showPatchNotes } from './patchnotes.js'
 import { applyAppearance } from './appearance.js'
 
 let refreshTimer = null
-let firstLoad = true
 
 /* ------------------------------------------------------------- laden */
 
-/** Lädt die Tickets; true bei Erfolg. Auch ein Fehler der Brücke landet sichtbar im Panel. */
+/** Lädt die Tickets; true bei Erfolg. Ein Fehlschlag steht danach in der Titelleiste. */
 async function loadTickets () {
-  if (!state.issues.length) renderState($('tickets'), 'loading')
   let res
   try {
     res = await api.fetchJira()
@@ -42,7 +32,8 @@ async function loadTickets () {
   loadNotifications()
   if (res.ok) {
     applyAutoStatus(res.items)
-    renderTickets(res.items, { animate: firstLoad })
+    state.issues = res.items
+    dataChanged()
     // Wochenbericht im HUB nebenher nachladen – der Ticket-Abruf wartet nicht darauf.
     api.fetchWeekly().then((weekly) => {
       state.weekly = weekly
@@ -53,7 +44,6 @@ async function loadTickets () {
   }
   else {
     api.log(`tickets laden FEHLER: ${res.error}`)
-    renderState($('tickets'), 'error', res.error, loadTickets)
   }
   return res.ok
 }
@@ -62,20 +52,22 @@ async function loadTickets () {
 async function loadMeetings () {
   const cal = state.config.calendar
   if (cal.source === 'ics' && !cal.icsUrl) {
-    renderMeetings([], null)
+    state.events = []
+    dataChanged()
     return true
   }
-  if (!state.events.length) renderState($('meetings'), 'loading')
   let res
   try {
     res = await api.fetchCalendar()
   } catch (err) {
     res = { ok: false, error: err.message }
   }
-  if (res.ok) renderMeetings(res.items, res.range, { animate: firstLoad })
-  else {
+  if (res.ok) {
+    state.events = res.items
+    if (res.range) state.range = res.range
+    dataChanged()
+  } else {
     api.log(`meetings laden FEHLER: ${res.error}`)
-    renderState($('meetings'), 'error', res.error, loadMeetings)
   }
   return res.ok
 }
@@ -107,7 +99,6 @@ async function runRefresh () {
   const btn = $('refresh')
   btn.classList.add('spinning')
   const results = await Promise.all([state.config.jira.token ? loadTickets() : true, loadMeetings()])
-  firstLoad = false
   btn.classList.remove('spinning')
   // Statuszeile: Speicherfehler (problem) haben Vorrang; sonst ehrlich melden, ob der Abruf klappte.
   const info = $('synced')
@@ -116,24 +107,13 @@ async function runRefresh () {
     info.textContent = ok ? `aktualisiert ${fmtTime(new Date())}` : `Abruf fehlgeschlagen ${fmtTime(new Date())}`
     info.classList.toggle('stale', !ok)
   }
-  renderTiles() // Zahlen auf der Dayboard-Kachel
+  renderTiles() // Zahlen auf den Kacheln
 }
 
 function scheduleRefresh () {
   clearInterval(refreshTimer)
   const minutes = Math.max(1, Number(state.config.refreshMinutes) || 10)
   refreshTimer = setInterval(refreshAll, minutes * 60_000)
-}
-
-/* ------------------------------------------------------------ uhr */
-
-function updateClock () {
-  $('today').textContent = new Date().toLocaleDateString('de-CH', {
-    weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
-  })
-  // „läuft jetzt“ und „vor x Min.“ wandern mit der Uhr weiter.
-  if (state.range) renderMeetings(state.events, state.range)
-  if (!isStatusMenuOpen()) refreshTicketTimes()
 }
 
 /* --------------------------------------------------------- fenster */
@@ -193,13 +173,11 @@ function initUpdates () {
 
 /**
  * Alles noch Ausstehende wegschicken: offener Kommentar und die gebündelten
- * Speichervorgänge (Layout 300 ms, Sortierung/Ansicht 400 ms), dann auf die
- * Config-Kette warten. Höchstens 2 s – Schliessen soll nicht hängen.
+ * Speichervorgänge des Desktops, dann auf die Config-Kette warten. Höchstens
+ * 2 s – Schliessen soll nicht hängen.
  */
 function flushAll () {
   flushPendingNote()
-  flushLayout()
-  flushTicketView()
   flushDesktop()
   return Promise.race([configSaved(), new Promise((resolve) => setTimeout(resolve, 2000))])
 }
@@ -217,7 +195,6 @@ function initClosing () {
 /* ---------------------------------------------------------- tastatur */
 
 function onKey (e) {
-  if (handleZoomKey(e)) return
   const ctrl = e.ctrlKey || e.metaKey
 
   if (e.key === 'Escape') {
@@ -225,15 +202,11 @@ function onKey (e) {
     // Offenes Menü (z. B. ein Auswahlfeld) schliesst nur sich selbst.
     if (isPopoverOpen()) return closePopover()
     if (isSettingsOpen()) leaveSettings()
-    else if (currentView() === 'dayboard' && layout.expanded && !document.activeElement?.matches('input, textarea')) toggleExpanded(layout.expanded)
   }
   if (ctrl && e.key === ',') { e.preventDefault(); openSettings() }
   if (ctrl && e.key.toLowerCase() === 's' && isSettingsOpen()) { e.preventDefault(); saveShortcut() }
-  // Ab hier nur im Dayboard.
-  if (currentView() !== 'dayboard') return
-  if (ctrl && e.key.toLowerCase() === 'r') { e.preventDefault(); refreshAll() }
-  if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); $('todo-input').focus() }
-  if (ctrl && e.key.toLowerCase() === 'f') { e.preventDefault(); closePopover(); openSearch() }
+  // Das Werkzeug „Tickets“ hat sein eigenes Strg+R.
+  if (ctrl && e.key.toLowerCase() === 'r' && currentView() !== 'tickets') { e.preventDefault(); refreshAll() }
 }
 
 /* ------------------------------------------------------------- start */
@@ -262,27 +235,22 @@ async function init () {
   state.todos = await api.getTodos()
   state.ticketStatus = normalizeTicketStatus(await api.getTicketStatus())
 
-  await initLayout()
-  initTodos()
-  initTicketSort()
-  initTicketSearch()
   initNotifications()
   initUpdates()
   initTicketsTool()
   initAiChat()
+  initTicketAi()
   initDesktop()
   showPatchNotes().catch(() => {})
   initSettings(() => {
-    // Geänderte Stati und Notizen sofort auf den Karten zeigen – nicht erst,
-    // wenn Jira wieder geantwortet hat.
-    if (state.issues.length) renderTickets(state.issues)
+    // Geänderte Stati und Notizen sofort zeigen – nicht erst, wenn Jira wieder geantwortet hat.
+    dataChanged()
     scheduleRefresh()
     refreshAll()
   })
 
-  renderTodos({ animate: true })
-  updateClock()
-  setInterval(updateClock, 30_000)
+  // „läuft jetzt“ und „vor x Min.“ auf dem Desktop wandern mit der Uhr weiter.
+  setInterval(dataChanged, 30_000)
 
   $('refresh').addEventListener('click', refreshAll)
   document.addEventListener('keydown', onKey)
@@ -294,7 +262,6 @@ async function init () {
   scheduleRefresh()
 
   if (!state.config.jira.token) {
-    renderTickets([])
     openSettings('connections')
     await loadMeetings()
   } else {

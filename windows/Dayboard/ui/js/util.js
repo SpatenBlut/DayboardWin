@@ -79,19 +79,6 @@ export const clamp = (value, min, max, fallback) => {
   return Number.isFinite(n) && n > 0 ? Math.min(Math.max(Math.round(n), min), max) : fallback
 }
 
-/** Gestaffelter Einzug: Index als CSS-Variable setzen. */
-export function stagger (node, index) {
-  node.classList.add('appear')
-  node.style.setProperty('--i', String(Math.min(index, 14)))
-  // Danach weg damit: sonst startet die Animation neu, sobald das Panel beim
-  // Verschieben im DOM umgehängt wird.
-  node.addEventListener('animationend', () => {
-    node.classList.remove('appear')
-    node.style.removeProperty('--i')
-  }, { once: true })
-  return node
-}
-
 /**
  * Box an die richtige Stelle ziehen: sie hängt am Mauszeiger, die anderen
  * gleiten zur Seite. Beim Loslassen erhält onDrop die Boxen in neuer Reihenfolge.

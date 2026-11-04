@@ -26,6 +26,8 @@ public sealed class MainWindow : Window
     private readonly DispatcherTimer _boundsTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     // Alle 30 Sekunden nach Updates sehen – ein neues Release erscheint so fast sofort.
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    // Firmenwissen der Ticket-KI: jede Stunde nachsehen, abgeglichen wird nur, wenn es fällig ist.
+    private readonly DispatcherTimer _knowledgeTimer = new() { Interval = TimeSpan.FromHours(1) };
     private readonly WindowChrome _chrome = new()
     {
         CaptionHeight = 0,
@@ -112,7 +114,9 @@ public sealed class MainWindow : Window
         _updater.UpdateReady += version => Dispatcher.BeginInvoke(() => _bridge?.Emit("update.ready", version));
         LocalAi.Changed += () => Dispatcher.BeginInvoke(() => _bridge?.Emit("ai.state", LocalAi.State()));
         LocalAi.ChatProgress += e => Dispatcher.BeginInvoke(() => _bridge?.Emit("ai.chat", e));
+        Knowledge.Changed += () => Dispatcher.BeginInvoke(() => _bridge?.Emit("ticketai.knowledge", Knowledge.State()));
         _updateTimer.Tick += async (_, _) => await _updater.Check();
+        _knowledgeTimer.Tick += (_, _) => Knowledge.SyncIfDue();
     }
 
     private void RememberBounds()
@@ -208,6 +212,8 @@ public sealed class MainWindow : Window
             // Beim ersten Start KI-Laufzeit und Standardmodell im Hintergrund holen.
             LocalAi.EnsureInstalled();
             _ = Task.Run(StrataServer.Reattach);
+            _ = Task.Run(Knowledge.SyncIfDue);
+            _knowledgeTimer.Start();
         });
     }
 

@@ -1,6 +1,6 @@
 // Einstellungen – ein Reiter im HUB (hub.js). Links eine Seitenleiste mit den
 // Seiten des HUB (Darstellung, Verbindungen und Tokens, KI, System, Info) und der
-// Werkzeuge (Dayboard: Ticket-Stati, Notizen, Tickets, Kalender), rechts die
+// Bereiche (Tickets & Kalender: Ticket-Stati, Notizen, Tickets, Kalender), rechts die
 // gewählte Seite. Alle Änderungen wirken erst mit „Speichern“; wer den Reiter
 // mit Ungespeichertem verlässt, wird gefragt (guardLeave).
 // Die Seiten mit eigener Logik liegen in settings-lists.js, settings-appearance.js
@@ -26,10 +26,10 @@ const PAGES = [
   { id: 'ai', group: 'HUB', label: 'KI', desc: 'Lokales Sprachmodell für „Mit KI verbessern“ und künftige KI-Funktionen.', icon: svg('<path d="M8 1.8l1.5 4.7L14.2 8l-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z"/>') },
   { id: 'system', group: 'HUB', label: 'System', desc: 'Start mit Windows, Updates und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
   { id: 'info', group: 'HUB', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
-  { id: 'status', group: 'Dayboard', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
-  { id: 'templates', group: 'Dayboard', label: 'Notizen', desc: 'Kurze Notizen, die du mit einem Klick auf ein Ticket setzt.', icon: svg('<path d="M3 2.8h10a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H8.2L5 13.6v-2.4H3A1.2 1.2 0 0 1 1.8 10V4A1.2 1.2 0 0 1 3 2.8z"/><path d="M4.8 5.8h6.4M4.8 8.2h4"/>') },
-  { id: 'jira', group: 'Dayboard', label: 'Tickets', desc: 'Welche Jira-Tickets das Dayboard zeigt.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
-  { id: 'calendar', group: 'Dayboard', label: 'Kalender', desc: 'Woher die Meetings kommen und welche Tage angezeigt werden.', icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') }
+  { id: 'status', group: 'Tickets & Kalender', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
+  { id: 'templates', group: 'Tickets & Kalender', label: 'Notizen', desc: 'Vorlagen für Notizen, die du mit einem Klick auf ein Ticket setzt.', icon: svg('<path d="M3 2.8h10a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H8.2L5 13.6v-2.4H3A1.2 1.2 0 0 1 1.8 10V4A1.2 1.2 0 0 1 3 2.8z"/><path d="M4.8 5.8h6.4M4.8 8.2h4"/>') },
+  { id: 'jira', group: 'Tickets & Kalender', label: 'Tickets', desc: 'Welche Jira-Tickets der HUB als deine Queue zeigt.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
+  { id: 'calendar', group: 'Tickets & Kalender', label: 'Kalender', desc: 'Woher die Meetings kommen und welche Tage angezeigt werden.', icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') }
 ]
 
 let statusDraft = []
@@ -52,6 +52,7 @@ function showPage (id) {
 function build () {
   const cfg = state.config
   const cal = cfg.calendar
+  const confluence = cfg.confluence || { baseUrl: '', token: '', spaces: '' }
   const layout = el('div', 'settings-layout')
   const nav = el('nav', 'settings-nav')
   const pages = el('div', 'settings-pages')
@@ -101,7 +102,7 @@ function build () {
       renderTemplateEditor(templateDraft)
       $('template-editor').querySelector('.edit-row:last-child .grow')?.focus()
     })),
-    hint('Erscheinen im Status-Menü unter dem Kommentarfeld. Ein Klick setzt den Text als Kommentar und färbt ihn. „Custom“ ist fest (frei getippter Text) und lässt sich ziehen. Die Reihenfolge gilt auch beim Sortieren nach Notiz.'))
+    hint('Erscheinen im Status-Menü unter dem Notizfeld. Ein Klick setzt den Text als deine Notiz und färbt sie. „Custom“ ist fest (frei getippter Text) und lässt sich ziehen.'))
 
   // Darstellung
   const themeGrid = el('div', 'look-grid themes')
@@ -126,7 +127,15 @@ function build () {
       field('Personal Access Token', input('cfg-jira-token', cfg.jira.token, { type: 'password', placeholder: 'Jira → Profil → Personal Access Tokens' })),
       testRow('jira', () => api.testJira($('cfg-jira-url').value, $('cfg-jira-token').value),
         (res) => `Verbunden als ${res.name} ✓`)),
-    hint('Weitere Zugänge (z. B. für die Ticket-KI) kommen hierher, sobald die Werkzeuge da sind.'))
+    el('div', 'look-label', 'Confluence (für die Ticket-KI)'),
+    card(
+      field('Basis-URL', input('cfg-confluence-url', confluence.baseUrl, { placeholder: 'https://confluence.firma.ch' })),
+      field('Personal Access Token', input('cfg-confluence-token', confluence.token, { type: 'password', placeholder: 'Confluence → Profil → Personal Access Tokens' })),
+      field('Bereiche (leer = alle, die du lesen darfst)', input('cfg-confluence-spaces', confluence.spaces, { placeholder: 'z. B. IT, HELP' })),
+      testRow('confluence', () => api.ticketAiTest($('cfg-confluence-url').value, $('cfg-confluence-token').value),
+        (res) => `Verbunden als ${res.name} ✓`),
+      knowledgeRow()),
+    hint('Nur lesend: Der HUB kann in Confluence nichts ändern. Die Seiten liegen danach als Kopie nur auf diesem PC, damit die lokale KI sie durchsuchen kann.'))
 
   // KI: wirkt sofort, eigener Stand vom Host
   renderAiPage(page.ai)
@@ -193,6 +202,33 @@ function build () {
   return layout
 }
 
+/** Lokale Kopie der Dokumentation samt Zugang wieder entfernen. */
+function knowledgeRow () {
+  const wrap = el('div', 'test-row')
+  const forget = el('button', 'btn btn-ghost', 'Kopie und Zugang löschen')
+  forget.type = 'button'
+  forget.title = 'Löscht die lokale Kopie der Dokumentation und den gespeicherten Token. In Confluence ändert sich nichts.'
+  const result = el('span', 'test-result')
+  forget.addEventListener('click', async () => {
+    if (!confirm('Lokale Kopie der Dokumentation und den Confluence-Token löschen?\nIn Confluence selbst ändert sich nichts.')) return
+    try {
+      const res = await api.ticketAiForget()
+      if (!res.ok) throw new Error(res.error)
+      state.config = ensureDefaults(res.config)
+      for (const id of ['cfg-confluence-url', 'cfg-confluence-token', 'cfg-confluence-spaces']) $(id).value = ''
+      snapshot = currentForm()
+      updateFoot()
+      result.textContent = 'Gelöscht ✓'
+      result.className = 'test-result ok'
+    } catch (err) {
+      result.textContent = err.message
+      result.className = 'test-result problem'
+    }
+  })
+  wrap.append(forget, result)
+  return wrap
+}
+
 /** Knopf „Verbindung testen“ mit Ergebnis daneben – prüft die eingetippten Werte, ohne zu speichern. */
 function testRow (id, run, success) {
   const wrap = el('div', 'test-row')
@@ -225,9 +261,10 @@ const isUrl = (v) => /^https?:\/\/[^\s/]+\.\S+/i.test(v.trim())
 // Feld → Fehlermeldung (leer = in Ordnung). Ausgeblendete Felder zählen nicht.
 const RULES = {
   'cfg-jira-url': (v) => v.trim() && !isUrl(v) ? 'Keine gültige Adresse – sie beginnt mit https://' : '',
+  'cfg-confluence-url': (v) => v.trim() && !isUrl(v) ? 'Keine gültige Adresse – sie beginnt mit https://' : '',
   'cfg-jira-project': (v) => $('cfg-jira-mode').value === 'queue' && v.trim() && !/^[A-Za-z][A-Za-z0-9_]*$/.test(v.trim()) ? 'Nur Buchstaben und Ziffern, z. B. SUP' : '',
   'cfg-jira-queue': (v) => $('cfg-jira-mode').value === 'queue' && v.trim() && !/^\d+$/.test(v.trim()) ? 'Nur Ziffern, z. B. 222' : '',
-  'cfg-jira-jql': (v) => $('cfg-jira-mode').value === 'jql' && !v.trim() ? 'Ohne JQL zeigt das Dayboard keine Tickets' : '',
+  'cfg-jira-jql': (v) => $('cfg-jira-mode').value === 'jql' && !v.trim() ? 'Ohne JQL zeigt die Queue keine Tickets' : '',
   'cfg-ics': (v) => $('cfg-cal-source').value === 'ics' && !/^(https?|webcal):\/\/\S+/i.test(v.trim()) ? 'Adresse des ICS-Links nötig (https://… oder webcal://…)' : '',
   'cfg-days-ahead': (v) => $('cfg-range-mode').value === 'days' && !(Number(v) >= 1 && Number(v) <= 14) ? 'Zwischen 1 und 14 Tagen' : '',
   'cfg-refresh': (v) => !(Number(v) >= 1 && Number(v) <= 120) ? 'Zwischen 1 und 120 Minuten' : ''
@@ -482,6 +519,13 @@ async function writeSettings () {
   const cfg = state.config
   const autostart = $('cfg-autostart').checked
   await api.setAutostart(autostart)
+  const before = cfg.confluence || {}
+  const confluence = {
+    ...before,
+    baseUrl: $('cfg-confluence-url').value.trim(),
+    token: $('cfg-confluence-token').value.trim(),
+    spaces: $('cfg-confluence-spaces').value.trim()
+  }
 
   await saveConfig({
     autostart, // nach dem Spread, sonst gewinnt der alte Wert
@@ -499,6 +543,7 @@ async function writeSettings () {
       queueId: $('cfg-jira-queue').value.trim(),
       jql: $('cfg-jira-jql').value.trim()
     },
+    confluence,
     calendar: {
       ...cfg.calendar,
       source: $('cfg-cal-source').value,
@@ -523,6 +568,12 @@ async function writeSettings () {
   })
 
   await carryTemplateChanges(templateDraft)
+
+  // Neue Quelle: die Dokumentation gleich im Hintergrund holen.
+  const source = (c) => [c.baseUrl, c.token, c.spaces].join('\n')
+  if (confluence.baseUrl && confluence.token && source(before) !== source(confluence)) {
+    api.ticketAiSync().catch((err) => api.log(`wissen abgleichen FEHLER: ${err.message}`))
+  }
 
   // Die Seite bleibt offen – weiter bearbeiten oder den Reiter wechseln.
   if (!mounted) return

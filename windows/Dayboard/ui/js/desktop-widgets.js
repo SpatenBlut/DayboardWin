@@ -1,15 +1,14 @@
 // Fenster-Inhalte für den Desktop (desktop.js). Jedes Widget baut sich in den
 // Fensterkörper und meldet sich für Datenänderungen an (onData); create()
 // liefert { show?, destroy? }. Kalender, Tickets, Todos und Termine nutzen
-// dieselben Daten wie Dayboard und Werkzeug „Tickets“ – Änderungen hier sind
-// dort sofort sichtbar und umgekehrt.
+// dieselben Daten wie das Werkzeug „Tickets“ – Änderungen hier sind dort
+// sofort sichtbar und umgekehrt.
 
 import { api } from './api.js'
 import { state, entryOf, saveTodos, onData } from './state.js'
 import { el, icon, fmtTime, dayLabel, startOfDay, validColor } from './util.js'
 import { openPopover } from './popover.js'
 import { statusChip } from './tickets.js'
-import { renderTodos } from './todos.js'
 import { showTicketInTool } from './tickets-tool.js'
 
 const svg = (paths) => `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
@@ -305,10 +304,7 @@ function todosWidget (body) {
   const list = el('div', 'dw-list')
   body.append(form, list)
 
-  const changed = () => {
-    saveTodos()
-    renderTodos() // Dayboard zeigt dasselbe – und meldet die Änderung allen Fenstern
-  }
+  const changed = () => saveTodos() // meldet die Änderung auch allen anderen Fenstern
 
   form.addEventListener('submit', (e) => {
     e.preventDefault()

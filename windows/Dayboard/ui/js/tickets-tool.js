@@ -2,21 +2,23 @@
 // Jira, aber im Stil des HUB. Links eine dichte Liste (neueste oben, sortierbar,
 // sofort filterbar), rechts das gewählte Ticket mit Beschreibung, Anhängen,
 // Verlauf und einem Feld zum Kommentieren (intern oder an den Kunden).
-// Grundlage für die Ticket-KI: Ihre Notizen (aiNote in ticket-status.json)
-// erscheinen schon jetzt in der Spalte „Notiz“, die Zusammenfassung im Detail.
+// Notizen und Zusammenfassung sind lokal (ticket-status.json) und kommen auch von
+// der Ticket-KI; gesendet wird nur, was hier jemand von Hand abschickt.
 
 import { api } from './api.js'
-import { state, entryOf, statusDef } from './state.js'
+import { state, entryOf, statusDef, notesOf, setEntry } from './state.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, validColor } from './util.js'
 import { onView, currentView, showView } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { isPopoverOpen } from './popover.js'
 import { initSegmented } from './segmented.js'
+import { notesSection } from './ticket-notes.js'
+import { openInTicketAi } from './ticket-ai.js'
 
 const DAY = 86_400_000
 
 const MODES = [
-  { id: 'queue', label: 'Queue', hint: 'Deine Queue – dieselben Tickets wie im Dayboard' },
+  { id: 'queue', label: 'Queue', hint: 'Deine Queue – dieselben Tickets wie auf dem Desktop' },
   { id: 'open', label: 'Alle offenen', hint: 'Alle offenen Tickets im Projekt' },
   { id: 'done', label: 'Erledigt', hint: 'In den letzten 14 Tagen erledigt' }
 ]
@@ -175,7 +177,7 @@ function matchesFilter (issue) {
   const terms = view.filter.toLocaleLowerCase('de-CH').split(/\s+/).filter(Boolean)
   if (!terms.length) return true
   const entry = entryOf(issue.key)
-  const text = [issue.key, issue.summary, issue.reporter, issue.assignee, issue.status, issue.type, entry.note, entry.aiNote,
+  const text = [issue.key, issue.summary, issue.reporter, issue.assignee, issue.status, issue.type, ...notesOf(issue.key).map((n) => n.text),
     statusDef(entry.status)?.label].filter(Boolean).join(' ').toLocaleLowerCase('de-CH')
   return terms.every((t) => text.includes(t))
 }
@@ -196,16 +198,19 @@ function shortDate (iso) {
 }
 
 function noteCell (issue) {
-  const entry = entryOf(issue.key)
   const cell = el('span', 'tt-note')
-  if (entry.aiNote) {
+  const notes = notesOf(issue.key)
+  const newest = notes.at(-1)
+  if (!newest) return cell
+  const more = notes.length > 1 ? `\n(${notes.length} Notizen im Ticket)` : ''
+  if (newest.by === 'ai') {
     cell.classList.add('ai')
-    cell.title = 'Notiz der Ticket-KI'
-    cell.append(el('span', 'tt-ai-mark', '✦'), el('span', null, entry.aiNote))
-  } else if (entry.note) {
-    cell.style.setProperty('--note-color', validColor(entry.noteColor, 'var(--faint)'))
-    cell.appendChild(el('span', null, entry.note))
-    cell.title = entry.note
+    cell.title = `Notiz der Ticket-KI: ${newest.text}${more}`
+    cell.append(el('span', 'tt-ai-mark', '✦'), el('span', null, newest.text))
+  } else {
+    cell.style.setProperty('--note-color', validColor(newest.color, 'var(--faint)'))
+    cell.appendChild(el('span', null, newest.text))
+    cell.title = `${newest.text}${more}`
   }
   return cell
 }
@@ -708,6 +713,43 @@ function composer (t) {
   return wrap
 }
 
+const summarizing = new Set() // Schlüssel, die die KI gerade zusammenfasst
+
+/** Zusammenfassung der lokalen KI: bleibt beim Ticket gespeichert, nur auf diesem PC. */
+function summarySection (key) {
+  const section = el('section', 'tt-ai')
+  const paint = (problem = '') => {
+    const { aiSummary } = entryOf(key)
+    const busy = summarizing.has(key)
+    section.classList.toggle('empty', !aiSummary)
+    const head = el('div', 'tt-ai-head')
+    const run = el('button', 'btn btn-ghost tt-ai-btn', busy ? 'Liest das Ticket …' : aiSummary ? 'Neu' : 'Zusammenfassen')
+    run.type = 'button'
+    run.disabled = busy
+    run.title = 'Die lokale KI liest das Ticket und fasst es zusammen'
+    run.addEventListener('click', async () => {
+      summarizing.add(key)
+      paint()
+      let failed = ''
+      try {
+        const res = await api.ticketAiSummary(key)
+        if (!res.ok) throw new Error(res.error)
+        setEntry(key, { aiSummary: res.text, aiSummaryAt: new Date().toISOString() })
+      } catch (err) {
+        failed = err.message
+        api.log(`ki-zusammenfassung ${key} FEHLER: ${err.message}`)
+      }
+      summarizing.delete(key)
+      if (section.isConnected) paint(failed)
+    })
+    head.append(el('h3', null, '✦ KI-Zusammenfassung'), run)
+    const text = el('p', problem ? 'problem' : null, problem || aiSummary || 'Worum es geht, was bisher passiert ist und was als Nächstes zu tun ist – auf Knopfdruck von der lokalen KI.')
+    section.replaceChildren(head, text)
+  }
+  paint()
+  return section
+}
+
 function renderDetail () {
   const pane = $('tt-detail')
   const open = !!view.selected
@@ -736,7 +778,12 @@ function renderDetail () {
   if (issue.status) pills.appendChild(el('span', 'tt-pill status', issue.status))
   if (issue.priority) pills.appendChild(el('span', `prio ${prioClass(issue.priority)}`, issue.priority))
   if (issue.url) pills.appendChild(statusChip(issue, render))
-  top.append(keyBtn, pills, close)
+  const askAi = el('button', 'btn btn-ghost tt-ai-btn')
+  askAi.type = 'button'
+  askAi.title = 'Mit diesem Ticket in der Ticket-KI weiterfragen (nur lokal)'
+  askAi.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' Ticket-KI'))
+  askAi.addEventListener('click', () => openInTicketAi(issue.key))
+  top.append(keyBtn, pills, askAi, close)
   head.append(top, el('h2', null, issue.summary))
 
   const body = el('div', 'tt-detail-body')
@@ -764,16 +811,10 @@ function renderDetail () {
       metaRow('Lösung', t.resolution ? `${t.resolution} · ${fmtDateTime(t.resolved)}` : ''))
     if (t.labels?.length) meta.appendChild(metaRow('Labels', t.labels.join(', ')))
 
-    // Platz für die Ticket-KI: hier steht später ihre Zusammenfassung und der nächste Schritt.
-    const entry = entryOf(t.key)
-    const ai = el('section', `tt-ai${entry.aiSummary ? '' : ' empty'}`)
-    ai.append(el('h3', null, '✦ KI-Zusammenfassung'),
-      el('p', null, entry.aiSummary || 'Kommt mit der Ticket-KI: worum es geht, was bisher passiert ist und was als Nächstes zu tun ist.'))
-
     const desc = el('section', 'tt-section')
     desc.append(el('h3', null, 'Beschreibung'), richText(t.description || 'Keine Beschreibung.'))
 
-    body.append(meta, ai)
+    body.append(meta, summarySection(t.key), notesSection(t.key, renderList))
     if (t.approvals?.length) {
       view.approvals.set(t.key, t.approvals) // Liste gleich mitaktualisieren
       body.appendChild(approvalSection(t.approvals))
@@ -897,7 +938,7 @@ export function initTicketsTool () {
   onView((v) => { if (v === 'tickets') activate() })
   if (currentView() === 'tickets') activate()
 
-  // Im Hintergrund wie das Dayboard aktuell halten, solange das Werkzeug offen ist.
+  // Im Hintergrund aktuell halten, solange das Werkzeug offen ist.
   setInterval(() => {
     if (currentView() === 'tickets' && !document.hidden) load({ quiet: true })
   }, Math.max(1, Number(state.config?.refreshMinutes) || 10) * 60_000)

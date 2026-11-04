@@ -1,4 +1,4 @@
-// Theme, Stil und Ansicht (HUB oder Dayboard) vom letzten Start setzen, bevor
+// Theme, Stil und Ansicht (HUB oder ein Werkzeug) vom letzten Start setzen, bevor
 // die Seite zum ersten Mal gezeichnet wird. Die Wahrheit für Theme und Stil
 // steht in config.json (siehe appearance.js), die Ansicht ist nur ein Merker (hub.js).
 try {

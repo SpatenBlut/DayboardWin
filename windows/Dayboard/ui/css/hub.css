@@ -1,17 +1,14 @@
 /* ------------------------------------------------------------------ hub
    Startseite mit den Werkzeugen als Kacheln (Bento-Raster wie bei Apple) und
-   den Einstellungen als zweitem Reiter. <html data-view="hub|dayboard">
+   den Einstellungen als zweitem Reiter. <html data-view="hub|werkzeug">
    blendet die Teile der jeweils anderen Ansicht aus (js/hub.js). */
 
 /* Jede Ansicht zeigt nur ihre Teile: .hub-only, .<werkzeug>-only, .tool-only (alle Werkzeuge). */
-:root:not([data-view="dayboard"]) .dayboard-only,
 :root:not([data-view="tickets"]) .tickets-only,
 :root:not([data-view="chat"]) .chat-only,
+:root:not([data-view="ticket-ai"]) .ticket-ai-only,
 [data-view="hub"] .tool-only,
 :root:not([data-view="hub"]) .hub-only { display: none !important; }
-
-/* Ohne Werkzeugkapsel (nur das Dayboard hat eine) schieben sich die Fensterknöpfe selbst nach rechts. */
-:root:not([data-view="dayboard"]) .window-controls { margin-left: auto; }
 
 /* ---- Titelleiste: HUB-Knopf, Brotkrume, Reiter */
 
@@ -138,7 +135,7 @@ button.hub-tile:focus-visible { outline: 2px solid var(--accent); outline-offset
 .hub-tile.soon { opacity: 0.7; }
 .hub-tile.soon .hub-tile-head svg { filter: grayscale(0.35); }
 
-/* Live-Zahlen auf der Dayboard-Kachel */
+/* Live-Zahlen auf den Kacheln */
 .hub-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; width: 100%; }
 .hub-stat {
   display: flex;
@@ -259,7 +256,7 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
 [data-style="glass"] .modal.welcome input { border: none; border-radius: 999px; background: rgba(255, 255, 255, 0.08); box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .modal.welcome input:focus { box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 
-/* ---- Wochenbericht (js/weekly-report.js): direkt unter der Dayboard-Kachel */
+/* ---- Wochenbericht (js/weekly-report.js): direkt unter der Tickets-Kachel */
 
 .hub-grid.settled .hub-tile { animation: none; }
 .hub-tile.report { grid-column: 1 / span 2; }

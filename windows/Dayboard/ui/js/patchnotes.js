@@ -7,6 +7,17 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.0',
+    date: '04.11.2026',
+    items: [
+      ['Ticket-KI ist jetzt ein Chat', 'Ein eigenes Werkzeug neben dem KI-Chat: Du fragst zu Tickets und zur Firmendokumentation und bekommst Antworten mit Quellen. Sie läuft immer nur mit der lokalen KI, auch wenn im KI-Chat ein Cloud-Anbieter gewählt ist.'],
+      ['Eure Dokumentation aus Confluence', 'Unter Einstellungen → Verbindungen trägst du Adresse und Token ein. Der HUB legt eine Kopie der Seiten auf diesem PC an und gleicht sie alle 6 Stunden ab. Anhänge wie PDF oder Word sind noch nicht dabei.'],
+      ['Feste Grenze', 'Die Ticket-KI kann Confluence und Jira nur lesen. Sie kommentiert und sendet nichts. Das ist im Code gesperrt: Schreibende Anfragen werden blockiert, bevor sie das Netz erreichen. Ändern kann sie nur Lokales: Notizen, deinen eigenen Status, Zusammenfassungen und Todos.'],
+      ['Echte Notizen', 'Ein Ticket kann jetzt mehrere Notizen haben, mit Datum und Herkunft (Ich oder ✦ KI). Du kannst sie bearbeiten und löschen, und die Ticket-KI kann selbst welche schreiben, ohne deine zu überschreiben. Deine bisherige Notiz ist der erste Eintrag.'],
+      ['Dayboard-Ansicht entfernt', 'Der Reiter „Desktop“ ersetzt sie: Kalender, Tickets, Todos und Termine öffnest du dort als Fenster. Deine Todos und Notizen bleiben erhalten.']
+    ]
+  },
+  {
     version: '3.11.2',
     date: '03.11.2026',
     items: [

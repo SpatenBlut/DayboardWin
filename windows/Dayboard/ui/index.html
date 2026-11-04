@@ -6,10 +6,7 @@
   <title>HUB</title>
   <!-- Reihenfolge zählt: Themes und Stile überschreiben die Grundregeln davor. -->
   <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/board.css" />
   <link rel="stylesheet" href="css/tickets.css" />
-  <link rel="stylesheet" href="css/meetings.css" />
-  <link rel="stylesheet" href="css/todos.css" />
   <link rel="stylesheet" href="css/menus.css" />
   <link rel="stylesheet" href="css/settings.css" />
   <link rel="stylesheet" href="css/settings-pages.css" />
@@ -40,16 +37,12 @@
       <button type="button" role="tab" data-tab="desktop">Desktop</button>
       <button type="button" role="tab" data-tab="settings">Einstellungen</button>
     </nav>
-    <span class="today dayboard-only" id="today"></span>
 
-    <div class="titlebar-actions dayboard-only">
+    <div class="titlebar-actions">
       <span class="synced" id="synced"></span>
       <button class="icon-btn" id="bell" title="Benachrichtigungen" aria-label="Benachrichtigungen">
         <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8a4 4 0 0 0-4 4v2.3L2.7 10.6h10.6L12 8.1V5.8a4 4 0 0 0-4-4zM6.6 12.6a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="bell-badge" id="bell-badge" hidden></span>
-      </button>
-      <button class="icon-btn" id="view" title="Ansicht: Panels und Aufteilung" aria-label="Ansicht">
-        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 2.6v10.8M10 2.6v10.8" stroke="currentColor" stroke-width="1.4"/></svg>
       </button>
       <button class="icon-btn" id="refresh" title="Aktualisieren (Strg+R)" aria-label="Aktualisieren">
         <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.6 1.6v3.2H9.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -80,61 +73,6 @@
     <!-- Desktop (js/desktop.js): Fenster frei verschieben, Rechtsklick öffnet Fenster -->
     <section class="hub-desktop" id="hub-desktop" hidden aria-label="Desktop"></section>
     <section class="hub-settings" id="hub-settings" hidden></section>
-  </main>
-
-  <main class="board dayboard-only" id="board">
-    <section class="panel" data-panel="meetings" aria-labelledby="h-meetings">
-      <div class="panel-head" title="Ziehen: verschieben · Doppelklick: ganzes Fenster">
-        <h2 id="h-meetings">Meetings</h2>
-        <span class="count" id="count-meetings"></span>
-        <button class="panel-close" type="button" title="Schliessen (über „Ansicht“ wieder öffnen)" aria-label="Panel schliessen"></button>
-      </div>
-      <div class="panel-content">
-        <div class="panel-body" id="meetings"></div>
-      </div>
-    </section>
-
-    <section class="panel" data-panel="tickets" aria-labelledby="h-tickets">
-      <div class="panel-head" title="Ziehen: verschieben · Doppelklick: ganzes Fenster">
-        <h2 id="h-tickets">Tickets</h2>
-        <span class="count" id="count-tickets"></span>
-        <button class="panel-tool" id="search-tickets-btn" type="button" title="Tickets suchen (Ctrl+F)" aria-label="Tickets suchen">
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-        </button>
-        <button class="panel-tool" id="sort-tickets" type="button" aria-label="Sortierung">
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5v11M2 11l2.5 2.5L7 11M9 4h5M9 8h3.6M9 12h2.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <button class="panel-close" type="button" title="Schliessen (über „Ansicht“ wieder öffnen)" aria-label="Panel schliessen"></button>
-      </div>
-      <div class="panel-content">
-        <div class="ticket-search-bar" id="ticket-search" hidden>
-          <div class="ticket-search">
-            <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-            <input id="ticket-search-input" type="search" placeholder="Nummer, Titel, Melder, Notiz …" autocomplete="off" spellcheck="false" aria-label="Tickets suchen">
-            <span class="ts-hits" id="ticket-search-hits"></span>
-            <button class="icon-btn ts-close" id="ticket-search-close" type="button" title="Suche schliessen (Esc)" aria-label="Suche schliessen"></button>
-          </div>
-        </div>
-        <div class="panel-body" id="tickets"></div>
-      </div>
-    </section>
-
-    <section class="panel" data-panel="todos" aria-labelledby="h-todos">
-      <div class="panel-head" title="Ziehen: verschieben · Doppelklick: ganzes Fenster">
-        <h2 id="h-todos">Todos</h2>
-        <span class="count" id="count-todos"></span>
-        <button class="panel-close" type="button" title="Schliessen (über „Ansicht“ wieder öffnen)" aria-label="Panel schliessen"></button>
-      </div>
-      <div class="panel-content">
-        <form class="todo-add" id="todo-form" autocomplete="off">
-          <input type="text" id="todo-input" placeholder="Neues Todo …  (Strg+N)" aria-label="Neues Todo" />
-        </form>
-        <div class="panel-body" id="todos"></div>
-        <button class="clear-done" id="clear-done" hidden>Erledigte entfernen</button>
-      </div>
-    </section>
-
-    <div class="drop-slot" id="drop-slot"></div>
   </main>
 
   <!-- Werkzeug „Tickets“ (js/tickets-tool.js): Liste links, gewähltes Ticket rechts -->
@@ -187,9 +125,36 @@
     </aside>
   </main>
 
-  <div class="zoom-toast" id="zoom-toast" aria-live="polite"></div>
+  <!-- Werkzeug „Ticket-KI“ (js/ticket-ai.js): nur lokale KI, nach aussen nur lesend. Aufbau wie der KI-Chat. -->
+  <main class="ai-chat ticket-ai-only" id="ticket-ai">
+    <aside class="ac-list" aria-label="Chats">
+      <button class="btn btn-ghost ac-new" id="ta-new" type="button" title="Neuer Chat (Strg+L)">Neuer Chat</button>
+      <div class="ac-chats" id="ta-chats"></div>
+    </aside>
+    <div class="ac-main">
+      <div class="ac-bar">
+        <span class="ac-dot" id="ta-dot"></span>
+        <div class="field ac-model-field" id="ta-model-pick" title="Lokales Modell wählen"></div>
+        <span class="ac-model-status" id="ta-model-status"></span>
+        <label class="ac-think" title="Das Modell überlegt vor der Antwort (falls es das kann) – genauer, aber langsamer">
+          <input type="checkbox" id="ta-think">
+          <span class="ac-switch" aria-hidden="true"></span>
+          Denken
+        </label>
+      </div>
+      <div class="ta-attached" id="ta-attached" hidden></div>
+      <div class="ac-log" id="ta-log" aria-live="polite"></div>
+      <form class="ac-composer" id="ta-form" autocomplete="off">
+        <textarea id="ta-input" rows="1" placeholder="Frage zu Tickets oder zur Dokumentation …  (Enter senden, Shift+Enter neue Zeile)" spellcheck="true" aria-label="Nachricht"></textarea>
+        <button class="btn btn-primary" id="ta-send" type="submit">Senden</button>
+      </form>
+    </div>
+    <aside class="ac-side" aria-label="Wissen und Quellen">
+      <div class="ac-stats" id="ta-side"></div>
+    </aside>
+  </main>
 
-  <!-- Update-Hinweis nur im HUB (hub-only) – im Dayboard stört er nicht beim Arbeiten. -->
+  <!-- Update-Hinweis nur im HUB (hub-only) – in den Werkzeugen stört er nicht beim Arbeiten. -->
   <div class="update-toast hub-only" id="update-toast" hidden>
     <span>Version <b id="update-version"></b> ist bereit.</span>
     <button class="btn btn-primary" id="update-apply">Jetzt neu starten</button>

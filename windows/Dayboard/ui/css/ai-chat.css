@@ -180,6 +180,26 @@
 /* Der Platzhalter ist die Standard-Anweisung, die gerade gilt – gut lesbar, nur etwas leiser als eigener Text. */
 .ac-system-field textarea::placeholder { color: var(--muted); opacity: 1; }
 
+/* ---- Ticket-KI (js/ticket-ai.js): gleicher Aufbau, dazu Ticket-Zeile, Quellen, erledigte Aktionen */
+
+.ta-attached { display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-bottom: 1px solid var(--line-soft); }
+.ta-ticket-field { margin-top: 0; flex: 1 1 auto; min-width: 0; max-width: 620px; }
+.ta-ticket-field .select-btn { padding: 4px 30px 4px 10px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-ticket-field .select-btn:disabled { opacity: 0.6; cursor: default; }
+.ta-empty { display: flex; flex-direction: column; gap: 4px; max-width: 420px; text-align: center; line-height: 1.5; }
+.ta-empty strong { color: var(--muted); font-weight: 600; }
+.ta-done { display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-chip.ta-applied { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); white-space: normal; }
+.ta-sources { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.ta-source { max-width: 100%; padding: 2px 8px; border: none; border-radius: 6px; background: var(--panel-2); color: var(--muted); font: inherit; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ta-source.link { cursor: pointer; color: var(--accent); }
+.ta-source.link:hover { background: var(--panel-3); }
+.ta-hint { margin: 4px 0 8px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.ta-hint.problem { color: var(--red); }
+.btn.ta-action { width: 100%; margin-top: 6px; padding: 5px 10px; font-size: 12px; }
+.ta-rules { margin: 0; padding-left: 16px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.ta-rules li { margin: 2px 0; }
+
 /* ---- Stile */
 
 [data-style="glass"] .ac-list,

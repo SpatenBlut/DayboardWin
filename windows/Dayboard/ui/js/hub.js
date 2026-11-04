@@ -3,7 +3,7 @@
 // id eines Werkzeugs) – CSS blendet damit .hub-only / .<id>-only / .tool-only
 // aus. boot.js setzt die zuletzt offene Ansicht schon vor dem ersten Bild.
 
-import { $, el, icon, fmtTime } from './util.js'
+import { $, el, icon } from './util.js'
 import { state } from './state.js'
 import { api } from './api.js'
 import { mountSettings, unmountSettings, guardLeave } from './settings.js'
@@ -12,9 +12,6 @@ import { reportTile } from './weekly-report.js'
 import { initSegmented } from './segmented.js'
 
 const VIEW_KEY = 'hub.view'
-
-/** Das Dayboard-Symbol (gleiches Motiv wie assets/dayboard.ico). */
-const DAYBOARD_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-db" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa7ff"/><stop offset="1" stop-color="#6a4cf5"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-db)"/><rect x="48" y="66" width="160" height="142" rx="26" fill="#fff"/><rect x="84" y="44" width="18" height="40" rx="9" fill="#fff"/><rect x="154" y="44" width="18" height="40" rx="9" fill="#fff"/><rect x="68" y="122" width="34" height="66" rx="9" fill="#5b8cff"/><rect x="111" y="122" width="34" height="44" rx="9" fill="#9a86ff"/><rect x="154" y="122" width="34" height="28" rx="9" fill="#c7d3f5"/></svg>'
 
 const AI_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-ai" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6a5ff"/><stop offset="1" stop-color="#7a5bff"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-ai)"/><path d="M128 52l16 44 44 16-44 16-16 44-16-44-44-16 44-16z" fill="#fff"/><path d="M186 156l7 19 19 7-19 7-7 19-7-19-19-7 19-7z" fill="#fff" opacity=".8"/></svg>'
 
@@ -29,10 +26,9 @@ const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="
  * Neue Werkzeuge hier eintragen; soon = noch nicht verfügbar, nur angekündigt.
  */
 const TOOLS = [
-  { id: 'dayboard', title: 'Dayboard', desc: 'Tickets, Meetings und Todos an einem Ort.', size: 'large', icon: DAYBOARD_ICON, stats: dayboardStats },
-  { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf und Kommentaren.', size: 'wide', icon: TICKETS_ICON, stats: ticketsStats },
+  { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf, Kommentaren und Notizen.', size: 'large', icon: TICKETS_ICON, stats: ticketsStats },
   { id: 'chat', title: 'KI-Chat', desc: 'Mit der lokalen KI chatten – oder über einen Cloud-Anbieter wie DeepSeek. Zeigt Tempo, Tokens und Denkzeit.', size: 'wide', icon: CHAT_ICON, stats: chatStats },
-  { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Tickets automatisch analysieren und lösen lassen.', size: 'wide', icon: AI_ICON, soon: true }
+  { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Fragen zu Tickets und zur Firmendokumentation – läuft nur lokal und ändert nur lokale Daten.', size: 'wide', icon: AI_ICON, stats: ticketAiStats }
 ]
 
 const TAB_KEY = 'hub.tab'
@@ -94,7 +90,8 @@ export function showTab (next) {
 export function openSettings (page) {
   // Schon offen: nur die Seite wechseln, Ungespeichertes bleibt stehen.
   if (isSettingsOpen() && !page) return
-  const from = currentView() === 'dayboard' ? 'dayboard' : returnTo
+  // Aus einem Werkzeug geöffnet: Esc führt dorthin zurück.
+  const from = currentView() !== 'hub' ? currentView() : returnTo
   if (currentView() !== 'hub') showView('hub')
   showTab('settings')
   returnTo = from
@@ -127,21 +124,11 @@ function chatStats () {
   return [[tps.toLocaleString('de-CH', { maximumFractionDigits: 1 }), 'Tokens/s im Schnitt'], [String(answers), answers === 1 ? 'Antwort' : 'Antworten']]
 }
 
-function dayboardStats () {
-  const stats = []
-  if (state.issues.length) stats.push([String(state.issues.length), state.issues.length === 1 ? 'Ticket' : 'Tickets'])
-  const open = state.todos.filter((t) => !t.done).length
-  stats.push([String(open), open === 1 ? 'Todo offen' : 'Todos offen'])
-  const now = new Date()
-  const next = state.events
-    .filter((ev) => !ev.allDay && new Date(ev.end) > now)
-    .sort((a, b) => new Date(a.start) - new Date(b.start))[0]
-  if (next) {
-    const start = new Date(next.start)
-    const sameDay = start.toDateString() === now.toDateString()
-    stats.push([start <= now ? 'jetzt' : sameDay ? fmtTime(start) : start.toLocaleDateString('de-CH', { weekday: 'short' }), next.summary || 'Meeting'])
-  }
-  return stats
+function ticketAiStats () {
+  const pages = state.knowledge?.pages || 0
+  return pages
+    ? [[pages.toLocaleString('de-CH'), pages === 1 ? 'Seite Dokumentation' : 'Seiten Dokumentation']]
+    : [['lokal', 'nichts verlässt den PC']]
 }
 
 function tile (tool, index) {
@@ -181,7 +168,7 @@ export function renderTiles () {
   // Neu zeichnen (z. B. nach dem Laden der Zahlen) ohne die Kacheln erneut einfliegen zu lassen.
   grid.classList.toggle('settled', grid.childElementCount > 0)
   const tiles = TOOLS.map(tile)
-  // Wochenbericht direkt unter dem Dayboard.
+  // Wochenbericht direkt neben den Tickets.
   tiles.splice(1, 0, reportTile(1))
   grid.replaceChildren(...tiles)
   const more = el('div', 'hub-tile size-small more')

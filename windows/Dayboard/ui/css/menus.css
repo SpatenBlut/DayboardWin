@@ -204,28 +204,6 @@
 
 /* ------------------------------------------------------------- toasts */
 
-.zoom-toast {
-  position: fixed;
-  top: calc(var(--titlebar) + 6px);
-  left: 50%;
-  z-index: 150;
-  padding: 6px 16px;
-  background: color-mix(in srgb, var(--panel-2) 96%, transparent);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-  font-size: 12px;
-  font-weight: 550;
-  font-variant-numeric: tabular-nums;
-  white-space: pre;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, -6px) scale(0.96);
-  transition: opacity 0.16s, transform 0.25s var(--spring);
-}
-
-.zoom-toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-
 .update-toast {
   position: fixed;
   right: 18px;

@@ -14,17 +14,19 @@ Jira-Tickets, Meetings und Todos in einem Fenster.
 | Was | Wo | Von Updates berührt? |
 | --- | --- | --- |
 | Einstellungen und Tokens | `%APPDATA%\HUB\config.json` | **nein** |
-| Notizen, Stati, Todos, Layout (Dayboard) | `%APPDATA%\HUB\dayboard` | **nein** |
+| Notizen, Stati, Todos | `%APPDATA%\HUB\dayboard` | **nein** |
 | KI-Chats (je Chat eine Datei) | `%APPDATA%\HUB\chats` | **nein** |
+| Chats der Ticket-KI (je Chat eine Datei) | `%APPDATA%\HUB\ticket-ai\chats` | **nein** |
 | Gedächtnis der Ticket-KI (gelöste Tickets mit deinen Antworten, nur lokal) | `%APPDATA%\HUB\dayboard\ticket-memory.json` | **nein** |
 | Tägliche Sicherung (30 Tage) | `%APPDATA%\HUB\backup` | nein |
 | Jira-Anmeldung im Ticket-Fenster | `%LOCALAPPDATA%\Dayboard-WebView2` | nein |
 | Lokale KI (llama.cpp, Modelle, Wahl der Engine und Strata-Einstellungen in `ai.json`), Cloud-Anbieter (Schlüssel mit DPAPI verschlüsselt in `ai.json`) | `%LOCALAPPDATA%\HUB\ai` | nein |
+| Kopie der Confluence-Seiten für die Ticket-KI (nur lokal, jederzeit neu ladbar) | `%LOCALAPPDATA%\HUB\ticket-ai\knowledge.json.gz` | nein |
 | Strata (zweite Engine, eigenes Programm samt Modell – der HUB installiert es nie) | `~/.strata`, `%LOCALAPPDATA%\Strata` (bei Strata) | nein |
 | Programm | `%LOCALAPPDATA%\Dayboard\current` | ja – nur das |
 
 Dieselben Dateien und Formate wie die macOS-App (und die frühere Electron-Fassung)
-(`config.json`, `todos.json`, `ticket-status.json`, `layout.json`,
+(`config.json`, `todos.json`, `ticket-status.json`,
 `notifications.json`, `ticket-window.json`). Die App liest und schreibt sie als
 rohes JSON: Felder, die sie nicht kennt, bleiben beim Speichern erhalten.
 Geschrieben wird atomar mit `.bak`-Sicherung; zusätzlich legt die App vor der
@@ -101,17 +103,24 @@ Schreibrechten oder Zugriff auf andere Repos einbauen.
 
 | | |
 | --- | --- |
-| **Panel ziehen** (am Kopf) | Panel hängt am Mauszeiger, die anderen weichen aus; gestrichelter Rahmen = Zielplatz. `Esc` bricht ab. |
-| **Doppelklick** auf einen Panel-Kopf | Panel wächst fliessend aufs ganze Fenster, nochmals: zurück |
-| **×** im Panel-Kopf | Panel schliessen (das letzte bleibt offen) |
-| **Ansicht** (Spalten-Symbol oben) | Panels ein-/ausblenden, Aufteilung 3 × 33 / 50 / 50 / 33 / 66 / 66 / 33, Zoom/Layout zurücksetzen |
-| `Strg` + Mausrad, `Strg +` / `Strg -` / `Strg 0` | Panel unter der Maus zoomen (50–200 %) |
-| `Strg + R` / `Strg + N` / `Strg + ,` | Aktualisieren / neues Todo / Einstellungen |
-| Klick auf den Status-Chip | Status, Kommentar und Antwortvorlagen |
-| Rechtsklick auf eine Karte | Browser / App-Fenster, Nummer oder Link kopieren |
+| **Werkzeuge** | Kacheln für Tickets, KI-Chat, Ticket-KI und den Wochenbericht |
+| **Desktop** | Rechtsklick auf die freie Fläche öffnet Fenster: Kalender, Tickets, Todos, Termine |
+| `Strg + R` / `Strg + ,` | Aktualisieren / Einstellungen |
+| Klick auf den Status-Chip | Status, meine Notiz und Vorlagen |
+| Notizen im Ticket | mehrere Einträge mit Datum und Herkunft; ✦ KI-Notiz lässt die Ticket-KI einen schreiben |
 
-Alles zum Layout bleibt in `layout.json` über Neustarts erhalten, ebenso Grösse
-und Position des Fensters (`window.json`) und des Ticket-Fensters.
+Grösse und Position des Fensters (`window.json`) und des Ticket-Fensters bleiben
+über Neustarts erhalten.
+
+## Ticket-KI
+
+Beantwortet Fragen zu Tickets und zur Firmendokumentation, ausschliesslich mit der
+lokalen KI. Confluence-Zugang unter *Einstellungen → Verbindungen* eintragen.
+
+Die Grenze steckt im Code: kein Weg zu Cloud-Anbietern, Jira und Confluence nur
+lesend (alles ausser GET/HEAD wird blockiert, bevor es das Netz erreicht), und die
+KI kann nur lokal Notizen, den eigenen Status, Zusammenfassungen und Todos ändern.
+Kommentieren und Senden bleibt bei dir. Details in `doku.md`.
 
 ## Entwickeln
 
@@ -143,8 +152,9 @@ Dayboard/
                    SystemServices (Autostart, Browser, Übernahme), Updater,
                    LocalAi/LlamaServer/StrataServer (lokale KI, Engine
                    llama.cpp oder Strata), CloudAi (Anbieter mit
-                   API-Schlüssel), ChatReply (gestreamte Antworten), ChatStore
+                   API-Schlüssel), ChatReply (gestreamte Antworten), ChatStore,
+                   TicketAi, Knowledge, Confluence, ReadOnlyHttp (Ticket-KI)
   ui/              index.html, css/ und js/ (je eine Datei pro Bereich,
-                   z. B. tickets.js, ticket-sort.js, settings-lists.js)
+                   z. B. tickets-tool.js, ticket-ai.js, settings-lists.js)
 release.ps1        Bauen, verpacken, auf GitHub veröffentlichen
 ```

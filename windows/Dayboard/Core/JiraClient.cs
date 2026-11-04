@@ -13,30 +13,42 @@ namespace Dayboard.Core;
 /// </summary>
 public sealed partial class JiraClient
 {
-    private static readonly HttpClient Http = CreateHttp();
+    private static readonly HttpClient WriteHttp = CreateHttp(false);
+    private static readonly HttpClient ReadHttp = CreateHttp(true);
 
     private readonly string _baseUrl;
     private readonly string _token;
     private readonly JsonObject _jira;
+    private readonly HttpClient Http;
 
     [GeneratedRegex(@"^[A-Z][A-Z0-9_]*-\d+$")]
     private static partial Regex IssueKey();
 
-    public JiraClient(JsonObject config)
+    public JiraClient(JsonObject config) : this(config, false)
+    {
+    }
+
+    private JiraClient(JsonObject config, bool readOnly)
     {
         _jira = config["jira"] as JsonObject ?? new JsonObject();
         _baseUrl = _jira.Str("baseUrl").TrimEnd('/');
         _token = _jira.Str("token");
+        Http = readOnly ? ReadHttp : WriteHttp;
     }
 
-    private static HttpClient CreateHttp()
+    /// <summary>Für die Ticket-KI: kann nur lesen. Kommentieren scheitert im <see cref="ReadOnlyHandler"/>.</summary>
+    public static JiraClient ReadOnly(JsonObject config) => new(config, true);
+
+    private static HttpClient CreateHttp(bool readOnly)
     {
         var handler = new HttpClientHandler
         {
             UseDefaultCredentials = true, // Windows-Anmeldung für Proxy/SSO
             AutomaticDecompression = DecompressionMethods.All
         };
-        var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(45) };
+        var http = readOnly
+            ? new HttpClient(new ReadOnlyHandler(handler)) { Timeout = TimeSpan.FromSeconds(45) }
+            : new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(45) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Dayboard");
         return http;
     }

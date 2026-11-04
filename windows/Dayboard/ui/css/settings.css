@@ -95,6 +95,24 @@
 .row { display: flex; gap: 10px; }
 .row > * { flex: 1; min-width: 0; }
 
+.field input,
+.field .select-btn,
+.field textarea {
+  width: 100%;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 11px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.field input:focus,
+.field .select-btn:focus-visible,
+.field .select-btn.active,
+.field textarea:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+
 .field .select-btn {
   appearance: none;
   padding-right: 32px;

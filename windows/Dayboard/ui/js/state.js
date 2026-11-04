@@ -2,7 +2,7 @@
 // erhalten – Felder, die die Oberfläche nicht kennt, wandern unverändert mit.
 
 import { api } from './api.js'
-import { $ } from './util.js'
+import { $, HEX_COLOR } from './util.js'
 
 export const state = {
   config: null,
@@ -12,7 +12,8 @@ export const state = {
   events: [],
   range: null,
   weekly: null, // Zahlen für den Wochenbericht im HUB (jira.weekly)
-  chat: { answers: 0, tps: 0, cloud: '' } // KI-Chat dieser Sitzung (Kachel im HUB)
+  chat: { answers: 0, tps: 0, cloud: '' }, // KI-Chat dieser Sitzung (Kachel im HUB)
+  knowledge: null // Stand des Firmenwissens der Ticket-KI (ticketai.knowledge)
 }
 
 /** Meldet einen fehlgeschlagenen Schreibvorgang sichtbar in der Titelleiste. */
@@ -89,26 +90,59 @@ async function guarded (what, save) {
 /* ------------------------------------------------------------ ticket-status */
 
 /**
- * Früher stand pro Ticket nur der Status als Zeichenkette in der Datei. Beim
- * Laden auf { status, note } heben – weitere Felder (noteColor …) bleiben.
+ * Notizen sind Einträge: notes = [{ id, text, by: 'me'|'ai', at, color? }], die
+ * neueste zuletzt. note und noteColor bleiben als Abschrift der neuesten stehen –
+ * dort lesen die kurzen Anzeigen, die KI-Gewohnheiten und die Vorlagen.
+ */
+const noteId = () => `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+
+function notesFromFile (value) {
+  const notes = Array.isArray(value.notes)
+    ? value.notes.filter((n) => n && typeof n.text === 'string' && n.text.trim()).map((n) => ({ ...n, id: n.id || noteId(), by: n.by === 'ai' ? 'ai' : 'me' }))
+    : []
+  if (Array.isArray(value.notes)) return notes
+  // Stand von vor den Einträgen: der eine Kommentar wird die erste Notiz.
+  if (value.note) notes.push({ id: noteId(), text: value.note, by: 'me', at: null, ...(value.noteColor ? { color: value.noteColor } : {}) })
+  return notes
+}
+
+/**
+ * Früher stand pro Ticket nur der Status als Zeichenkette in der Datei, danach
+ * Status und ein Kommentar. Beim Laden auf { status, note, notes } heben –
+ * weitere Felder bleiben.
  */
 export function normalizeTicketStatus (raw) {
   const out = {}
   for (const [key, value] of Object.entries(raw || {})) {
-    if (typeof value === 'string') out[key] = { status: value, note: '' }
-    else if (value && typeof value === 'object') out[key] = { ...value, status: value.status || null, note: value.note || '' }
+    if (typeof value === 'string') out[key] = { status: value, note: '', notes: [] }
+    else if (value && typeof value === 'object') {
+      const entry = { ...value, status: value.status || null, notes: notesFromFile(value) }
+      copyNewest(entry)
+      out[key] = entry
+    }
   }
   return out
 }
 
-export const entryOf = (key) => state.ticketStatus[key] || { status: null, note: '' }
+function copyNewest (entry) {
+  const newest = entry.notes?.at(-1)
+  entry.note = newest?.text || ''
+  entry.noteColor = newest?.color || null
+}
+
+export const entryOf = (key) => state.ticketStatus[key] || { status: null, note: '', notes: [] }
 
 export function saveTicketStatus () {
   // Leere Einträge nicht mitschleppen.
   for (const [key, value] of Object.entries(state.ticketStatus)) {
+    copyNewest(value)
     if (!value.noteColor) delete value.noteColor
     if (!value.auto) delete value.auto
-    if (!value.status && !value.note) delete state.ticketStatus[key]
+    if (!value.aiSummary) {
+      delete value.aiSummary
+      delete value.aiSummaryAt
+    }
+    if (!value.status && !value.notes?.length && !value.aiSummary) delete state.ticketStatus[key]
   }
   return guarded('Ticket-Status', () => api.setTicketStatus(state.ticketStatus))
 }
@@ -116,6 +150,65 @@ export function saveTicketStatus () {
 export function setEntry (key, changes) {
   state.ticketStatus[key] = { ...entryOf(key), ...changes }
   return saveTicketStatus()
+}
+
+/** Wie setEntry, und alle Anzeigen ziehen gleich nach (das Status-Menü wartet damit bis zum Schliessen). */
+function changeEntry (key, changes) {
+  const saved = setEntry(key, changes)
+  dataChanged()
+  return saved
+}
+
+/* ------------------------------------------------------------- notizen */
+
+export const notesOf = (key) => entryOf(key).notes || []
+
+const colorOfNote = (text) => {
+  const color = noteTemplateFor(text)?.color
+  return HEX_COLOR.test(color || '') ? color : undefined
+}
+
+/** Neue Notiz, by: 'me' oder 'ai'. Eine Notiz der KI überschreibt nie eine eigene. */
+export function addNote (key, text, by = 'me') {
+  const clean = (text || '').trim()
+  if (!clean) return null
+  const color = colorOfNote(clean)
+  return changeEntry(key, { notes: [...notesOf(key), { id: noteId(), text: clean, by, at: new Date().toISOString(), ...(color ? { color } : {}) }] })
+}
+
+/** Text ändern. Was ich an einer KI-Notiz ändere, ist danach meine Notiz. */
+export function updateNote (key, id, text) {
+  const clean = (text || '').trim()
+  const color = colorOfNote(clean)
+  return changeEntry(key, {
+    notes: notesOf(key).map((n) => {
+      if (n.id !== id || n.text === clean) return n
+      const { color: _old, ...rest } = n
+      return { ...rest, text: clean, by: 'me', at: new Date().toISOString(), ...(color ? { color } : {}) }
+    })
+  })
+}
+
+export const removeNote = (key, id) => changeEntry(key, { notes: notesOf(key).filter((n) => n.id !== id) })
+
+/** Meine neueste Notiz – das, was das Feld im Status-Menü zeigt. */
+export const ownNoteOf = (key) => [...notesOf(key)].reverse().find((n) => n.by !== 'ai') || null
+
+/**
+ * Das Feld im Status-Menü: ändert meine neueste Notiz (oder legt sie an), leer
+ * entfernt sie. Sie rückt dabei nach vorn, weil sie jetzt das Aktuellste ist.
+ * Notizen der KI bleiben unberührt.
+ */
+export function setOwnNote (key, text, color) {
+  const clean = (text || '').trim()
+  const own = ownNoteOf(key)
+  const others = notesOf(key).filter((n) => n !== own)
+  if (!clean) return setEntry(key, { notes: others })
+  const useColor = color || colorOfNote(clean)
+  const { color: _old, ...base } = own || { id: noteId(), by: 'me' }
+  const changed = !own || own.text !== clean
+  const note = { ...base, text: clean, at: changed ? new Date().toISOString() : own.at, ...(useColor ? { color: useColor } : {}) }
+  return setEntry(key, { notes: [...others, note] })
 }
 
 /* ------------------------------------------------------------------ todos */

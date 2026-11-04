@@ -107,11 +107,6 @@ public sealed class Bridge
             case "calendar.range":
                 return await FetchCalendarRange(ArgStr(args, 0), ArgStr(args, 1));
 
-            case "layout.get":
-                return Store.Read(Store.LayoutFile);
-            case "layout.set":
-                return Store.TryWrite(Store.LayoutFile, Arg(args, 0), "layout:set");
-
             /* ------------------------------------------------ jira/kalender */
             case "jira.fetch":
                 return await FetchJira();
@@ -262,6 +257,7 @@ public sealed class Bridge
                 // Werkzeuge mit eigenem Modul
                 if (method.StartsWith(TicketsModule.Prefix, StringComparison.Ordinal)) return await TicketsModule.Handle(method, args);
                 if (method.StartsWith(AiModule.Prefix, StringComparison.Ordinal)) return await AiModule.Handle(method, args);
+                if (method.StartsWith(TicketAiModule.Prefix, StringComparison.Ordinal)) return await TicketAiModule.Handle(method, args);
                 throw new Exception($"Unbekannte Funktion: {method}");
         }
     }

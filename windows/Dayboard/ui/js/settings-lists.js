@@ -6,7 +6,7 @@ import { state, saveTicketStatus } from './state.js'
 import { $, el, ICONS, validColor } from './util.js'
 import { editRow, colorInput, textInput, smallButton, fixedLabel } from './settings-parts.js'
 
-// Stati mit Rolle setzt Dayboard auch selbst (siehe applyAutoStatus).
+// Stati mit Rolle setzt der HUB auch selbst (siehe applyAutoStatus).
 const ROLE_HINTS = {
   support: 'Wird automatisch gesetzt, wenn jemand anderes im Ticket schreibt',
   customer: 'Wird automatisch gesetzt, wenn du nach „Waiting for support“ selbst antwortest',
@@ -86,19 +86,21 @@ export async function carryTemplateChanges (draft) {
     if (t.custom || !t._from || !norm(t._from.text) || !text) continue
     const color = validColor(t.color)
     if (t._from.text.trim() === text && validColor(t._from.color) === color) continue
-    changes.set(norm(t._from.text), { note: text, noteColor: color })
+    changes.set(norm(t._from.text), { text, color })
   }
   if (!changes.size) return
 
   let touched = 0
   for (const entry of Object.values(state.ticketStatus)) {
-    const change = changes.get(norm(entry.note))
-    if (!change) continue
-    Object.assign(entry, change)
-    touched++
+    for (const note of entry.notes || []) {
+      const change = changes.get(norm(note.text))
+      if (!change) continue
+      Object.assign(note, change)
+      touched++
+    }
   }
   if (touched) {
-    api.log(`vorlagen geändert: ${touched} Ticket-Kommentar(e) nachgezogen`)
+    api.log(`vorlagen geändert: ${touched} Notiz(en) nachgezogen`)
     await saveTicketStatus()
   }
 }
