@@ -5,6 +5,7 @@
 #
 #   .\release.ps1 -Version 3.0.1            nur bauen  -> Releases\Dayboard-win-Setup.exe
 #   .\release.ps1 -Version 3.0.1 -Upload    bauen und als Release auf GitHub veröffentlichen
+#   .\release.ps1 -Version 3.0.1 -RetryUpload   nach abgebrochenem Upload: nur diesen Schritt wiederholen
 #
 # Einmal einrichten (Windows-Benutzervariable):
 #   DAYBOARD_UPDATE_TOKEN  Lese-Token (fine-grained, nur dieses Repo, Contents: Read-only).
@@ -26,7 +27,8 @@
 
 param(
   [string]$Version = '',
-  [switch]$Upload
+  [switch]$Upload,
+  [switch]$RetryUpload
 )
 
 $ErrorActionPreference = 'Stop'
@@ -58,7 +60,46 @@ function Get-GitHubLogin {
   if (-not $password) { throw 'Keine GitHub-Anmeldung gefunden – einmal "git push" ausführen und anmelden.' }
   return $password.Substring('password='.Length).Trim()
 }
-$uploadToken = if ($Upload) { Get-GitHubLogin } else { $null }
+$uploadToken = if ($Upload -or $RetryUpload) { Get-GitHubLogin } else { $null }
+
+# Die Dateien sind hochgeladen, nur das Veröffentlichen schlug fehl: Ein zweiter voller Lauf
+# ginge nicht (der Entwurf belegt die Version), und vpk kann ihn nicht übernehmen. Darum den
+# Entwurf veröffentlichen, aber nur, wenn jede Datei gleich gross ist wie die hier gebaute.
+if ($RetryUpload) {
+  if (-not $Version) { throw 'Bitte die Version angeben, deren Entwurf veröffentlicht werden soll.' }
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $api = $repo -replace '^https://github\.com/', 'https://api.github.com/repos/'
+  $headers = @{ 'User-Agent' = 'Dayboard-Release'; 'Accept' = 'application/vnd.github+json'; 'Authorization' = "Bearer $uploadToken" }
+  $draft = Invoke-RestMethod -Uri "$api/releases?per_page=20" -Headers $headers |
+    ForEach-Object { $_ } | Where-Object { $_.draft -and $_.tag_name -eq "v$Version" } | Select-Object -First 1
+  if (-not $draft) { throw "Kein Entwurf v$Version gefunden." }
+  $local = Get-ChildItem (Join-Path $PSScriptRoot 'Releases') -File |
+    Where-Object { $_.Name -in @("Dayboard-$Version-full.nupkg", "Dayboard-$Version-delta.nupkg", 'Dayboard-win-Setup.exe', 'Dayboard-win-Portable.zip') }
+  foreach ($file in $local) {
+    $remote = $draft.assets | Where-Object { $_.name -eq $file.Name }
+    if (-not $remote -or $remote.state -ne 'uploaded' -or $remote.size -ne $file.Length) {
+      $found = ($draft.assets | ForEach-Object { "$($_.name)=$($_.size)/$($_.state)" }) -join ', '
+      throw "Im Entwurf fehlt oder unterscheidet sich: $($file.Name) (hier $($file.Length) Bytes; im Entwurf: $found)"
+    }
+    Write-Host "  ok $($file.Name)"
+  }
+  if ($local.Count -lt 4) { throw "Lokal fehlen Dateien ($($local.Count) von 4) – der Entwurf lässt sich nicht prüfen." }
+  # Der Feed im Release nennt nur die neue Version, ist also kleiner als der lokale: über die Prüfsumme vergleichen.
+  if (-not ($draft.assets | Where-Object { $_.name -eq 'RELEASES' })) { throw 'Im Entwurf fehlt RELEASES.' }
+  $feedAsset = $draft.assets | Where-Object { $_.name -eq 'releases.win.json' }
+  if (-not $feedAsset) { throw 'Im Entwurf fehlt releases.win.json.' }
+  $feedHeaders = @{ 'User-Agent' = 'Dayboard-Release'; 'Accept' = 'application/octet-stream'; 'Authorization' = "Bearer $uploadToken" }
+  $feed = Invoke-RestMethod -Uri $feedAsset.url -Headers $feedHeaders
+  if ($feed -is [string]) { $feed = $feed.TrimStart([char]0xFEFF) | ConvertFrom-Json }
+  $full = $feed.Assets | Where-Object { $_.Type -eq 'Full' -and $_.Version -eq $Version }
+  $sha = (Get-FileHash (Join-Path $PSScriptRoot "Releases\Dayboard-$Version-full.nupkg") -Algorithm SHA1).Hash
+  if (-not $full -or $full.SHA1 -ne $sha) { throw "Der Feed im Entwurf passt nicht zum Paket $Version." }
+  Write-Host "  ok releases.win.json nennt $Version mit passender Prüfsumme"
+  $body = @{ draft = $false; make_latest = 'true' } | ConvertTo-Json
+  Invoke-RestMethod -Method Patch -Uri "$api/releases/$($draft.id)" -Headers $headers -ContentType 'application/json' -Body $body | Out-Null
+  Write-Host "✓ HUB $Version ist veröffentlicht."
+  exit 0
+}
 
 # Nächste Version: letztes GitHub-Release + 1 in der letzten Stelle.
 function Get-NextVersion([string]$token) {
