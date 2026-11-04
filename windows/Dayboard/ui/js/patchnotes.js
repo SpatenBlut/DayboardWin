@@ -7,6 +7,17 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.5',
+    date: '04.11.2026',
+    items: [
+      ['Claude als Modell', 'Claude steht jetzt im Modell-Menü von KI-Chat und Ticket-KI. Unter Einstellungen → KI meldest du dich über die offizielle Claude-CLI an oder trägst einen API-Schlüssel ein. Die CLI muss dafür installiert sein, der HUB zeigt dir den Weg. DeepSeek bleibt nur im KI-Chat.'],
+      ['Denkstufe unter dem Textfeld', 'Claude kennt fünf Stufen von Niedrig bis Max, die anderen Modelle An und Aus. Die Wahl bleibt gespeichert.'],
+      ['Kontext und Verbrauch auf einen Blick', 'Neben der Denkstufe zeigen ein Ring und zwei Zahlen, wie voll der Kontext ist und wie viele Tokens der Chat bisher gebraucht hat.'],
+      ['Seitenleiste einklappen', 'Das Symbol oben rechts im Chat blendet die Leiste mit den Messwerten aus und wieder ein.'],
+      ['Ticket-KI mit Claude', 'Frage, Tickets und Dokumentation gehen an Anthropic, Obsidian-Notizen nur mit eigenem Schalter. Es gilt dieselbe Grenze wie lokal: nur lokale Notizen, eigener Status, Zusammenfassungen und Todos. Zusammenfassung und KI-Notiz im Ticket bleiben lokal.']
+    ]
+  },
+  {
     version: '3.12.4',
     date: '04.11.2026',
     items: [

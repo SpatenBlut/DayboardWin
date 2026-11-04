@@ -1,5 +1,5 @@
-// Werkzeug „KI-Chat“: mit der lokalen KI (llama-server, siehe Core/LocalAi.cs)
-// oder einem Cloud-Anbieter mit eigenem API-Schlüssel (Core/CloudAi.cs) chatten. Die Antwort kommt live als Stream (Ereignis „ai.chat“); unter jeder
+// Werkzeug „KI-Chat“: mit der lokalen KI (llama-server, siehe Core/LocalAi.cs), Claude
+// (Core/ClaudeCli.cs) oder einem Cloud-Anbieter mit eigenem API-Schlüssel (Core/CloudAi.cs) chatten. Die Antwort kommt live als Stream (Ereignis „ai.chat“); unter jeder
 // Antwort und rechts in der Leiste stehen die Messwerte: Tempo, Tokens,
 // Denkzeit, Zeit bis zum ersten Token, Laden des Modells, belegter Kontext.
 // Der Verlauf lebt nur im Speicher – nach einem Neustart beginnt ein neuer Chat.
@@ -10,6 +10,7 @@ import { $, el, relativeTime } from './util.js'
 import { select } from './settings-parts.js'
 import { num, tps, ms, markdown, metaRow, liveTps, stat, card } from './chat-render.js'
 import { onView, currentView, renderTiles, openSettings } from './hub.js'
+import { thinkPicker, renderUsage, sideToggle } from './chat-composer.js'
 
 const chat = {
   id: null, // gespeicherter Chat (chats\<id>.json), null = noch nicht gespeichert
@@ -22,6 +23,8 @@ const chat = {
 let seq = 0
 let ticker = null
 let painting = false
+
+const think = thinkPicker('ac-think-pick', 'chat.think', true)
 
 /* ------------------------------------------------------------ nachrichten */
 
@@ -152,6 +155,7 @@ function renderSide () {
   const cloud = chat.ai?.cloud
   const ctxSize = last?.ctxSize || (cloud ? cloud.ctx : chat.ai?.loadedCtx || chat.ai?.model?.maxCtx) || 0
   const used = last?.ctxUsed || 0
+  renderUsage('ac-usage', answers, used, ctxSize)
   const meter = el('div', 'ac-meter')
   const fill = meter.appendChild(el('span'))
   fill.style.width = ctxSize ? `${Math.min(100, (used / ctxSize) * 100)}%` : '0%'
@@ -284,10 +288,15 @@ function renderModel () {
   const cloud = ai?.cloud
   $('ac-web-wrap').hidden = !ai || !!cloud
   $('ac-web').disabled = !!chat.current
+  const claude = !!cloud?.id.startsWith('claude/')
+  think.render(claude, !!chat.current)
   let text = ''
   let status = 'off'
   if (ai) {
-    if (cloud) {
+    if (claude && ai.claude?.checked && !ai.claude.ready) {
+      text = ai.claude.found ? 'nicht angemeldet (Einstellungen → KI)' : 'CLI fehlt (Einstellungen → KI)'
+      status = 'problem'
+    } else if (cloud) {
       text = ai.busy ? 'arbeitet' : `Cloud – Texte gehen an ${cloud.host}`
       status = ai.busy ? 'busy' : 'cloud'
     } else if (ai.download) {
@@ -313,9 +322,12 @@ function renderModel () {
   $('ac-model-status').title = cloud ? 'Was du hier schreibst, geht an diesen Anbieter. Lokal bleibt es nur mit einem lokalen Modell.' : ''
 
   // Auswahl nur neu bauen, wenn sich die Modelle ändern – sonst flackert das Menü.
-  // Lokale Modelle zuerst, dann die Cloud-Modelle („Anbieter · Modell“).
+  // Lokale Modelle zuerst, dann Claude und die Cloud-Modelle („Anbieter · Modell“).
   const models = (ai?.models || []).filter((m) => m.exists)
-  const remote = (ai?.providers || []).flatMap((p) => p.shown.map((id) => [`cloud:${p.id}/${id}`, `${p.name} · ${id}`]))
+  const remote = [
+    ...(ai?.claude?.models || []).map((m) => [`cloud:${m.id}`, m.name]),
+    ...(ai?.providers || []).flatMap((p) => p.shown.map((id) => [`cloud:${p.id}/${id}`, `${p.name} · ${id}`]))
+  ]
   const strata = ai?.strata?.found ? `Strata · Qwen3.8 ${ai.strata.label}` : ''
   const current = cloud ? `cloud:${cloud.id}` : ai?.engine === 'strata' ? 'strata' : ai?.model?.path || ''
   const shape = JSON.stringify([models.map((m) => m.path), ai?.model?.path, remote, current, ai?.engine, strata])
@@ -603,7 +615,7 @@ async function answer (text) {
   renderSide()
 
   try {
-    const res = await api.aiChat(msg.id, historyFor(msg), $('ac-think').checked, webOn())
+    const res = await api.aiChat(msg.id, historyFor(msg), think.on(), webOn(), think.effort())
     if (!res.ok) throw new Error(res.error)
     if (res.webSteps) msg.webSteps = res.webSteps
     msg.sources = res.sources || []
@@ -710,6 +722,7 @@ export function initAiChat () {
   })
   document.addEventListener('keydown', onKey)
   buildOptions()
+  sideToggle('ac-side-toggle', $('ac-side-panel'), 'chat.sideCollapsed')
 
   const refresh = () => api.aiState().then((ai) => {
     chat.ai = ai

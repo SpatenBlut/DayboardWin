@@ -107,30 +107,34 @@
         <div class="field ac-model-field" id="ac-model-pick" title="Modell wählen"></div>
         <span class="ac-model-status" id="ac-model-status"></span>
         <button class="btn btn-ghost ac-unload" id="ac-unload" type="button" title="Modell aus dem Speicher nehmen" hidden>Entladen</button>
-        <label class="ac-think" id="ac-web-wrap" title="Nur für lokale Modelle: Das Modell darf im Web suchen und Seiten lesen. Suchanfragen gehen an Brave." hidden>
-          <input type="checkbox" id="ac-web">
-          <span class="ac-switch" aria-hidden="true"></span>
-          Web
-        </label>
-        <label class="ac-think" title="Das Modell überlegt vor der Antwort (falls es das kann) – genauer, aber langsamer">
-          <input type="checkbox" id="ac-think" checked>
-          <span class="ac-switch" aria-hidden="true"></span>
-          Denken
-        </label>
+        <div class="ac-bar-end">
+          <label class="ac-think" id="ac-web-wrap" title="Nur für lokale Modelle: Das Modell darf im Web suchen und Seiten lesen. Suchanfragen gehen an Brave." hidden>
+            <input type="checkbox" id="ac-web">
+            <span class="ac-switch" aria-hidden="true"></span>
+            Web
+          </label>
+          <button class="ac-side-toggle" id="ac-side-toggle" type="button" aria-controls="ac-side-panel" aria-label="Seitenleiste ein- oder ausblenden">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M12.5 3.5v13"/></svg>
+          </button>
+        </div>
       </div>
       <div class="ac-log" id="ac-log" aria-live="polite"></div>
       <form class="ac-composer" id="ac-form" autocomplete="off">
         <textarea id="ac-input" rows="1" placeholder="Nachricht …  (Enter senden, Shift+Enter neue Zeile)" spellcheck="true" aria-label="Nachricht"></textarea>
         <button class="btn btn-primary" id="ac-send" type="submit">Senden</button>
+        <div class="ac-under">
+          <div class="ac-under-think" id="ac-think-pick"></div>
+          <div class="ac-usage" id="ac-usage"></div>
+        </div>
       </form>
     </div>
-    <aside class="ac-side" aria-label="Messwerte und Einstellungen">
+    <aside class="ac-side" id="ac-side-panel" aria-label="Messwerte und Einstellungen">
       <div class="ac-stats" id="ac-side"></div>
       <section class="ac-card ac-options" id="ac-options"></section>
     </aside>
   </main>
 
-  <!-- Werkzeug „Ticket-KI“ (js/ticket-ai.js): nur lokale KI, nach aussen nur lesend. Aufbau wie der KI-Chat. -->
+  <!-- Werkzeug „Ticket-KI“ (js/ticket-ai.js): lokale KI oder Claude, nach aussen nur lesend. Aufbau wie der KI-Chat. -->
   <main class="ai-chat ticket-ai-only" id="ticket-ai">
     <aside class="ac-list" aria-label="Chats">
       <button class="btn btn-ghost ac-new" id="ta-new" type="button" title="Neuer Chat (Strg+L)">Neuer Chat</button>
@@ -139,13 +143,13 @@
     <div class="ac-main">
       <div class="ac-bar">
         <span class="ac-dot" id="ta-dot"></span>
-        <div class="field ac-model-field" id="ta-model-pick" title="Lokales Modell wählen"></div>
+        <div class="field ac-model-field" id="ta-model-pick" title="Lokales Modell oder Claude wählen"></div>
         <span class="ac-model-status" id="ta-model-status"></span>
-        <label class="ac-think" title="Das Modell überlegt vor der Antwort (falls es das kann) – genauer, aber langsamer">
-          <input type="checkbox" id="ta-think">
-          <span class="ac-switch" aria-hidden="true"></span>
-          Denken
-        </label>
+        <div class="ac-bar-end">
+          <button class="ac-side-toggle" id="ta-side-toggle" type="button" aria-controls="ta-side-panel" aria-label="Seitenleiste ein- oder ausblenden">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M12.5 3.5v13"/></svg>
+          </button>
+        </div>
       </div>
       <div class="ta-attached" id="ta-attached" hidden></div>
       <div class="ac-log" id="ta-log" aria-live="polite"></div>
@@ -154,9 +158,18 @@
         <textarea id="ta-input" rows="1" placeholder="Frage zu Tickets oder zur Dokumentation …" spellcheck="true" aria-label="Nachricht"></textarea>
         <button class="btn btn-ghost" id="ta-claude" type="button" title="Frage samt Ticket und Dokumentation in die Zwischenablage legen und Claude im Browser öffnen. Du fügst den Text dort selbst ein.">Für Claude kopieren</button>
         <button class="btn btn-primary" id="ta-send" type="submit">Senden</button>
+        <div class="ac-under">
+          <div class="ac-under-think" id="ta-think-pick"></div>
+          <label class="ac-think ta-vault" id="ta-vault-wrap" title="Passende Notizen aus deinem Obsidian-Vault gehen mit dieser Frage an Claude. Gilt nur für diesen Chat." hidden>
+            <input type="checkbox" id="ta-vault">
+            <span class="ac-switch" aria-hidden="true"></span>
+            Obsidian-Notizen
+          </label>
+          <div class="ac-usage" id="ta-usage"></div>
+        </div>
       </form>
     </div>
-    <aside class="ac-side" aria-label="Wissen und Quellen">
+    <aside class="ac-side" id="ta-side-panel" aria-label="Wissen und Quellen">
       <div class="ac-stats" id="ta-side"></div>
     </aside>
   </main>

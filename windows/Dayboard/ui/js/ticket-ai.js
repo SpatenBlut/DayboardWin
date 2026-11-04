@@ -1,7 +1,7 @@
-// Werkzeug „Ticket-KI“: Chat über Tickets und Firmendokumentation, immer mit der
-// lokalen KI (Core/TicketAi.cs). Modelle aus der Cloud gibt es hier nicht.
+// Werkzeug „Ticket-KI“: Chat über Tickets und Firmendokumentation, mit der lokalen KI
+// oder Claude (Core/TicketAi.cs). Die Cloud-Anbieter des KI-Chats gibt es hier nicht.
 //
-// Feste Grenze: Dieses Modul kennt keinen Weg, der etwas nach aussen schickt.
+// Feste Grenze: Nach aussen geht nur eine Frage an Claude, wenn Claude hier gewählt ist.
 // „Für Claude kopieren“ legt Text nur in die Zwischenablage, einfügen tut der Mensch.
 // Aus einer Antwort wird nur umgesetzt, was der Host geprüft hat (actions), und
 // nur über applyAction: lokale Notiz, eigener Status, Zusammenfassung, Todo.
@@ -13,6 +13,7 @@ import { $, el, relativeTime } from './util.js'
 import { select } from './settings-parts.js'
 import { onView, currentView, showView, renderTiles, openSettings } from './hub.js'
 import { num, markdown, metaRow, stat, card, chip } from './chat-render.js'
+import { thinkPicker, renderUsage, sideToggle } from './chat-composer.js'
 
 const chat = {
   id: null, // gespeicherter Chat (ticket-ai\chats\<id>.json), null = noch nicht gespeichert
@@ -28,8 +29,8 @@ let ticker = null
 let painting = false
 
 const LAST_KEY = 'ticketai.last'
-const THINK_KEY = 'ticketai.think'
 const CLAUDE_URL = 'https://claude.ai/new'
+const think = thinkPicker('ta-think-pick', 'ticketai.think', false)
 
 // Offene Brücke zu Claude: { question, prompt, sources, parts, run }. Bleibt nur im Speicher, bis die Antwort da ist.
 let bridge = null
@@ -215,7 +216,8 @@ function renderSide () {
   const parts = [renderKnowledge()]
 
   const last = [...chat.messages].reverse().find((m) => m.role === 'assistant' && m.stats && !m.stats.error)?.stats
-  const ctxSize = last?.ctxSize || chat.ai?.loadedCtx || chat.ai?.model?.maxCtx || 0
+  const ctxSize = last?.ctxSize || (chat.ai?.ticketClaude ? 0 : chat.ai?.loadedCtx || chat.ai?.model?.maxCtx) || 0
+  renderUsage('ta-usage', chat.messages.filter((m) => m.role === 'assistant' && m.stats && !m.stats.error), last?.ctxUsed || 0, ctxSize)
   if (last?.ctxUsed) {
     const meter = el('div', 'ac-meter')
     meter.appendChild(el('span')).style.width = ctxSize ? `${Math.min(100, (last.ctxUsed / ctxSize) * 100)}%` : '0%'
@@ -224,7 +226,10 @@ function renderSide () {
   }
 
   const boundary = el('ul', 'ta-rules')
-  for (const text of ['Mit „Senden“ entstehen Antworten nur auf diesem PC.', 'Zu Claude kommt etwas nur, wenn du es dort selbst einfügst.', 'Confluence und Jira werden nur gelesen.', 'Sie kommentiert und sendet nichts – Entwürfe kopierst du selbst.', 'Sie ändert nur lokal: Notizen, eigenen Status, Zusammenfassungen, Todos.']) {
+  const sending = chat.ai?.ticketClaude
+    ? ['Mit „Senden“ gehen Frage, Tickets und Dokumentation an Claude.', 'Obsidian-Notizen nur, wenn du den Schalter einschaltest.']
+    : ['Mit „Senden“ entstehen Antworten nur auf diesem PC.', 'Zu Claude kommt etwas nur, wenn du es dort selbst einfügst.']
+  for (const text of [...sending, 'Confluence und Jira werden nur gelesen.', 'Sie kommentiert und sendet nichts – Entwürfe kopierst du selbst.', 'Sie ändert nur lokal: Notizen, eigenen Status, Zusammenfassungen, Todos.']) {
     boundary.appendChild(el('li', null, text))
   }
   parts.push(card('Feste Grenze', boundary))
@@ -237,10 +242,24 @@ let modelsShape = ''
 
 function renderModel () {
   const ai = chat.ai
+  const claude = ai?.ticketClaude
+  think.render(!!claude, !!chat.current)
+  $('ta-vault-wrap').hidden = !claude || !state.knowledge?.vaultEnabled
+  $('ta-vault').disabled = !!chat.current
+  // Mit Claude im Menü braucht es den Umweg über die Zwischenablage nur, solange die Anmeldung fehlt.
+  $('ta-claude').hidden = !!claude && !!ai.claude?.ready
   let text = ''
   let status = 'off'
   if (ai) {
-    if (ai.engine === 'strata' ? !ai.strata?.found : ai.download ? false : !ai.runtimeReady || !ai.model?.exists) {
+    if (claude) {
+      if (ai.claude?.checked && !ai.claude.ready) {
+        text = ai.claude.found ? 'nicht angemeldet (Einstellungen → KI)' : 'CLI fehlt (Einstellungen → KI)'
+        status = 'problem'
+      } else {
+        text = ai.busy ? 'arbeitet' : 'Texte gehen an Anthropic'
+        status = ai.busy ? 'busy' : 'cloud'
+      }
+    } else if (ai.engine === 'strata' ? !ai.strata?.found : ai.download ? false : !ai.runtimeReady || !ai.model?.exists) {
       text = 'fehlt (Einstellungen → KI)'
       status = 'problem'
     } else if (ai.download) {
@@ -259,21 +278,28 @@ function renderModel () {
   $('ta-model-status').textContent = text
   $('ta-dot').className = `ac-dot ${status}`
 
-  // Nur lokale Modelle: die Cloud-Anbieter des KI-Chats stehen hier bewusst nicht zur Wahl.
+  // Lokale Modelle und Claude: die Cloud-Anbieter des KI-Chats stehen hier bewusst nicht zur Wahl.
   const models = (ai?.models || []).filter((m) => m.exists)
   const strata = ai?.strata?.found ? `Strata · Qwen3.8 ${ai.strata.label}` : ''
-  const current = ai?.engine === 'strata' ? 'strata' : ai?.model?.path || ''
-  const shape = JSON.stringify([models.map((m) => m.path), ai?.model?.path, current, strata])
+  const claudeModels = (ai?.claude?.models || []).map((m) => [m.id, m.name])
+  const current = claude ? claude.id : ai?.engine === 'strata' ? 'strata' : ai?.model?.path || ''
+  const shape = JSON.stringify([models.map((m) => m.path), ai?.model?.path, current, strata, claudeModels])
   if (shape !== modelsShape) {
     modelsShape = shape
     const options = models.map((m) => [m.path, m.name])
     if (ai?.model && ai.engine !== 'strata' && !models.some((m) => m.path === ai.model.path)) options.unshift([ai.model.path, ai.model.name || 'Kein Modell'])
     if (strata) options.push(['strata', strata])
+    options.push(...claudeModels)
     const pick = select('ta-model', options.length ? options : [['', 'Kein Modell']], current)
     pick.querySelector('select').addEventListener('change', async (e) => {
       const value = e.target.value
       try {
-        const res = value === 'strata' ? await api.aiSetEngine('strata') : await api.aiSelect(value)
+        let res
+        if (value.startsWith('claude/')) res = await api.aiTicketModel(value)
+        else {
+          if (chat.ai?.ticketClaude) res = await api.aiTicketModel('')
+          if (res?.ok !== false) res = value === 'strata' ? await api.aiSetEngine('strata') : await api.aiSelect(value)
+        }
         if (res?.ok === false) throw new Error(res.error)
       } catch (err) {
         api.log(`ticket-ki modell wählen FEHLER: ${err.message}`)
@@ -430,7 +456,8 @@ async function openChat (id) {
     chat.id = res.chat.id
     chat.created = res.chat.created
     chat.ticket = res.chat.ticket || ''
-    chat.messages = (res.chat.messages || []).map((m) => ({ ...m, content: m.content || '', thinking: m.thinking || '' }))
+    $('ta-vault').checked = false
+    chat.messages =(res.chat.messages || []).map((m) => ({ ...m, content: m.content || '', thinking: m.thinking || '' }))
     try { localStorage.setItem(LAST_KEY, chat.id) } catch { /* nur Komfort */ }
   } catch (err) {
     api.log(`ticket-ki öffnen FEHLER: ${err.message}`)
@@ -496,12 +523,15 @@ on('ai.chat', (e) => {
 })
 
 on('ai.state', (ai) => {
+  const switched = (chat.ai?.ticketClaude?.id || '') !== (ai.ticketClaude?.id || '')
   chat.ai = ai
   renderModel()
+  if (switched) renderSide() // „Feste Grenze“ hängt vom Modell ab
 })
 
 on('ticketai.knowledge', (k) => {
   state.knowledge = k
+  renderModel()
   renderSide()
   renderTiles()
 })
@@ -553,7 +583,7 @@ async function answer (text) {
   setBusy(true)
 
   try {
-    const res = await api.ticketAiChat(msg.id, historyFor(msg), { ...askOptions(), think: $('ta-think').checked })
+    const res = await api.ticketAiChat(msg.id, historyFor(msg), { ...askOptions(), think: think.on(), effort: think.effort(), vault: $('ta-vault').checked })
     if (!res.ok) throw new Error(res.error)
     msg.content = res.text || ''
     if (res.thinking || !msg.thinking) msg.thinking = res.thinking || ''
@@ -750,6 +780,7 @@ async function newChat () {
   chat.created = null
   chat.messages = []
   chat.ticket = ''
+  $('ta-vault').checked = false // gilt je Chat, ein neuer beginnt ohne Notizen
   try { localStorage.removeItem(LAST_KEY) } catch { /* nur Komfort */ }
   renderLog()
   renderSide()
@@ -786,11 +817,7 @@ const refreshKnowledge = () => api.ticketAiKnowledge().then((k) => {
 
 export function initTicketAi () {
   const input = $('ta-input')
-  const think = $('ta-think')
-  try { think.checked = localStorage.getItem(THINK_KEY) === '1' } catch { /* Standard: aus */ }
-  think.addEventListener('change', () => {
-    try { localStorage.setItem(THINK_KEY, think.checked ? '1' : '0') } catch { /* nur Komfort */ }
-  })
+  sideToggle('ta-side-toggle', $('ta-side-panel'), 'ticketai.sideCollapsed')
   $('ta-form').addEventListener('submit', (e) => {
     e.preventDefault()
     if (chat.current) stop()

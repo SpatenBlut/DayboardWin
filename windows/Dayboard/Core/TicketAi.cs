@@ -5,14 +5,15 @@ using System.Text.RegularExpressions;
 namespace Dayboard.Core;
 
 /// <summary>
-/// Ticket-KI: Chat über Tickets und Firmenwissen, immer mit der lokalen Engine.
-/// Daten verlassen den PC nur über die Brücke zu Claude (TicketAiBridge.cs), und
-/// dort nur von Hand: Der Mensch fügt den Text selbst im Claude-Chat ein.
+/// Ticket-KI: Chat über Tickets und Firmenwissen, mit der lokalen Engine oder, wenn hier
+/// gewählt (ai.json „ticketModel“), mit Claude. Daten verlassen den PC nur zu Claude:
+/// über <see cref="ClaudeCli"/> oder von Hand über die Brücke (TicketAiBridge.cs).
 ///
 /// Feste Grenzen, unabhängig davon, was das Modell schreibt:
-/// - Antworten kommen nur von <see cref="LocalAi.LocalChat"/> und
-///   <see cref="LocalAi.LocalComplete"/> – beide sprechen nur 127.0.0.1 an, nie
-///   einen Cloud-Anbieter, auch wenn im KI-Chat einer gewählt ist.
+/// - Antworten kommen nur von <see cref="LocalAi.LocalChat"/>,
+///   <see cref="LocalAi.LocalComplete"/> oder <see cref="ClaudeCli"/>, nie von den
+///   Cloud-Anbietern des KI-Chats, auch wenn dort einer gewählt ist. Zusammenfassung
+///   und Notiz (<see cref="Summarize"/>, <see cref="WriteNote"/>) bleiben immer lokal.
 /// - Jira liest sie über <see cref="JiraClient.ReadOnly"/>, Confluence nur über
 ///   <see cref="ConfluenceClient"/>: Schreiben scheitert im <see cref="ReadOnlyHandler"/>.
 /// - Was sie tun darf, steht abschliessend in <see cref="ParseActions"/>: nur
@@ -72,8 +73,8 @@ public static partial class TicketAi
     private static CancellationTokenSource? _cancel;
 
     /// <summary>
-    /// Eine Antwort: Kontext aufbauen (Tickets, Wissen, lokale Daten), lokal
-    /// streamen, Aktionen prüfen. options: { ticket, think, queue: [{ key, summary, status }] }.
+    /// Eine Antwort: Kontext aufbauen (Tickets, Wissen, lokale Daten), streamen, Aktionen
+    /// prüfen. options: { ticket, think, effort, vault, queue: [{ key, summary, status }] }.
     /// Ergebnis wie beim KI-Chat, dazu sources und actions. Ausgeführt wird hier nichts.
     /// </summary>
     public static async Task<JsonObject> Chat(string id, JsonArray history, JsonObject options)
@@ -89,19 +90,38 @@ public static partial class TicketAi
             var keys = KeysIn(last, options);
             var tickets = await ReadTickets(config, keys);
 
-            var contextTokens = LocalAi.LocalContextTokens;
             var queue = options["queue"] as JsonArray ?? new JsonArray();
             var statuses = OwnStatuses(config);
-            var budget = Math.Clamp((int)(contextTokens * 3.5 * 0.35), 2000, 40_000);
-            var hits = Fit(Knowledge.Search(SearchQuery(last, tickets), 12), budget);
-
-            var messages = new JsonArray
+            var claude = LocalAi.Settings().Str("ticketModel");
+            List<KnowledgeHit> hits;
+            JsonArray messages;
+            JsonObject result;
+            if (ClaudeCli.IsTarget(claude))
             {
-                new JsonObject { ["role"] = "system", ["content"] = SystemPrompt + "\n\n" + Context(tickets, hits, queue, statuses) }
-            };
-            AddHistory(messages, history, (int)(contextTokens * 3.5 * 0.3));
-
-            var result = await LocalAi.LocalChat(id, messages, options.Bool(false, "think"), Temperature, cancel.Token);
+                hits = ClaudeDocs(last, tickets, options);
+                messages = new JsonArray
+                {
+                    new JsonObject { ["role"] = "system", ["content"] = ClaudePrompt + "\n\n" + Context(tickets, hits, queue, statuses) }
+                };
+                AddHistory(messages, history, BridgeHistoryBudget);
+                result = await ClaudeCli.Chat(claude, messages, options.Str("effort"), e =>
+                {
+                    e["id"] = id;
+                    LocalAi.EmitChat(e);
+                }, cancel.Token);
+            }
+            else
+            {
+                var contextTokens = LocalAi.LocalContextTokens;
+                var budget = Math.Clamp((int)(contextTokens * 3.5 * 0.35), 2000, 40_000);
+                hits = Fit(Knowledge.Search(SearchQuery(last, tickets), 12), budget);
+                messages = new JsonArray
+                {
+                    new JsonObject { ["role"] = "system", ["content"] = SystemPrompt + "\n\n" + Context(tickets, hits, queue, statuses) }
+                };
+                AddHistory(messages, history, (int)(contextTokens * 3.5 * 0.3));
+                result = await LocalAi.LocalChat(id, messages, options.Bool(false, "think"), Temperature, cancel.Token);
+            }
 
             var allowed = new HashSet<string>(keys);
             foreach (var q in queue) allowed.Add(q.Str("key"));

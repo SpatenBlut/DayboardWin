@@ -204,7 +204,7 @@ public static class CloudAi
     {
         var settings = LocalAi.Settings();
         if (target.Length == 0) settings.Remove("chatModel");
-        else if (Resolve(settings, target) is null) throw new Exception("Dieses Modell gibt es nicht (mehr).");
+        else if (!ClaudeCli.IsTarget(target) && Resolve(settings, target) is null) throw new Exception("Dieses Modell gibt es nicht (mehr).");
         else settings["chatModel"] = target;
         LocalAi.SaveSettings(settings);
         Log.Line($"ki: Chat-Modell {(target.Length == 0 ? "lokal" : target)}");

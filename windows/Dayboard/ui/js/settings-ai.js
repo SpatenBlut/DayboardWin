@@ -22,6 +22,7 @@ export function renderAiPage (page) {
   box = el('div', 'ai-settings')
   page.appendChild(box)
   refresh()
+  api.aiClaudeRefresh().catch(() => {}) // Anmeldung frisch abfragen; der neue Stand kommt als ai.state
 }
 
 async function refresh () {
@@ -102,6 +103,7 @@ function render (ai) {
       el('div', 'look-label', 'Strata'), strataCard(ai),
       el('div', 'look-label', 'Speicher'), memoryCard(ai),
       el('div', 'look-label', 'Websuche für lokale Modelle'), webCard(ai),
+      el('div', 'look-label', 'Claude'), claudeCard(ai),
       el('div', 'look-label', 'Cloud-Anbieter'), providersCard(ai),
       hint('Eigene GGUF-Modelle laufen mit llama.cpp – Engine oben umstellen.'))
   } else {
@@ -112,6 +114,7 @@ function render (ai) {
       el('div', 'look-label', 'Kontext'), contextCard(ai, typedCtx),
       el('div', 'look-label', 'Modell von Hugging Face'), searchCard(ai),
       el('div', 'look-label', 'Websuche für lokale Modelle'), webCard(ai),
+      el('div', 'look-label', 'Claude'), claudeCard(ai),
       el('div', 'look-label', 'Cloud-Anbieter'), providersCard(ai))
   }
   box.replaceChildren(...parts,
@@ -635,10 +638,85 @@ function webCard (ai) {
   return card(...parts)
 }
 
+let claudeNote = null // { text, problem } – Rückmeldung direkt in der Karte
+let claudeTesting = false
+
+async function claudeAct (fn, done) {
+  claudeNote = null
+  try {
+    const res = await fn()
+    if (res?.ok === false) throw new Error(res.error)
+    const text = res?.text || done
+    if (text) claudeNote = { text, problem: false }
+  } catch (err) {
+    claudeNote = { text: err.message, problem: true }
+    api.log(`ki einstellungen claude FEHLER: ${err.message}`)
+  }
+  await refresh()
+  redraw()
+}
+
+/** Anmeldung über das offizielle Fenster der Claude-CLI oder ein API-Schlüssel. */
+function claudeCard (ai) {
+  const c = ai.claude || {}
+  const parts = []
+  if (!c.found) {
+    parts.push(el('p', 'ai-muted', c.checked ? 'Für Claude braucht der HUB die offizielle Claude-CLI. Sie fehlt auf diesem PC.' : 'Sucht die Claude-CLI …'))
+    const row = el('div', 'ai-link-row')
+    row.append(
+      button('Installationsanleitung ↗', 'btn-primary', () => api.aiWebOpen('https://code.claude.com/docs/en/setup')),
+      button('Neu suchen', 'btn-ghost', () => claudeAct(() => api.aiClaudeRefresh())))
+    parts.push(row)
+  } else {
+    const who = [c.email, c.org, c.plan].filter(Boolean).join(' · ')
+    parts.push(el('p', 'ai-muted', c.signedIn ? `Angemeldet${who ? `: ${who}` : ''}` : 'Nicht angemeldet'))
+    const row = el('div', 'ai-link-row')
+    if (c.signedIn) {
+      row.appendChild(button('Abmelden', 'btn-ghost', () => claudeAct(() => api.aiClaudeLogout(), 'Abgemeldet.')))
+    } else {
+      const login = button(c.loginRunning ? 'Anmeldung läuft …' : 'Mit Claude anmelden', 'btn-primary', () =>
+        claudeAct(() => api.aiClaudeLogin(), 'Das Anmeldefenster ist offen. Melde dich im Browser an; danach steht es hier.'))
+      login.disabled = !!c.loginRunning
+      row.appendChild(login)
+    }
+    const test = button(claudeTesting ? 'Prüfe …' : 'Verbindung testen', 'btn-ghost', async () => {
+      claudeTesting = true
+      redraw()
+      await claudeAct(() => api.aiClaudeTest())
+      claudeTesting = false
+      redraw()
+    })
+    test.disabled = claudeTesting || !c.ready
+    test.title = 'Schickt eine kurze Anfrage an Claude. Das zeigt, ob dein Konto oder Schlüssel wirklich antworten darf.'
+    row.appendChild(test)
+    parts.push(row)
+
+    const key = textInput('claudekey', c.keyHint ? `Neuer Schlüssel (bisher ${c.keyHint})` : 'Oder API-Schlüssel von Anthropic (optional)', 'password')
+    const save = button(c.keyHint ? 'Schlüssel ändern' : 'Speichern', 'btn-ghost', async () => {
+      const input = key.querySelector('input')
+      const value = input.value.trim()
+      if (!value) return input.focus()
+      await claudeAct(() => api.aiClaudeKeySave(value), 'Schlüssel gespeichert. Er gilt jetzt statt der Anmeldung.')
+      if (!claudeNote?.problem) {
+        const field = box.querySelector('[data-keep="claudekey"]')
+        if (field) field.value = ''
+      }
+    })
+    const keyRow = el('div', 'ai-link-row')
+    keyRow.append(key, save)
+    if (c.keyHint || c.keyLost) keyRow.appendChild(button('Entfernen', 'btn-ghost ai-remove', () => claudeAct(() => api.aiClaudeKeyRemove(), 'Schlüssel entfernt.')))
+    if (c.keyLost) parts.push(el('p', 'ai-message problem', 'Schlüssel nicht lesbar (anderes Windows-Konto oder anderer PC) – bitte neu eingeben.'))
+    parts.push(keyRow)
+  }
+  if (claudeNote) parts.push(el('p', `ai-message${claudeNote.problem ? ' problem' : ''}`, claudeNote.text))
+  parts.push(hint('Claude steht im KI-Chat und in der Ticket-KI im Modell-Menü und braucht eine Anmeldung oder einen Schlüssel. Die Anmeldung läuft im Fenster der offiziellen Claude-CLI und im Browser: Der HUB sieht weder dein Passwort noch deine Sitzung. Sie ist von einer privaten Claude-Anmeldung auf diesem PC getrennt. Was du mit Claude schreibst, geht an Anthropic; in der Ticket-KI auch Tickets und Dokumentation. Claude hat hier keine Werkzeuge und kann nichts auf dem PC lesen oder ändern. Klappt die Anmeldung mit deinem Konto nicht, bleibt „Für Claude kopieren“ in der Ticket-KI oder ein API-Schlüssel. Der Schlüssel wird mit Windows verschlüsselt gespeichert.'))
+  return card(...parts)
+}
+
 function providersCard (ai) {
   const parts = (ai.providers || []).map((p) => providerNode(p))
   parts.push(providerForm(ai),
-    hint('Nur für den KI-Chat – dort im Modell-Menü wählbar. Was du in einem Chat mit einem Cloud-Modell schreibst, geht an diesen Anbieter (und kostet dort je nach Tarif). „Mit KI verbessern“ bei Tickets läuft immer lokal. Der Schlüssel wird mit Windows verschlüsselt gespeichert – nur dein Windows-Konto kann ihn lesen.'))
+    hint('Nur für den KI-Chat, nicht für die Ticket-KI – dort im Modell-Menü wählbar. Was du in einem Chat mit einem Cloud-Modell schreibst, geht an diesen Anbieter (und kostet dort je nach Tarif). „Mit KI verbessern“ bei Tickets läuft immer lokal. Der Schlüssel wird mit Windows verschlüsselt gespeichert – nur dein Windows-Konto kann ihn lesen.'))
   return card(...parts)
 }
 

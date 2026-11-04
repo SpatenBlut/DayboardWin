@@ -366,13 +366,15 @@ public static class LocalAi
             ["download"] = download,
             ["error"] = error,
             ["loaded"] = engine.Loaded,
-            ["busy"] = engine.Busy || CloudAi.Busy,
+            ["busy"] = engine.Busy || CloudAi.Busy || ClaudeCli.Busy,
             ["idleMinutes"] = LlamaServer.IdleTimeout?.TotalMinutes ?? 0,
             ["system"] = settings.Str("system"),
             ["defaultSystem"] = settings.Str("chatModel").Length > 0 ? CloudPrompt : ChatPrompt,
             ["temperature"] = Temperature(settings),
             ["memory"] = engine.Memory,
-            ["cloud"] = CloudAi.Target(settings),
+            ["cloud"] = ClaudeCli.Target(settings.Str("chatModel")) ?? CloudAi.Target(settings),
+            ["claude"] = ClaudeCli.State(settings),
+            ["ticketClaude"] = ClaudeCli.Target(settings.Str("ticketModel")),
             ["providers"] = CloudAi.State(settings),
             ["presets"] = CloudAi.PresetList(),
             ["web"] = WebSearch.State(settings)
@@ -961,17 +963,22 @@ public static class LocalAi
     /// <summary>Stücke der laufenden Chat-Antwort (Laden, Text, Denkspur) – die Oberfläche zeigt sie live.</summary>
     public static event Action<JsonObject>? ChatProgress;
 
+    /// <summary>Stück einer Antwort, die nicht hier entsteht (Claude in der Ticket-KI).</summary>
+    internal static void EmitChat(JsonObject e) => ChatProgress?.Invoke(e);
+
     private static CancellationTokenSource? _chatCancel;
 
     /// <summary>
     /// Chat mit Verlauf (Rollen user/assistant). id kennzeichnet die Antwort in
     /// den Ereignissen. Liefert Text, Denkspur und Messwerte. Ist ein Cloud-Modell
-    /// gewählt (ai.json „chatModel“), läuft er über <see cref="CloudAi"/>.
+    /// gewählt (ai.json „chatModel“), läuft er über <see cref="CloudAi"/> oder
+    /// <see cref="ClaudeCli"/>. effort gilt nur für Claude, think für die anderen.
     /// </summary>
-    public static async Task<JsonObject> Chat(string id, JsonArray history, bool think, bool web = false)
+    public static async Task<JsonObject> Chat(string id, JsonArray history, bool think, bool web = false, string effort = "")
     {
         var settings = Settings();
-        var cloud = CloudAi.Target(settings);
+        var claude = ClaudeCli.IsTarget(settings.Str("chatModel"));
+        var cloud = claude ? ClaudeCli.Target(settings.Str("chatModel")) : CloudAi.Target(settings);
         if (cloud is null) await EnsureReady();
         var system = settings.Str("system") is { Length: > 0 } own ? own : cloud is null ? ChatPrompt : CloudPrompt;
         var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = system } };
@@ -994,6 +1001,7 @@ public static class LocalAi
                 e["id"] = id;
                 ChatProgress?.Invoke(e);
             }
+            if (claude) return await ClaudeCli.Chat(cloud!.Str("id"), messages, effort, Progress, cancel.Token);
             if (cloud is not null)
             {
                 var answer = await CloudAi.Chat(cloud.Str("id"), messages, think, Temperature(settings), Progress, cancel.Token);

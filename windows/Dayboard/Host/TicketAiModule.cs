@@ -6,9 +6,10 @@ namespace Dayboard;
 /// <summary>
 /// Brücken-Methoden der Ticket-KI (alle „ticketai.*“): Chat, einzelne Aufgaben,
 /// gespeicherte Chats und das Firmenwissen aus Confluence. Hier gibt es bewusst
-/// keinen Weg nach Jira- oder Confluence-Schreiben und keinen zu Cloud-Anbietern –
-/// siehe <see cref="TicketAi"/>. Die Brücke zu Claude baut und prüft nur Text; das
-/// Einfügen im Claude-Chat macht der Mensch.
+/// keinen Weg nach Jira- oder Confluence-Schreiben und keinen zu den Cloud-Anbietern
+/// des KI-Chats – siehe <see cref="TicketAi"/>. Neben der lokalen KI antwortet nur
+/// Claude, wenn es hier gewählt ist. Die Brücke baut und prüft nur Text; das Einfügen
+/// im Claude-Chat macht der Mensch.
 /// </summary>
 internal static class TicketAiModule
 {

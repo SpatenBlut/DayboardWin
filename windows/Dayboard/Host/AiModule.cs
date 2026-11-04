@@ -65,7 +65,7 @@ internal static class AiModule
                 case "ai.chat":
                 {
                     var history = (args.Count > 1 ? args[1] as JsonArray : null)?.DeepClone() as JsonArray ?? new JsonArray();
-                    var result = await LocalAi.Chat(Arg(0), history, args.Count > 2 && args[2].Bool(false), args.Count > 3 && args[3].Bool(false));
+                    var result = await LocalAi.Chat(Arg(0), history, args.Count > 2 && args[2].Bool(false), args.Count > 3 && args[3].Bool(false), Arg(4));
                     result["ok"] = true;
                     return result;
                 }
@@ -149,6 +149,26 @@ internal static class AiModule
                     break;
                 case "ai.chatModel":
                     CloudAi.SetChatModel(Arg(0));
+                    break;
+                case "ai.ticketModel":
+                    ClaudeCli.SetTicketModel(Arg(0));
+                    break;
+                case "ai.claudeRefresh":
+                    await ClaudeCli.Refresh();
+                    break;
+                case "ai.claudeLogin":
+                    ClaudeCli.Login();
+                    break;
+                case "ai.claudeLogout":
+                    await ClaudeCli.Logout();
+                    break;
+                case "ai.claudeTest":
+                    return new JsonObject { ["ok"] = true, ["text"] = await ClaudeCli.Test() };
+                case "ai.claudeKeySave":
+                    ClaudeCli.SaveKey(Arg(0));
+                    break;
+                case "ai.claudeKeyRemove":
+                    ClaudeCli.RemoveKey();
                     break;
                 case "ai.download":
                     await LocalAi.DownloadFromHuggingFace(Arg(0));
