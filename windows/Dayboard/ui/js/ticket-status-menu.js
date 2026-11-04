@@ -1,8 +1,8 @@
-// Status-Menü eines Tickets: eigener Status, eigene Notiz und Vorlagen.
+// Status-Menü eines Tickets: eigener Status und eigene Notiz.
 
-import { state, entryOf, setEntry, ownStatuses, statusDef, noteTemplates, normNote, addNote, ownNoteOf, setOwnNote, dataChanged } from './state.js'
+import { state, entryOf, setEntry, ownStatuses, statusDef, normNote, ownNoteOf, setOwnNote, dataChanged } from './state.js'
 import { api } from './api.js'
-import { el, icon, ICONS, validColor } from './util.js'
+import { el, icon, ICONS, validColor, growToDouble } from './util.js'
 import { openPopover, closePopover } from './popover.js'
 
 // Noch nicht geschriebener Kommentar – wird beim Schliessen sofort gesichert.
@@ -106,8 +106,7 @@ export function openStatusMenu (anchor, key, onClose) {
   }
   menu.appendChild(grid)
 
-  // KI wählt den Status aus Ticket und Verlauf. Eine Notiz aus der Liste setzt sie
-  // nur, wenn es noch keine gibt – und immer als eigene ✦-Notiz, nie über deine.
+  // KI wählt den Status aus Ticket und Verlauf.
   const aiRow = el('div', 'sm-ai')
   const aiBtn = el('button', 'btn btn-ghost sm-ai-btn')
   aiBtn.type = 'button'
@@ -130,7 +129,6 @@ export function openStatusMenu (anchor, key, onClose) {
       const seen = (state.issues || []).find((i) => i.key === key)?.lastComment?.id
       if (seen) changes.autoSeen = seen
       setEntry(key, changes)
-      if (res.note && !note.value.trim() && !entryOf(key).notes?.length) addNote(key, res.note, 'ai')
       sync()
       flashSaved()
       aiInfo.textContent = res.reason || 'Status gesetzt.'
@@ -151,8 +149,7 @@ export function openStatusMenu (anchor, key, onClose) {
   note.value = ownNoteOf(key)?.text || ''
   note.setAttribute('aria-label', `Notiz zu ${key}`)
 
-  // Beim Tippen gebündelt sichern, beim Schliessen sofort. Die Farbe folgt dem
-  // Text: passt er zu keiner Notiz mehr, gilt die Farbe von „Custom“.
+  // Beim Tippen gebündelt sichern, beim Schliessen sofort.
   note.addEventListener('input', () => {
     clearTimeout(noteSaveTimer)
     pendingNoteSave = () => {
@@ -171,47 +168,7 @@ export function openStatusMenu (anchor, key, onClose) {
     }
   })
   menu.appendChild(note)
-
-  // Vorlagen: Klick ersetzt meine Notiz, übernimmt die Farbe. „Custom“ ist der
-  // Standard (frei getippter Text). Als Liste mit vollem Text; bei vielen scrollt nur die Liste.
-  const entries = noteTemplates().filter((t) => t && (t.custom || t.text))
-  if (entries.length) {
-    menu.appendChild(el('div', 'sm-label', 'Vorlagen'))
-    const list = el('div', 'templates')
-    for (const t of entries) {
-      const item = el('button', 'template')
-      item.type = 'button'
-      item.title = t.custom ? 'Eigenen Text ins Notizfeld schreiben' : t.text
-      item.style.setProperty('--st-color', validColor(t.color))
-      const dot = el('span', 'swatch')
-      dot.style.setProperty('--st-color', validColor(t.color))
-      const tick = icon(ICONS.check)
-      tick.classList.add('tick')
-      item.append(dot, el('span', 'template-text', t.custom ? t.text || 'Custom' : t.text), tick)
-      syncers.push(() => {
-        const current = note.value.trim()
-        const isCustomNote = !!current && !entries.some((x) => !x.custom && x.text.trim() === current)
-        item.classList.toggle('on', t.custom ? isCustomNote : current === t.text.trim())
-      })
-      item.addEventListener('click', () => {
-        if (t.custom) {
-          // Eigener Text: Farbe des Standards übernehmen und ins Feld schreiben.
-          if (note.value.trim()) setOwnNote(key, note.value, validColor(t.color))
-          note.focus()
-          note.select()
-          return
-        }
-        clearTimeout(noteSaveTimer)
-        pendingNoteSave = null
-        setOwnNote(key, t.text, validColor(t.color))
-        note.value = t.text
-        sync()
-        flashSaved()
-      })
-      list.appendChild(item)
-    }
-    menu.appendChild(list)
-  }
+  growToDouble(note)
 
   const foot = el('div', 'sm-foot')
   const done = el('button', 'btn btn-primary sm-done', 'Fertig')

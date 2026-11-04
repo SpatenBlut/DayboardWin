@@ -175,9 +175,9 @@ button.tt-th:hover,
 .tt-row > .tt-key { overflow: visible; } /* sonst schneidet die Zelle den Leuchtring des Punkts ab */
 .tt-key > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .tt-key { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--key); font-variant-numeric: tabular-nums; }
-.tt-new-dot { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: transparent; }
-.tt-row.is-new .tt-new-dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.tt-row.is-new .tt-summary { font-weight: 650; }
+.tt-unread-dot { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: transparent; }
+.tt-row.is-unread .tt-unread-dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.tt-row.is-unread .tt-summary { font-weight: 650; }
 
 .tt-title { display: flex; align-items: baseline; gap: 8px; }
 .tt-summary { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
@@ -209,8 +209,6 @@ button.tt-th:hover,
 .tt-status { font-size: 12px; }
 .tt-own { overflow: visible; }
 .tt-note { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-.tt-note:not(.ai)::before { content: ""; flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--note-color, transparent); }
-.tt-note:empty::before { display: none; }
 .tt-note > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .tt-note.ai { color: var(--text); }
 .tt-ai-mark { color: #c79bff; }
@@ -273,13 +271,13 @@ button.tt-th:hover,
   font: inherit;
   font-size: 12.5px;
   line-height: 1.45;
-  resize: vertical;
+  resize: none;
   outline: none;
 }
 .tt-note-input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
 .tt-note-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .tt-note-list:empty { display: none; }
-.tt-note-item { padding: 7px 10px; border-radius: 9px; border-left: 3px solid var(--note-color, var(--line)); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+.tt-note-item { padding: 7px 10px; border-radius: 9px; border-left: 3px solid var(--line); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
 .tt-note-item.ai { border-left-color: #c79bff; }
 .tt-note-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; font-size: 11px; }
 .tt-note-by { color: var(--muted); font-weight: 600; }
@@ -392,7 +390,7 @@ button.tt-th:hover,
 
 /* @-Erwähnung: Vorschläge über dem Kommentarfeld */
 .tt-composer { position: relative; }
-.tt-mention-list { position: absolute; left: 18px; bottom: calc(100% - 6px); z-index: 20; display: flex; flex-direction: column; min-width: 260px; max-width: calc(100% - 36px); padding: 4px; border-radius: 12px; background: var(--pop-bg); border: 1px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45); backdrop-filter: blur(18px); }
+.tt-mention-list { position: absolute; left: 18px; bottom: calc(100% - 6px); z-index: 20; display: flex; flex-direction: column; min-width: 260px; max-width: calc(100% - 36px); padding: 4px; border-radius: 12px; background: linear-gradient(var(--pop-bg), var(--pop-bg)), var(--bg); border: 1px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45); }
 .tt-mention-list[hidden] { display: none; }
 .tt-mention-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 10px; border: none; border-radius: 8px; background: none; color: var(--text); font-size: 12.5px; text-align: left; cursor: pointer; }
 .tt-mention-item.active, .tt-mention-item:hover { background: var(--hover); }

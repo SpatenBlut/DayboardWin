@@ -368,12 +368,12 @@ ui/
   js/
     main.js           Start, Laden/Aktualisieren, Fensterknöpfe, Tastatur, Update-Hinweis
     api.js            Bridge-Client (call/on) + api-Objekt mit allen Methoden
-    state.js          gemeinsamer Zustand, Ticket-Einträge und Notizen, Todos, Vorlagen, dataChanged/onData
+    state.js          gemeinsamer Zustand, Ticket-Einträge und Notizen, Todos, dataChanged/onData
     hub.js            Reiter, Kacheln (TOOLS), Ansichten (VIEWS)
     tickets.js        openTicket, prioClass, statusChip – von Werkzeug und Desktop benutzt
     tickets-tool.js   Werkzeug „Tickets“: Liste, Detail, Kommentare
     ticket-notes.js   Notizen-Abschnitt im Ticket
-    ticket-status-menu.js  Status-Menü mit „Meine Notiz“ und Vorlagen
+    ticket-status-menu.js  Status-Menü mit „Meine Notiz“
     ticket-auto-status.js  Status automatisch aus Jira-Kommentaren; räumt erledigte Tickets ab (clearResolved)
     ai-chat.js        KI-Chat (lokal oder Cloud)
     ticket-ai.js      Ticket-KI (nur lokal) und Ausführung der erlaubten Aktionen
@@ -381,7 +381,7 @@ ui/
     desktop.js / desktop-widgets.js  Reiter „Desktop“: Fenster-Manager und Inhalte
     weekly-report.js  Kacheln Wochenbericht und Tagesbericht
     hub-layout.js     Anordnung der Kacheln (config.json „hubLayout“)
-    hub-edit.js       Bearbeitungsmodus: Knöpfe auf den Kacheln und Ziehen
+    hub-edit.js       Bearbeitungsmodus: Knöpfe auf den Kacheln, Vorschau zum Hinzufügen und Ziehen
     tasks.js          „Deine Aufgaben“: Kachel, Dialog, Fenster, KI-Liste (config.json „aiTasks“)
     notifications.js  Glocke mit Benachrichtigungen
     settings.js       Einstellungen: Seiten aufbauen, öffnen, speichern
@@ -434,23 +434,18 @@ Titelleiste („… NICHT gespeichert“).
 
 - **Status-Menü** (`openStatusMenu` in `ticket-status-menu.js`): Stati als Kacheln,
   Feld „Meine Notiz“ (Speichern entprellt 300 ms, sofort bei Blur/Schliessen über
-  `flushPendingNote`), Vorlagen (setzen Text **und** Farbe). Es ändert immer nur die
-  neueste eigene Notiz, nie eine der KI.
+  `flushPendingNote`). Es ändert immer nur die neueste eigene Notiz, nie eine der KI.
 - **Notizen** (`ticket-notes.js`, Helfer `addNote`, `updateNote`, `removeNote`,
   `ownNoteOf`, `setOwnNote` in `state.js`): beliebig viele Einträge je Ticket, mit
   Datum und Herkunft (ich / ✦ KI). Die Spalte „Notiz“ zeigt die neueste.
 - **notifications.js**: Glocke mit Zähler (max. „99+“), Liste, „Alle
   gelesen“, „Alle löschen“; Klick öffnet das Ticket.
-- **settings.js**: Seitenleiste. Stati und Vorlagen werden in
-  Entwürfen (`statusDraft`, `templateDraft`) bearbeitet und erst mit
+- **settings.js**: Seitenleiste. Stati werden im
+  Entwurf (`statusDraft`) bearbeitet und erst mit
   „Speichern“ übernommen. Status-IDs bleiben beim Bearbeiten unverändert,
   weil die Ticket-Einträge auf sie verweisen. Nach dem Speichern werden
-  Refresh-Timer neu gestartet und alles neu geladen; geänderte Stati und Vorlagen
-  erscheinen sofort, ohne auf Jira zu warten. **Vorlagen umbenennen/umfärben:**
-  Notizen speichern den Vorlagentext, nicht die ID. `carryTemplateChanges`
-  (`settings-lists.js`; auf dem Mac gleichnamig in `AppState`) überträgt Text und
-  Farbe auf alle Notizen, die noch dem alten Text entsprechen (ohne
-  Gross-/Kleinschreibung und Leerraum); entfernte Vorlagen lassen Notizen stehen.
+  Refresh-Timer neu gestartet und alles neu geladen; geänderte Stati
+  erscheinen sofort, ohne auf Jira zu warten.
   Die Seite *Info* zeigt Version, „Nach Updates suchen“ und den Datenordner.
 - **popover.js**: höchstens ein Popover gleichzeitig; positioniert sich unter
   dem Anker oder am Mauspunkt und klappt am Fensterrand um; schliesst bei
@@ -583,7 +578,7 @@ und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebS
 | `calendar.range` | von, bis (ISO) | `{ ok, items | error }` – Termine eines frei gewählten Zeitraums |
 | `desktop.get` / `desktop.set` | – / Objekt | `{ windows: [...] }` / `{ok}` |
 | `tickets.list` | mode (`queue`/`open`/`done`/`search`), Suchtext | `{ ok, total, items | error }` – höchstens 200, neueste zuerst |
-| `tickets.detail` | key | `{ ok, ticket | error }` – mit `description`, `comments` (`public`, `mine`), `history`, `attachments` |
+| `tickets.detail` | key | `{ ok, ticket | error }` – mit `description`, `comments` (`public`, `mine`), `history`, `attachments`, `participants` (`name`, `display`, `email`, `role`; Melder zuerst, für die Vorschläge nach „@“) |
 | `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API |
 | `tickets.approvals` | Array von keys | `{ ok, approvals: { key: [ { name, decision, approvers:[{name, decision}], completed } ] } }` – höchstens 6 Abrufe gleichzeitig |
 | `tickets.image` | URL (nur eigenes Jira) | `{ ok, dataUrl | error }` – Bild mit Token geladen, höchstens 10 MB, kein SVG |
@@ -592,7 +587,7 @@ und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebS
 | `ai.webOpen` | URL | öffnet in Firefox, sonst im Standardbrowser |
 | `ticketai.chat` / `.stop` | Text, Verlauf, Optionen / – | `{ ok, text, sources, actions, … }` – nur lokal |
 | `ticketai.summary` / `.note` | key | `{ ok, text }` – Entwurf, gespeichert wird in der UI |
-| `ticketai.tasks` | `{ issues, meetings }` | `{ ok, tasks: [{ text, ticket }] }` – Liste für „Deine Aufgaben“, in die Todos schreibt die UI |
+| `ticketai.tasks` | `{ issues, meetings }` | `{ ok, tasks: [{ text, ticket }] }` – Liste für „Deine Aufgaben“; liest dafür die neuesten Kommentare von höchstens 30 Tickets, in die Todos schreibt die UI |
 | `ai.prompts` / `ai.promptSet` | – / id, Text (leer = Standard) | `{ ok, prompts }` – Standard-Prompts und eigene Fassungen aus `ai.json` |
 | `tickets.resolved` | Schlüssel | `{ ok, keys }` – welche davon in Jira erledigt sind; so räumt `ticket-auto-status.js` Status, Notizen und KI-Aufgaben erledigter Tickets ab |
 | `ticketai.chatList` / `.chatGet` / `.chatSave` / `.chatDelete` | – / id / Chat / id | Chats im Ordner `ticket-ai\chats` |
@@ -828,9 +823,8 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
     { "id": "todo", "label": "Erledigen", "menu": "Muss ich erledigen", "color": "#e0655d", "sortLast": false },
     { "id": "waiting", "label": "Warten", "menu": "Ich warte", "color": "#4cbf8c", "sortLast": true }
   ],
-  "noteTemplates": [
-    { "text": "abholbereit", "color": "#4cbf8c" }
-  ],
+  "ticketListSort": { "col": "own", "dir": 1 }, // Sortierung der Ticketliste, bleibt über Neustart und Update
+  "unreadSince": "2026-11-04T12:00:00.000Z",    // erst was danach kam, zählt als ungelesen
   "ticketSort": [
     { "key": "priority", "on": true, "reverse": false }
     // …
@@ -846,7 +840,7 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
     "status": "waiting",
     "auto": { "ai": true, "reason": "Liegt bei mir", "at": "2026-11-04T08:35:01.746Z" },
     "notes": [
-      { "id": "…", "text": "warten auf NB rückgabe", "by": "me", "at": "2026-11-04T08:00:00.000Z", "color": "#d9a548" },
+      { "id": "…", "text": "warten auf NB rückgabe", "by": "me", "at": "2026-11-04T08:00:00.000Z" },
       { "id": "…", "text": "Zertifikat prüfen", "by": "ai", "at": "2026-11-04T09:00:00.000Z" }
     ],
     "note": "Zertifikat prüfen",
@@ -855,10 +849,15 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
 }
 ```
 
-`notes` (Windows, seit 3.12.0): die neueste zuletzt, `by` ist `me` oder `ai`. `note` und
-`noteColor` bleiben als Abschrift der neuesten stehen, damit ältere Stände und die
-macOS-Fassung die Datei weiter lesen können. `aiSummary` ist die Zusammenfassung im
+`notes` (Windows, seit 3.12.0): die neueste zuletzt, `by` ist `me` oder `ai`. `note`
+bleibt als Abschrift der neuesten stehen, damit ältere Stände und die
+macOS-Fassung die Datei weiter lesen können. Farben und Vorlagen für Notizen gibt es
+seit 3.12.9 nicht mehr; alte `color`, `noteColor` und `noteTemplates` fallen beim Laden weg. `aiSummary` ist die Zusammenfassung im
 Ticket. Beim ersten Laden wird eine alte `note` zum ersten Eintrag.
+
+`read` merkt sich den zuletzt gesehenen Kommentar (seine ID, oder `opened` bei einem Ticket ohne
+Kommentar). `isUnread` in `state.js` entscheidet damit über den leuchtenden Punkt: Er zeigt einen
+fremden Kommentar oder ein neues Ticket, solange das Ticket nicht geöffnet wurde.
 
 `status` ist die **ID** eines Eintrags aus `ownStatuses`. Ist der Status in
 den Einstellungen gelöscht worden, bleibt die ID erhalten und die Karte zeigt

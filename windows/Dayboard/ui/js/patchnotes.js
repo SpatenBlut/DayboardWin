@@ -7,6 +7,18 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.9',
+    date: '04.11.2026',
+    items: [
+      ['@ schlägt sofort vor', 'Schon beim @ erscheinen die Leute im Ticket: zuerst der Melder, dann wer kommentiert hat, der Bearbeiter und Erwähnte. Ab zwei Buchstaben kommt die Jira-Suche dazu. Die Liste ist jetzt auch in Apple Glass gut lesbar.'],
+      ['Deine Aufgaben liest die Tickets wirklich', 'Die KI prüft jedes Ticket auf „Waiting for support“ zuerst und liest dafür die neuesten Kommentare, auch interne und deine eigenen, sowie deine Notizen. Ein interner Hinweis wie „Bestellung übergeben“ oder deine Notiz „nb rückgabe“ ergibt keine Aufgabe zum Antworten mehr. Ist Claude gewählt, gehen auch diese Kommentare an Anthropic.'],
+      ['Werkzeuge hinzufügen mit Vorschau', 'Im Bearbeitungsmodus zeigt ein Klick auf „Werkzeug hinzufügen“ alle entfernten Kacheln als scrollbare Vorschau. Ein Klick auf eine holt sie zurück, und du bleibst im Bearbeitungsmodus.'],
+      ['Sortierung bleibt', '„Mein Status“ sortiert jetzt in der Reihenfolge aus den Einstellungen und nicht mehr nach dem Alphabet. Die gewählte Sortierung der Ticketliste bleibt auch nach Neustart und Update.'],
+      ['Leuchten heisst ungelesen', 'Der leuchtende Punkt zeigt jetzt eine ungelesene Nachricht von jemand anderem oder ein neues, noch nie geöffnetes Ticket. Sobald du das Ticket öffnest, geht er weg.'],
+      ['Notizen ohne Vorlagen und Farben', 'Die Seite „Notizen“ in den Einstellungen und die Vorlagen im Status-Menü sind weg, Notizen haben keine eigenen Farben mehr. Enter speichert eine Notiz, Shift+Enter macht eine neue Zeile. Das Feld hat keinen Griff mehr, wächst bis zur doppelten Höhe und scrollt dann.']
+    ]
+  },
+  {
     version: '3.12.8',
     date: '04.11.2026',
     items: [

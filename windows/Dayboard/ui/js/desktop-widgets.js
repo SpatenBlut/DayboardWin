@@ -5,7 +5,7 @@
 // sofort sichtbar und umgekehrt.
 
 import { api } from './api.js'
-import { state, entryOf, saveTodos, onData } from './state.js'
+import { state, entryOf, saveTodos, onData, isUnread } from './state.js'
 import { el, icon, fmtTime, dayLabel, startOfDay, validColor } from './util.js'
 import { openPopover } from './popover.js'
 import { statusChip } from './tickets.js'
@@ -270,17 +270,13 @@ function ticketsWidget (body) {
     }
     body.replaceChildren(...issues.map((issue) => {
       const row = el('div', 'dw-ticket')
-      if (Date.now() - Date.parse(issue.created || '') < DAY) row.classList.add('is-new')
+      if (isUnread(issue)) row.classList.add('is-unread')
       const entry = entryOf(issue.key)
       const main = el('div', 'dw-ticket-main')
       const top = el('div', 'dw-ticket-top')
       top.append(el('span', 'dw-key', issue.key), el('span', 'dw-ticket-who', issue.reporter || ''))
       main.append(top, el('div', 'dw-ticket-title', issue.summary))
-      if (entry.note) {
-        const note = el('div', 'dw-ticket-note', entry.note)
-        note.style.setProperty('--note-color', validColor(entry.noteColor, 'var(--faint)'))
-        main.appendChild(note)
-      }
+      if (entry.note) main.appendChild(el('div', 'dw-ticket-note', entry.note))
       row.append(main, statusChip(issue, render))
       row.title = 'Klick: im Werkzeug „Tickets“ öffnen'
       row.addEventListener('click', () => showTicketInTool(issue.key))

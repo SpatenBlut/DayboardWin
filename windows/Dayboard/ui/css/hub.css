@@ -381,9 +381,12 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
 .hub-grid.editing .hub-tile:not(.more) > :not(.tile-edit) { pointer-events: none; opacity: 0.4; }
 .hub-grid.editing .hub-tile.more { cursor: default; animation: none; user-select: none; }
 .hub-grid.editing .hub-tile.leaving { animation: none; pointer-events: none; z-index: 5; }
-.hub-more-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.hub-more-chip { padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
-.hub-more-chip:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.popover.tile-picker { width: min(460px, calc(100vw - 16px)); background: linear-gradient(var(--pop-bg), var(--pop-bg)), var(--bg); backdrop-filter: none; }
+.tile-picker-list { display: flex; flex-direction: column; gap: 10px; max-height: min(62vh, 520px); padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
+.tile-pick { flex: none; border-radius: calc(var(--radius) + 8px); outline: 2px solid transparent; outline-offset: 1px; cursor: pointer; transition: outline-color 0.15s, transform 0.2s var(--spring); }
+.tile-pick:hover, .tile-pick:focus-visible { outline-color: var(--accent); }
+.tile-pick:active { transform: scale(0.985); }
+.tile-pick .hub-tile { width: 100%; min-height: 118px; animation: none; box-shadow: none; }
 .hub-grid.editing .hub-tile.dragging { z-index: 20; cursor: grabbing; animation: none; transition: none; box-shadow: var(--shadow-lift); opacity: 0.94; }
 .hub-grid.has-drag { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) {

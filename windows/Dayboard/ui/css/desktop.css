@@ -134,11 +134,10 @@
 .dw-ticket-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .dw-ticket-top { display: flex; align-items: baseline; gap: 8px; font-size: 11.5px; }
 .dw-key { color: var(--key); font-weight: 650; }
-.dw-ticket.is-new .dw-key::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
+.dw-ticket.is-unread .dw-key::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
 .dw-ticket-who { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dw-ticket-title { font-size: 12.8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dw-ticket-note { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dw-ticket-note::before { content: ""; flex: 0 0 6px; height: 6px; border-radius: 50%; background: var(--note-color); }
 
 /* ---- Todos */
 

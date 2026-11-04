@@ -37,7 +37,7 @@ export async function generateTasks () {
   run.error = ''
   dataChanged()
   try {
-    const issues = state.issues.map(({ key, summary, assignee, priority, created, due, lastComment }) => ({ key, summary, assignee, priority, created, due, lastComment }))
+    const issues = state.issues.map(({ key, summary, status, assignee, priority, created, due, lastComment }) => ({ key, summary, status, assignee, priority, created, due, lastComment }))
     const res = await api.ticketAiTasks({ issues, meetings: todayMeetings() })
     if (!res.ok) throw new Error(res.error)
     const doneToday = new Set(state.todos.filter((t) => t.ai && t.done && sameDay(t.created)).map((t) => norm(t.text)))
@@ -86,7 +86,7 @@ function aiButton (label) {
   const btn = el('button', 'btn btn-ghost tasks-ai', run.busy ? 'KI erstellt die Liste …' : label)
   btn.type = 'button'
   btn.disabled = run.busy
-  btn.title = 'Die KI (Modell aus Einstellungen → KI) liest deine offenen Tickets, Notizen, Termine und Todos. Ist Claude gewählt, gehen sie an Anthropic.'
+  btn.title = 'Die KI (Modell aus Einstellungen → KI) liest deine offenen Tickets samt Kommentaren, Notizen, Termine und Todos. Ist Claude gewählt, gehen sie an Anthropic.'
   btn.addEventListener('click', (e) => {
     e.stopPropagation()
     generateTasks()
@@ -198,7 +198,7 @@ export function openTasksDialog () {
   const body = el('div', 'tasks-body')
   const panel = tasksPanel(body)
 
-  const auto = switchRow('tasks-auto', 'Jeden Tag automatisch erstellen', 'Beim ersten Abruf des Tages. Die lokale KI lädt dafür ihr Modell; ist Claude gewählt, gehen Tickets, Notizen und Termine an Anthropic.', !!state.config?.aiTasks?.auto)
+  const auto = switchRow('tasks-auto', 'Jeden Tag automatisch erstellen', 'Beim ersten Abruf des Tages. Die lokale KI lädt dafür ihr Modell; ist Claude gewählt, gehen Tickets samt Kommentaren, Notizen und Termine an Anthropic.', !!state.config?.aiTasks?.auto)
   auto.classList.add('tasks-auto')
   auto.querySelector('input').addEventListener('change', (e) => saveConfig({ aiTasks: { ...state.config?.aiTasks, auto: e.target.checked } }))
 

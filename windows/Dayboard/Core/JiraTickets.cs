@@ -126,7 +126,46 @@ public sealed partial class JiraClient
         var me = await CurrentUser();
         detail["comments"] = await Comments(key, f, me, users);
         detail["history"] = History(issue);
+        detail["participants"] = Participants(f, users, me);
         return detail;
+    }
+
+    /// <summary>
+    /// Wer im Ticket vorkommt, für die Vorschläge nach „@“: zuerst der Melder, dann wer
+    /// kommentiert hat (neueste zuerst), der Bearbeiter und wer erwähnt wurde. Ohne einen selbst.
+    /// </summary>
+    private static JsonArray Participants(JsonNode? f, IReadOnlyDictionary<string, string> mentioned, (string Name, string Key)? me)
+    {
+        var list = new JsonArray();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string name, string display, string email, string role)
+        {
+            if (name.Length == 0 || !seen.Add(name)) return;
+            if (me is { } self && string.Equals(name, self.Name, StringComparison.OrdinalIgnoreCase)) return;
+            var shown = display.Length > 0 ? display : name;
+            UserNames[name] = shown;
+            list.Add(new JsonObject { ["name"] = name, ["display"] = shown, ["email"] = email, ["role"] = role });
+        }
+        void AddUser(JsonNode? user, string role)
+        {
+            if (user is not null && user.Bool(true, "active")) Add(user.Str("name"), user.Str("displayName"), user.Str("emailAddress"), role);
+        }
+
+        AddUser(f.At("reporter"), "Melder");
+        foreach (var comment in (f.At("comment", "comments") as JsonArray ?? new JsonArray()).Reverse()) AddUser(comment.At("author"), "Kommentar");
+        AddUser(f.At("assignee"), "Bearbeiter");
+        foreach (var (name, display) in mentioned) Add(name, display, "", "Erwähnt");
+        return list;
+    }
+
+    /// <summary>Nur der Verlauf eines Tickets, samt „intern“ und „von mir“: leichter als <see cref="TicketDetail"/>.</summary>
+    public async Task<JsonArray> Conversation(string key, (string Name, string Key)? me)
+    {
+        if (!IsIssueKey(key)) throw new Exception($"Ungültige Ticketnummer: {key}");
+        var issue = await GetJson($"{_baseUrl}/rest/api/2/issue/{key}?fields=comment");
+        var f = issue["fields"];
+        var users = await ResolveMentions((f.At("comment", "comments") as JsonArray ?? new JsonArray()).Select(c => c.Str("body")));
+        return await Comments(key, f, me, users);
     }
 
     /// <summary>

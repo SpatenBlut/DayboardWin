@@ -150,7 +150,6 @@
 
 [data-style="glass"] .set-card,
 [data-style="glass"] .sm-status,
-[data-style="glass"] .templates,
 [data-style="glass"] .status-note {
   background: color-mix(in srgb, var(--lg-hue) 6%, transparent);
   border-color: transparent;
@@ -159,7 +158,6 @@
 [data-style="glass"] .set-card { border-radius: 18px; }
 [data-style="glass"] .sm-status { border-radius: 12px; }
 [data-style="glass"] .sm-status.on { background: color-mix(in srgb, var(--st-color) 22%, transparent); box-shadow: inset 0 0 0 1px var(--st-color); }
-[data-style="glass"] .templates,
 [data-style="glass"] .status-note { border-radius: 14px; }
 [data-style="glass"] .key { font-family: var(--font-apple); font-weight: 600; letter-spacing: 0; }
 [data-style="glass"] .prio,

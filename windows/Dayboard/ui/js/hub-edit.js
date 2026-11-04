@@ -3,7 +3,7 @@
 // Kacheln und das Ziehen; ein- und ausschalten tut hub.js.
 
 import { el, icon } from './util.js'
-import { openPopover, menuItem, menuHead } from './popover.js'
+import { openPopover, closePopover, isPopoverOpen, menuItem, menuHead } from './popover.js'
 import { SIZES, fieldOn, setField, changeTile } from './hub-layout.js'
 
 const CLOSE_ICON = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
@@ -71,6 +71,35 @@ export function addTile (grid, id, redraw) {
     changeTile(id, { hidden: false })
     redraw()
   }, id)
+}
+
+/** Vorschau aller entfernten Kacheln, scrollt bei vielen. Die Wahl schliesst nur die Vorschau, das Bearbeiten läuft weiter. */
+export function openTilePicker (anchor, items, onPick) {
+  if (isPopoverOpen('tile-picker')) return closePopover()
+  const box = el('div')
+  box.appendChild(menuHead('Werkzeug hinzufügen'))
+  const list = el('div', 'tile-picker-list')
+  for (const { id, title, preview } of items) {
+    const pick = el('div', 'tile-pick')
+    pick.tabIndex = 0
+    pick.setAttribute('role', 'button')
+    pick.setAttribute('aria-label', `${title} hinzufügen`)
+    preview.inert = true
+    pick.appendChild(preview)
+    const choose = () => {
+      closePopover()
+      onPick(id)
+    }
+    pick.addEventListener('click', choose)
+    pick.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      choose()
+    })
+    list.appendChild(pick)
+  }
+  box.appendChild(list)
+  openPopover(box, { anchor, className: 'tile-picker' })
 }
 
 function fieldsMenu (anchor, id, title, fields, redraw) {

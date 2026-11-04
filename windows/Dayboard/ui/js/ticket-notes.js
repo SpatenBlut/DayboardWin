@@ -4,7 +4,7 @@
 
 import { api } from './api.js'
 import { notesOf, addNote, updateNote, removeNote } from './state.js'
-import { el, fmtShortDate, fmtTime, relativeTime, validColor } from './util.js'
+import { el, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
 
 // Überleben ein Neuzeichnen des Tickets (Abruf im Hintergrund): Angefangenes bleibt stehen.
 const drafts = new Map() // Schlüssel → Text der neuen Notiz
@@ -13,7 +13,6 @@ const writing = new Set() // Schlüssel, zu denen die KI gerade schreibt
 
 function noteRow (key, note, paint, changed) {
   const row = el('div', `tt-note-item${note.by === 'ai' ? ' ai' : ''}`)
-  row.style.setProperty('--note-color', validColor(note.color, 'var(--line)'))
   const head = el('div', 'tt-note-head')
   head.appendChild(note.by === 'ai' ? el('span', 'tt-ai-mark', '✦ KI') : el('span', 'tt-note-by', 'Ich'))
   const when = note.at ? new Date(note.at) : null
@@ -43,7 +42,7 @@ function noteRow (key, note, paint, changed) {
       paint()
     }
     area.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); finish() }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish() }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); abort() }
     })
     const save = el('button', 'btn btn-primary', 'Speichern')
@@ -55,6 +54,7 @@ function noteRow (key, note, paint, changed) {
     const actions = el('div', 'tt-note-actions')
     actions.append(cancel, save)
     row.append(head, area, actions)
+    growToDouble(area)
     setTimeout(() => { if (area.isConnected) area.focus() }, 0)
     return row
   }
@@ -136,7 +136,7 @@ export function notesSection (key, changed = () => {}) {
     add.autocomplete = 'off'
     const area = el('textarea', 'tt-note-input')
     area.rows = 1
-    area.placeholder = 'Neue Notiz …  (Strg+Enter speichert, bleibt nur bei dir)'
+    area.placeholder = 'Neue Notiz …  (Enter speichert, bleibt nur bei dir)'
     area.setAttribute('aria-label', 'Neue Notiz')
     area.value = drafts.get(key) || ''
     const save = el('button', 'btn btn-ghost', 'Hinzufügen')
@@ -158,12 +158,13 @@ export function notesSection (key, changed = () => {}) {
       section.querySelector('.tt-note-add textarea')?.focus()
     }
     area.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
     })
     add.addEventListener('submit', (e) => { e.preventDefault(); submit() })
     add.append(area, save)
 
     section.replaceChildren(head, add, list)
+    growToDouble(area)
   }
   paint()
   return section

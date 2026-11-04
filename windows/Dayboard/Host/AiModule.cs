@@ -49,16 +49,15 @@ internal static class AiModule
                     var (text, examples) = await LocalAi.Reply(ticket);
                     return new JsonObject { ["ok"] = true, ["text"] = text, ["examples"] = examples };
                 }
-                // Eigener Status per KI: Ticket samt Kommentaren frisch aus Jira, Stati und Notizen aus der Config,
+                // Eigener Status per KI: Ticket samt Kommentaren frisch aus Jira, Stati aus der Config,
                 // deine bisherigen Entscheidungen von der Oberfläche (LocalAi.SuggestStatus).
                 case "ai.status":
                 {
                     var config = ConfigService.Load();
                     var ticket = await new JiraClient(config).TicketDetail(Arg(0));
                     var statuses = config["ownStatuses"] as JsonArray ?? new JsonArray();
-                    var notes = config["noteTemplates"] as JsonArray ?? new JsonArray();
                     var hints = args.Count > 1 && args[1] is JsonObject h ? (JsonObject)h.DeepClone() : new JsonObject();
-                    var result = await LocalAi.SuggestStatus(ticket, statuses, notes, hints);
+                    var result = await LocalAi.SuggestStatus(ticket, statuses, hints);
                     result["ok"] = true;
                     return result;
                 }

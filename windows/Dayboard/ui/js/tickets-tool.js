@@ -6,8 +6,8 @@
 // der Ticket-KI; gesendet wird nur, was hier jemand von Hand abschickt.
 
 import { api } from './api.js'
-import { state, entryOf, statusDef, notesOf, setEntry, onData } from './state.js'
-import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, validColor } from './util.js'
+import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged } from './state.js'
+import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
 import { onView, currentView, showView } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { isPopoverOpen } from './popover.js'
@@ -15,13 +15,18 @@ import { initSegmented } from './segmented.js'
 import { notesSection } from './ticket-notes.js'
 import { openInTicketAi } from './ticket-ai.js'
 
-const DAY = 86_400_000
-
 const MODES = [
   { id: 'queue', label: 'Queue', hint: 'Deine Queue – dieselben Tickets wie auf dem Desktop' },
   { id: 'open', label: 'Alle offenen', hint: 'Alle offenen Tickets im Projekt' },
   { id: 'done', label: 'Erledigt', hint: 'Deine Tickets, in den letzten 14 Tagen erledigt' }
 ]
+
+/** Stelle in der Liste der Einstellungen; ohne Status zählt „Kein Status“, ein gelöschter Status ganz hinten. */
+function ownStatusRank (issue) {
+  const id = entryOf(issue.key).status
+  const rank = ownStatuses().findIndex((s) => (id ? s.id === id : s.default))
+  return rank < 0 ? Infinity : rank
+}
 
 /** Spalten der Liste; sort: Wert zum Sortieren (fehlt = nicht sortierbar). */
 const COLUMNS = [
@@ -31,7 +36,7 @@ const COLUMNS = [
   { id: 'assignee', label: 'Bearbeiter', sort: (i) => (i.assignee || '~').toLocaleLowerCase('de-CH') },
   { id: 'status', label: 'Jira-Status', sort: (i) => i.status || '' },
   { id: 'approval', label: 'Freigabe', sort: (i) => APPROVAL_RANK[approvalOf(i.key)?.state] ?? 9 },
-  { id: 'own', label: 'Mein Status', sort: (i) => statusDef(entryOf(i.key).status)?.label || '~' },
+  { id: 'own', label: 'Mein Status', sort: ownStatusRank },
   { id: 'note', label: 'Notiz' },
   { id: 'priority', label: 'Prio', sort: (i) => PRIO_RANK[(i.priority || '').toLowerCase()] ?? 9 },
   { id: 'created', label: 'Erstellt', sort: (i) => Date.parse(i.created || '') || 0 },
@@ -51,7 +56,6 @@ const view = {
   loadedAt: 0,
   loading: false,
   error: '',
-  sort: { col: 'created', dir: -1 },
   approvals: new Map(), // Schlüssel → Freigaben (Liste), nachgeladen
   selected: null, // Schlüssel des offenen Tickets
   detail: null,
@@ -148,6 +152,8 @@ async function loadDetail (key) {
   view.selected = key
   view.detail = null
   view.detailError = ''
+  // Auch die anderen Anzeigen sollen nicht mehr leuchten.
+  if (markRead(view.items.find((i) => i.key === key))) dataChanged()
   renderList()
   renderDetail()
   try {
@@ -229,8 +235,6 @@ function closeDetail () {
 
 /* -------------------------------------------------------------- liste */
 
-const isNew = (issue) => Date.now() - Date.parse(issue.created || '') < DAY
-
 function matchesFilter (issue) {
   const terms = view.filter.toLocaleLowerCase('de-CH').split(/\s+/).filter(Boolean)
   if (!terms.length) return true
@@ -240,12 +244,20 @@ function matchesFilter (issue) {
   return terms.every((t) => text.includes(t))
 }
 
+/** Die gewählte Sortierung steht in der Config, sie bleibt über Neustart und Update. */
+function currentSort () {
+  const saved = state.config?.ticketListSort
+  const known = COLUMNS.some((c) => c.id === saved?.col && c.sort)
+  return known ? { col: saved.col, dir: saved.dir < 0 ? -1 : 1 } : { col: 'created', dir: -1 }
+}
+
 function sortedItems () {
-  const col = COLUMNS.find((c) => c.id === view.sort.col) || COLUMNS.find((c) => c.id === 'created')
+  const sort = currentSort()
+  const col = COLUMNS.find((c) => c.id === sort.col)
   return view.items
     .filter(matchesFilter)
     .map((issue, index) => ({ issue, index, value: col.sort(issue) }))
-    .sort((a, b) => (a.value < b.value ? -1 : a.value > b.value ? 1 : a.index - b.index) * view.sort.dir)
+    .sort((a, b) => (a.value < b.value ? -1 : a.value > b.value ? 1 : a.index - b.index) * sort.dir)
     .map((x) => x.issue)
 }
 
@@ -266,7 +278,6 @@ function noteCell (issue) {
     cell.title = `Notiz der Ticket-KI: ${newest.text}${more}`
     cell.append(el('span', 'tt-ai-mark', '✦'), el('span', null, newest.text))
   } else {
-    cell.style.setProperty('--note-color', validColor(newest.color, 'var(--faint)'))
     cell.appendChild(el('span', null, newest.text))
     cell.title = `${newest.text}${more}`
   }
@@ -278,11 +289,15 @@ function row (issue) {
   node.setAttribute('role', 'row')
   node.dataset.key = issue.key
   node.tabIndex = -1
-  if (isNew(issue)) node.classList.add('is-new')
-  if (issue.key === view.selected) node.classList.add('selected')
+  // Kommt ein Kommentar, während das Ticket offen ist, ist er gleich gelesen.
+  if (issue.key === view.selected) {
+    markRead(issue)
+    node.classList.add('selected')
+  }
+  if (isUnread(issue)) node.classList.add('is-unread')
 
   const key = el('span', 'tt-key')
-  key.append(el('span', 'tt-new-dot'), el('span', null, issue.key))
+  key.append(el('span', 'tt-unread-dot'), el('span', null, issue.key))
   const title = el('span', 'tt-title')
   title.append(el('span', 'tt-summary', issue.summary))
   if (issue.type) title.appendChild(el('span', 'tt-type', issue.type))
@@ -317,21 +332,24 @@ function row (issue) {
 function header () {
   const head = el('div', 'tt-row tt-head')
   head.setAttribute('role', 'row')
+  const sort = currentSort()
   for (const col of COLUMNS) {
     const cell = el(col.sort ? 'button' : 'span', `tt-th tt-col-${col.id}`)
     cell.append(el('span', null, col.label))
     if (col.sort) {
       cell.type = 'button'
       cell.title = 'Sortieren'
-      if (view.sort.col === col.id) {
+      if (sort.col === col.id) {
         cell.classList.add('sorted')
-        cell.appendChild(icon(view.sort.dir < 0 ? ICONS.down : ICONS.up))
+        cell.appendChild(icon(sort.dir < 0 ? ICONS.down : ICONS.up))
       }
       cell.addEventListener('click', () => {
-        view.sort = view.sort.col === col.id
-          ? { col: col.id, dir: -view.sort.dir }
-          // Daten und Prio zuerst absteigend/wichtigste, Texte aufsteigend
-          : { col: col.id, dir: ['created', 'updated', 'key'].includes(col.id) ? -1 : 1 }
+        saveConfig({
+          ticketListSort: sort.col === col.id
+            ? { col: col.id, dir: -sort.dir }
+            // Daten und Prio zuerst absteigend/wichtigste, Texte aufsteigend
+            : { col: col.id, dir: ['created', 'updated', 'key'].includes(col.id) ? -1 : 1 }
+        })
         renderList()
       })
     }
@@ -543,10 +561,13 @@ function timeline (t) {
 }
 
 /**
- * @-Erwähnungen im Kommentarfeld: „@ma“ tippen zeigt passende Jira-Benutzer,
- * Pfeiltasten wählen, Enter/Tab/Klick übernimmt „@Anzeigename“. Beim Senden wird
+ * @-Erwähnungen im Kommentarfeld: „@“ zeigt sofort die Leute im Ticket (Melder zuerst),
+ * mit jedem Buchstaben passende, ab zwei Buchstaben auch aus der Jira-Suche. Pfeiltasten
+ * wählen, Enter/Tab/Klick übernimmt „@Anzeigename“. Beim Senden wird
  * daraus [~benutzername] – so taggt Jira die Person wirklich (Benachrichtigung).
  */
+const MAX_MENTIONS = 8
+
 function mentionPicker (text, t) {
   const chosen = new Map() // Anzeigename → Benutzername
   const list = el('div', 'tt-mention-list')
@@ -583,7 +604,7 @@ function mentionPicker (text, t) {
       const item = el('button', `tt-mention-item${i === active ? ' active' : ''}`)
       item.type = 'button'
       item.setAttribute('role', 'option')
-      item.append(el('b', null, user.display), el('span', 'tt-muted', user.email || user.name))
+      item.append(el('b', null, user.display), el('span', 'tt-muted', [user.role, user.email || user.name].filter(Boolean).join(' · ')))
       // mousedown statt click: das Textfeld behält den Fokus.
       item.addEventListener('mousedown', (e) => { e.preventDefault(); pick(user) })
       list.appendChild(item)
@@ -593,17 +614,24 @@ function mentionPicker (text, t) {
 
   text.addEventListener('input', () => {
     const before = text.value.slice(0, text.selectionStart)
-    const m = /(^|\s)@([^\s@[\]]{2,30})$/.exec(before)
+    const m = /(^|\s)@([^\s@[\]]{0,30})$/.exec(before)
     if (!m) return close()
     clearTimeout(timer)
     range = { start: before.length - m[2].length - 1, end: before.length }
     const mine = ++seq
+    const query = m[2].toLocaleLowerCase('de-CH')
+    const inTicket = (t.participants || []).filter((u) => [u.display, u.name, u.email].some((v) => (v || '').toLocaleLowerCase('de-CH').includes(query)))
+    users = inTicket.slice(0, MAX_MENTIONS)
+    active = 0
+    show()
+    if (m[2].length < 2) return
     timer = setTimeout(async () => {
       try {
         const res = await api.ticketUsers(t.key, m[2])
-        if (mine !== seq) return
-        users = res.ok ? res.users : []
-        active = 0
+        if (mine !== seq || !res.ok) return
+        const others = res.users.filter((u) => !inTicket.some((known) => known.name === u.name))
+        users = [...inTicket, ...others].slice(0, MAX_MENTIONS)
+        active = Math.min(active, Math.max(users.length - 1, 0))
         show()
       } catch (err) {
         api.log(`erwähnung suchen FEHLER: ${err.message}`)
@@ -672,15 +700,7 @@ function composer (t) {
   improve.type = 'button'
   const improveLabel = document.createTextNode('')
   improve.append(el('span', 'tt-ai-mark', '✦'), improveLabel)
-  // Wächst mit dem Text bis zur doppelten Grundhöhe (rows = 3), danach scrollt das Feld.
-  const fitHeight = () => {
-    if (!text.isConnected) return
-    text.style.height = 'auto'
-    const base = text.offsetHeight
-    const needed = text.scrollHeight + base - text.clientHeight
-    text.style.height = `${Math.min(needed, base * 2)}px`
-    text.style.overflowY = needed > base * 2 ? 'auto' : 'hidden'
-  }
+  const fitHeight = growToDouble(text)
   const updateImprove = () => {
     fitHeight()
     const empty = !text.value.trim()

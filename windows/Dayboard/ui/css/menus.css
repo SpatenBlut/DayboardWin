@@ -92,8 +92,8 @@
 .sm-status.on { border-color: var(--st-color); background: color-mix(in srgb, var(--st-color) 18%, var(--panel-2)); }
 .sm-status .swatch { width: 10px; height: 10px; flex: 0 0 10px; box-shadow: 0 0 8px color-mix(in srgb, var(--st-color) 60%, transparent); }
 .sm-status svg { margin-left: auto; flex: 0 0 auto; color: var(--st-color); }
-.sm-status .tick, .template .tick { opacity: 0; transform: scale(0.5); transition: opacity 0.15s, transform 0.2s var(--spring); }
-.sm-status.on .tick, .template.on .tick { opacity: 1; transform: none; }
+.sm-status .tick { opacity: 0; transform: scale(0.5); transition: opacity 0.15s, transform 0.2s var(--spring); }
+.sm-status.on .tick { opacity: 1; transform: none; }
 .sm-status-text { display: flex; flex-direction: column; min-width: 0; }
 .sm-status-label { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sm-status-menu { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -124,32 +124,6 @@
 
 .status-note:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
 .status-note::placeholder { color: var(--faint); }
-
-.templates { flex: 0 1 auto; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 4px; background: color-mix(in srgb, var(--bg) 30%, transparent); border: 1px solid var(--line-soft); border-radius: 11px; }
-
-.template {
-  --st-color: var(--faint);
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 7px 9px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: none;
-  color: var(--text);
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s, transform 0.15s var(--spring);
-}
-
-.template .swatch { flex: 0 0 8px; }
-.template-text { flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
-.template svg { flex: 0 0 auto; color: var(--st-color); }
-.template:hover { background: color-mix(in srgb, var(--st-color) 12%, transparent); }
-.template.on { border-color: color-mix(in srgb, var(--st-color) 50%, transparent); background: color-mix(in srgb, var(--st-color) 10%, transparent); }
-.template:active { transform: scale(0.98); }
 
 /* Ansicht-Menü: kleine Vorschau der Aufteilung */
 .split-preview { display: flex; gap: 2px; width: 30px; height: 13px; }

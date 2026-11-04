@@ -2,7 +2,7 @@
 // erhalten – Felder, die die Oberfläche nicht kennt, wandern unverändert mit.
 
 import { api } from './api.js'
-import { $, HEX_COLOR } from './util.js'
+import { $ } from './util.js'
 
 export const state = {
   config: null,
@@ -90,19 +90,19 @@ async function guarded (what, save) {
 /* ------------------------------------------------------------ ticket-status */
 
 /**
- * Notizen sind Einträge: notes = [{ id, text, by: 'me'|'ai', at, color? }], die
- * neueste zuletzt. note und noteColor bleiben als Abschrift der neuesten stehen –
- * dort lesen die kurzen Anzeigen, die KI-Gewohnheiten und die Vorlagen.
+ * Notizen sind Einträge: notes = [{ id, text, by: 'me'|'ai', at }], die neueste
+ * zuletzt. note bleibt als Abschrift der neuesten stehen – dort lesen die kurzen
+ * Anzeigen und die KI-Gewohnheiten.
  */
 const noteId = () => `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
 function notesFromFile (value) {
   const notes = Array.isArray(value.notes)
-    ? value.notes.filter((n) => n && typeof n.text === 'string' && n.text.trim()).map((n) => ({ ...n, id: n.id || noteId(), by: n.by === 'ai' ? 'ai' : 'me' }))
+    ? value.notes.filter((n) => n && typeof n.text === 'string' && n.text.trim()).map(({ color: _old, ...n }) => ({ ...n, id: n.id || noteId(), by: n.by === 'ai' ? 'ai' : 'me' }))
     : []
   if (Array.isArray(value.notes)) return notes
   // Stand von vor den Einträgen: der eine Kommentar wird die erste Notiz.
-  if (value.note) notes.push({ id: noteId(), text: value.note, by: 'me', at: null, ...(value.noteColor ? { color: value.noteColor } : {}) })
+  if (value.note) notes.push({ id: noteId(), text: value.note, by: 'me', at: null })
   return notes
 }
 
@@ -116,7 +116,8 @@ export function normalizeTicketStatus (raw) {
   for (const [key, value] of Object.entries(raw || {})) {
     if (typeof value === 'string') out[key] = { status: value, note: '', notes: [] }
     else if (value && typeof value === 'object') {
-      const entry = { ...value, status: value.status || null, notes: notesFromFile(value) }
+      const { noteColor: _old, ...rest } = value
+      const entry = { ...rest, status: value.status || null, notes: notesFromFile(value) }
       copyNewest(entry)
       out[key] = entry
     }
@@ -125,9 +126,7 @@ export function normalizeTicketStatus (raw) {
 }
 
 function copyNewest (entry) {
-  const newest = entry.notes?.at(-1)
-  entry.note = newest?.text || ''
-  entry.noteColor = newest?.color || null
+  entry.note = entry.notes?.at(-1)?.text || ''
 }
 
 export const entryOf = (key) => state.ticketStatus[key] || { status: null, note: '', notes: [] }
@@ -136,13 +135,12 @@ export function saveTicketStatus () {
   // Leere Einträge nicht mitschleppen.
   for (const [key, value] of Object.entries(state.ticketStatus)) {
     copyNewest(value)
-    if (!value.noteColor) delete value.noteColor
     if (!value.auto) delete value.auto
     if (!value.aiSummary) {
       delete value.aiSummary
       delete value.aiSummaryAt
     }
-    if (!value.status && !value.notes?.length && !value.aiSummary) delete state.ticketStatus[key]
+    if (!value.status && !value.notes?.length && !value.aiSummary && !value.read) delete state.ticketStatus[key]
   }
   return guarded('Ticket-Status', () => api.setTicketStatus(state.ticketStatus))
 }
@@ -159,33 +157,47 @@ function changeEntry (key, changes) {
   return saved
 }
 
+/* ------------------------------------------------------------ ungelesen */
+
+// read: was ich zuletzt gesehen habe, die ID des neuesten Kommentars oder „opened“ bei einem Ticket ohne Kommentar.
+const readMark = (issue) => issue.lastComment?.id || 'opened'
+
+/**
+ * Ungelesen: der neueste Kommentar ist von jemand anderem und ich habe ihn noch nicht
+ * gesehen, oder das Ticket ist neu und noch nie geöffnet. Was vor unreadSince geschah, zählt nicht.
+ */
+export function isUnread (issue) {
+  const since = Date.parse(state.config?.unreadSince || '') || Date.now()
+  const c = issue.lastComment
+  if (c?.mine) return false
+  if (Date.parse((c || issue).created || '') <= since) return false
+  return entryOf(issue.key).read !== readMark(issue)
+}
+
+/** Ticket ist offen: als gelesen merken. true, wenn es vorher ungelesen war. */
+export function markRead (issue) {
+  if (!issue || entryOf(issue.key).read === readMark(issue)) return false
+  const was = isUnread(issue)
+  setEntry(issue.key, { read: readMark(issue) })
+  return was
+}
+
 /* ------------------------------------------------------------- notizen */
 
 export const notesOf = (key) => entryOf(key).notes || []
-
-const colorOfNote = (text) => {
-  const color = noteTemplateFor(text)?.color
-  return HEX_COLOR.test(color || '') ? color : undefined
-}
 
 /** Neue Notiz, by: 'me' oder 'ai'. Eine Notiz der KI überschreibt nie eine eigene. */
 export function addNote (key, text, by = 'me') {
   const clean = (text || '').trim()
   if (!clean) return null
-  const color = colorOfNote(clean)
-  return changeEntry(key, { notes: [...notesOf(key), { id: noteId(), text: clean, by, at: new Date().toISOString(), ...(color ? { color } : {}) }] })
+  return changeEntry(key, { notes: [...notesOf(key), { id: noteId(), text: clean, by, at: new Date().toISOString() }] })
 }
 
 /** Text ändern. Was ich an einer KI-Notiz ändere, ist danach meine Notiz. */
 export function updateNote (key, id, text) {
   const clean = (text || '').trim()
-  const color = colorOfNote(clean)
   return changeEntry(key, {
-    notes: notesOf(key).map((n) => {
-      if (n.id !== id || n.text === clean) return n
-      const { color: _old, ...rest } = n
-      return { ...rest, text: clean, by: 'me', at: new Date().toISOString(), ...(color ? { color } : {}) }
-    })
+    notes: notesOf(key).map((n) => (n.id !== id || n.text === clean ? n : { ...n, text: clean, by: 'me', at: new Date().toISOString() }))
   })
 }
 
@@ -199,15 +211,14 @@ export const ownNoteOf = (key) => [...notesOf(key)].reverse().find((n) => n.by !
  * entfernt sie. Sie rückt dabei nach vorn, weil sie jetzt das Aktuellste ist.
  * Notizen der KI bleiben unberührt.
  */
-export function setOwnNote (key, text, color) {
+export function setOwnNote (key, text) {
   const clean = (text || '').trim()
   const own = ownNoteOf(key)
   const others = notesOf(key).filter((n) => n !== own)
   if (!clean) return setEntry(key, { notes: others })
-  const useColor = color || colorOfNote(clean)
-  const { color: _old, ...base } = own || { id: noteId(), by: 'me' }
+  const base = own || { id: noteId(), by: 'me' }
   const changed = !own || own.text !== clean
-  const note = { ...base, text: clean, at: changed ? new Date().toISOString() : own.at, ...(useColor ? { color: useColor } : {}) }
+  const note = { ...base, text: clean, at: changed ? new Date().toISOString() : own.at }
   return setEntry(key, { notes: [...others, note] })
 }
 
@@ -218,29 +229,18 @@ export const saveTodos = () => {
   return guarded('Todos', () => api.setTodos(state.todos))
 }
 
-/* ------------------------------------------------------------- stati/vorlagen */
+/* ------------------------------------------------------------------ stati */
 
 export const ownStatuses = () => (Array.isArray(state.config?.ownStatuses) ? state.config.ownStatuses : [])
 export const statusDef = (id) => ownStatuses().find((s) => s.id === id) || null
-export const noteTemplates = () => (Array.isArray(state.config?.noteTemplates) ? state.config.noteTemplates : [])
 
 /** Notiztext zum Vergleichen: ohne Rand, klein geschrieben. */
 export const normNote = (text) => (text || '').trim().toLocaleLowerCase('de-CH')
 
 /**
- * Passender Eintrag der Notizliste zu einem Text: die Notiz mit gleichem Text,
- * sonst „Custom“. So folgen Farbe und Sortierung immer demselben Eintrag.
- */
-export function noteTemplateFor (text) {
-  const list = noteTemplates()
-  const note = normNote(text)
-  return list.find((t) => !t.custom && normNote(t.text) === note) || list.find((t) => t.custom) || null
-}
-
-/**
- * „Kein Status“ und „Custom“ sind feste Einträge in den Listen, damit ihre
- * Stelle und Farbe einstellbar sind. Ältere Configs bekommen sie hier dazu –
- * „Kein Status“ dort, wo früher Tickets ohne Status einsortiert wurden.
+ * „Kein Status“ ist ein fester Eintrag der Liste, damit seine Stelle und Farbe
+ * einstellbar sind. Ältere Configs bekommen ihn hier dazu – dort, wo früher
+ * Tickets ohne Status einsortiert wurden.
  */
 export function ensureDefaults (cfg) {
   if (!cfg) return cfg
@@ -249,8 +249,6 @@ export function ensureDefaults (cfg) {
     const none = { id: 'none', default: true, label: 'Kein Status', menu: '', color: '#5c626d', sortLast: false }
     cfg.ownStatuses = [...statuses.filter((s) => !s.sortLast), none, ...statuses.filter((s) => s.sortLast)]
   }
-  const notes = Array.isArray(cfg.noteTemplates) ? cfg.noteTemplates : []
-  if (!notes.some((t) => t.custom)) cfg.noteTemplates = [...notes, { custom: true, text: 'Custom', color: '#8b909b' }]
   return cfg
 }
 

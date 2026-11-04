@@ -234,6 +234,8 @@ async function init () {
     api.log(`status-ablauf eingerichtet: ${state.config.ownStatuses.map((s) => s.id).join(', ')}`)
     await saveConfig()
   }
+  // Ungelesen zählt erst ab jetzt, sonst leuchten beim ersten Start alle alten Tickets.
+  if (!state.config.unreadSince) await saveConfig({ unreadSince: new Date().toISOString() })
   // Erster Start (auch nach dem Update auf den HUB): nach dem Namen fragen.
   await askNameIfMissing()
   renderTiles()

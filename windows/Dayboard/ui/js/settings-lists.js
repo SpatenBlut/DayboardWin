@@ -1,9 +1,8 @@
-// Einstellungen: Listen der Ticket-Stati und Notizen bearbeiten.
+// Einstellungen: Liste der Ticket-Stati bearbeiten.
 // Bearbeitet wird ein Entwurf; gespeichert wird er erst mit „Speichern“ (settings.js).
 
-import { api } from './api.js'
-import { state, saveTicketStatus } from './state.js'
-import { $, el, ICONS, validColor } from './util.js'
+import { state } from './state.js'
+import { $, el, ICONS } from './util.js'
 import { editRow, colorInput, textInput, smallButton, fixedLabel } from './settings-parts.js'
 
 // Stati mit Rolle setzt der HUB auch selbst (siehe applyAutoStatus).
@@ -46,61 +45,4 @@ export function renderStatusEditor (draft) {
     box.appendChild(row)
   })
   box.dataset.rendered = '1'
-}
-
-export function renderTemplateEditor (draft) {
-  const box = $('template-editor')
-  const rerender = () => renderTemplateEditor(draft)
-  box.replaceChildren()
-
-  draft.forEach((t, i) => {
-    const row = editRow(draft, i, box, rerender)
-    row.appendChild(colorInput(t.color, (v) => { t.color = v }))
-    if (t.custom) {
-      row.classList.add('fixed')
-      row.appendChild(fixedLabel('Custom', 'Standard – frei getippter Text im Kommentarfeld'))
-      box.appendChild(row)
-      return
-    }
-    row.appendChild(textInput(t.text, 'Notiztext', 'grow', (v) => { t.text = v }))
-    row.appendChild(smallButton(ICONS.x, 'Notiz entfernen', () => {
-      draft.splice(i, 1)
-      rerender()
-    }, { danger: true }))
-    box.appendChild(row)
-  })
-  box.dataset.rendered = '1'
-}
-
-/**
- * Tickets speichern den Text einer Vorlage, nicht ihre ID. Wird eine Vorlage
- * umbenannt („Mac“ → „Mac 16"“) oder umgefärbt, übernehmen alle Tickets, deren
- * Kommentar noch dem alten Text entspricht, den neuen Text und die neue Farbe.
- * Entfernte Vorlagen lassen die Kommentare stehen.
- */
-export async function carryTemplateChanges (draft) {
-  const norm = (text) => (text || '').trim().toLocaleLowerCase('de-CH')
-  const changes = new Map()
-  for (const t of draft) {
-    const text = (t.text || '').trim()
-    if (t.custom || !t._from || !norm(t._from.text) || !text) continue
-    const color = validColor(t.color)
-    if (t._from.text.trim() === text && validColor(t._from.color) === color) continue
-    changes.set(norm(t._from.text), { text, color })
-  }
-  if (!changes.size) return
-
-  let touched = 0
-  for (const entry of Object.values(state.ticketStatus)) {
-    for (const note of entry.notes || []) {
-      const change = changes.get(norm(note.text))
-      if (!change) continue
-      Object.assign(note, change)
-      touched++
-    }
-  }
-  if (touched) {
-    api.log(`vorlagen geändert: ${touched} Notiz(en) nachgezogen`)
-    await saveTicketStatus()
-  }
 }

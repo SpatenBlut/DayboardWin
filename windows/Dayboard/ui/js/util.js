@@ -176,3 +176,22 @@ export function startRowDrag (e, row, container, onDrop) {
   window.addEventListener('blur', onUp)
   container.addEventListener('lostpointercapture', onUp)
 }
+
+/**
+ * Textfeld wächst mit dem Text bis zur doppelten Grundhöhe (rows), danach scrollt es.
+ * Gibt die Messung zurück, für Text, der per Code ins Feld kommt.
+ */
+export function growToDouble (area) {
+  const fit = () => {
+    if (!area.isConnected) return
+    area.style.height = 'auto'
+    const base = area.offsetHeight
+    if (!base) return
+    const needed = area.scrollHeight + base - area.clientHeight
+    area.style.height = `${Math.min(needed, base * 2)}px`
+    area.style.overflowY = needed > base * 2 ? 'auto' : 'hidden'
+  }
+  area.addEventListener('input', fit)
+  requestAnimationFrame(fit)
+  return fit
+}

@@ -12,7 +12,7 @@ import { reportTile, dailyTile, REPORT_FIELDS, DAILY_FIELDS } from './weekly-rep
 import { tasksTile } from './tasks.js'
 import { initSegmented } from './segmented.js'
 import { layoutTiles, fieldOn, orderTiles, resetLayout } from './hub-layout.js'
-import { editControls, startTileDrag, isDraggingTile, onPress, addTile, pressedJustNow } from './hub-edit.js'
+import { editControls, startTileDrag, isDraggingTile, onPress, addTile, openTilePicker, pressedJustNow } from './hub-edit.js'
 
 const VIEW_KEY = 'hub.view'
 
@@ -182,21 +182,19 @@ function tile (tool, index, size) {
   return node
 }
 
-/** Nur beim Bearbeiten: holt entfernte Kacheln mit einem Klick zurück. */
+/** Nur beim Bearbeiten: ein Klick zeigt alle entfernten Kacheln als Vorschau, ein weiterer holt eine zurück. */
 function moreTile (index, hidden) {
-  const more = el('div', 'hub-tile size-small more')
+  const more = el(hidden.length ? 'button' : 'div', 'hub-tile size-small more')
   more.style.setProperty('--i', String(index))
   more.dataset.tile = 'more'
   more.append(icon(PLUS_ICON), el('span', null, hidden.length ? 'Werkzeug hinzufügen' : 'Alle Werkzeuge sind da'))
   if (hidden.length) {
-    const list = el('div', 'hub-more-list')
-    for (const entry of hidden) {
-      const chip = el('button', 'hub-more-chip', TILES[entry.id].title)
-      chip.type = 'button'
-      onPress(chip, () => addTile($('hub-grid'), entry.id, renderTiles))
-      list.appendChild(chip)
-    }
-    more.appendChild(list)
+    more.type = 'button'
+    onPress(more, () => openTilePicker(
+      more,
+      hidden.map((entry) => ({ id: entry.id, title: TILES[entry.id].title, preview: TILES[entry.id].render(0, 'wide') })),
+      (id) => addTile($('hub-grid'), id, renderTiles)
+    ))
   }
   return more
 }

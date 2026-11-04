@@ -845,17 +845,16 @@ public static class LocalAi
         "If \"agent\" because someone else wrote the newest message, pick the [agent] status – a status without tag only if its description fits better. " +
         "For recurring or automated tasks follow the agent's choices on similar tickets. " +
         "For the other statuses follow their description. Pick the [default] status only if nothing else fits. " +
-        "Pick a note only if one from the note list clearly fits this ticket, otherwise leave it empty. " +
-        "Reply with JSON only, no Markdown: {\"next\":\"agent|customer|done\",\"status\":\"<letter>\",\"note\":\"<note text or empty>\",\"reason\":\"<one short sentence in standard German, ss instead of ß>\"}";
+        "Reply with JSON only, no Markdown: {\"next\":\"agent|customer|done\",\"status\":\"<letter>\",\"reason\":\"<one short sentence in standard German, ss instead of ß>\"}";
 
     /// <summary>
-    /// Eigenen Status für ein Ticket vorschlagen (Status-Menü „✦ KI“). statuses und
-    /// notes kommen aus der Config, hints von der Oberfläche: { note } (eigener
+    /// Eigenen Status für ein Ticket vorschlagen (Status-Menü „✦ KI“). statuses
+    /// kommen aus der Config, hints von der Oberfläche: { note } (eigener
     /// Kommentar), { habits: [{ note, status }] } (welcher Status meist zu einer Notiz
     /// gehört) und { examples: [{ summary, status, note }] } (deine Wahl bei anderen
-    /// offenen Tickets). Ergebnis { status, note, reason }. Gesetzt wird hier nichts.
+    /// offenen Tickets). Ergebnis { status, reason }. Gesetzt wird hier nichts.
     /// </summary>
-    public static async Task<JsonObject> SuggestStatus(JsonObject ticket, JsonArray statuses, JsonArray notes, JsonObject hints)
+    public static async Task<JsonObject> SuggestStatus(JsonObject ticket, JsonArray statuses, JsonObject hints)
     {
         var ids = statuses.Select(s => s.Str("id")).Where(id => id.Length > 0).Take(26).ToList();
         if (ids.Count == 0) throw new Exception("Es sind keine eigenen Stati eingerichtet.");
@@ -877,8 +876,6 @@ public static class LocalAi
             var menu = s.Str("menu") is { Length: > 0 } m && m != s.Str("label") ? $" – {m}" : "";
             prompt.AppendLine($"{Letter(i)}: {s.Str("label")}{menu}{tag}");
         }
-        var noteTexts = notes.Where(n => !n.Bool(false, "custom")).Select(n => n.Str("text")).Where(t => t.Length > 0).ToList();
-        if (noteTexts.Count > 0) prompt.AppendLine("NOTES: " + string.Join(" | ", noteTexts.Select(t => $"\"{t}\"")));
         string LetterOf(string id) => ids.IndexOf(id) is >= 0 and var i ? Letter(i) : "";
         // Deine bisherigen Entscheidungen – sonst kann die KI Gewohnheiten wie
         // „nb rückgabe = ich warte“ oder „automatische Aufgaben = keine Prio“ nicht kennen.
@@ -939,10 +936,7 @@ public static class LocalAi
         var letter = parsed.Str("status").Trim().ToUpperInvariant();
         var index = letter.Length == 1 ? letter[0] - 'A' : -1;
         if (index < 0 || index >= ids.Count) throw new Exception("Die KI hat keinen gültigen Status geliefert – bitte nochmals versuchen.");
-        // Nur Notizen aus der Liste – frei erfundene Texte nicht übernehmen.
-        var note = parsed.Str("note").Trim();
-        note = noteTexts.FirstOrDefault(t => string.Equals(t.Trim(), note, StringComparison.OrdinalIgnoreCase)) ?? "";
-        return new JsonObject { ["status"] = ids[index], ["note"] = note, ["reason"] = parsed.Str("reason").Trim(), ["next"] = parsed.Str("next").Trim() };
+        return new JsonObject { ["status"] = ids[index], ["reason"] = parsed.Str("reason").Trim(), ["next"] = parsed.Str("next").Trim() };
     }
 
     // Englisch, aus demselben Grund wie oben: die Sprache gibt der Benutzer vor.

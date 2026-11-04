@@ -1,6 +1,6 @@
 // Einstellungen – ein Reiter im HUB (hub.js). Links eine Seitenleiste mit den
 // Seiten des HUB (Darstellung, Verbindungen und Tokens, KI, System, Info) und der
-// Bereiche (Tickets & Kalender: Ticket-Stati, Notizen, Tickets, Kalender), rechts die
+// Bereiche (Tickets & Kalender: Ticket-Stati, Tickets, Kalender), rechts die
 // gewählte Seite. Alle Änderungen wirken erst mit „Speichern“; wer den Reiter
 // mit Ungespeichertem verlässt, wird gefragt (guardLeave).
 // Die Seiten mit eigener Logik liegen in settings-lists.js, settings-appearance.js
@@ -10,7 +10,7 @@ import { api } from './api.js'
 import { state, ensureDefaults, saveConfig } from './state.js'
 import { $, el, icon, clamp, validColor } from './util.js'
 import { hint, card, field, input, select, switchRow, addButton } from './settings-parts.js'
-import { renderStatusEditor, renderTemplateEditor, carryTemplateChanges } from './settings-lists.js'
+import { renderStatusEditor } from './settings-lists.js'
 import { renderAppearance } from './settings-appearance.js'
 import { BRAND_ICON, fillInfo } from './settings-info.js'
 import { renderAiPage, renderAiConnections } from './settings-ai.js'
@@ -27,13 +27,11 @@ const PAGES = [
   { id: 'system', group: 'HUB', label: 'System', desc: 'Start mit Windows, Updates und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
   { id: 'info', group: 'HUB', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
   { id: 'status', group: 'Tickets & Kalender', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
-  { id: 'templates', group: 'Tickets & Kalender', label: 'Notizen', desc: 'Vorlagen für Notizen, die du mit einem Klick auf ein Ticket setzt.', icon: svg('<path d="M3 2.8h10a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H8.2L5 13.6v-2.4H3A1.2 1.2 0 0 1 1.8 10V4A1.2 1.2 0 0 1 3 2.8z"/><path d="M4.8 5.8h6.4M4.8 8.2h4"/>') },
   { id: 'jira', group: 'Tickets & Kalender', label: 'Tickets', desc: 'Welche Jira-Tickets der HUB als deine Queue zeigt.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
   { id: 'calendar', group: 'Tickets & Kalender', label: 'Kalender', desc: 'Woher die Meetings kommen und welche Tage angezeigt werden.', icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') }
 ]
 
 let statusDraft = []
-let templateDraft = []
 let currentPage = 'appearance'
 let mounted = null // Element, in dem die Einstellungen gerade stehen
 let snapshot = null // gespeicherter Stand beim Öffnen/Speichern – Vergleich für „ungespeichert“
@@ -92,17 +90,6 @@ function build () {
       $('status-editor').querySelector('.edit-row:last-child .short')?.focus()
     })),
     hint('Reihenfolge (ziehen) = Reihenfolge im Menü und beim Sortieren. „Kein Status“ ist fest, steht aber an der Stelle, die du ihm gibst: Tickets ohne Status werden dort einsortiert. Nur die Farbe ist änderbar.'))
-
-  // Notizen
-  const templateList = el('div', 'edit-list')
-  templateList.id = 'template-editor'
-  page.templates.append(
-    card(templateList, addButton('Notiz hinzufügen', () => {
-      templateDraft.push({ text: '', color: '#8b909b' })
-      renderTemplateEditor(templateDraft)
-      $('template-editor').querySelector('.edit-row:last-child .grow')?.focus()
-    })),
-    hint('Erscheinen im Status-Menü unter dem Notizfeld. Ein Klick setzt den Text als deine Notiz und färbt sie. „Custom“ ist fest (frei getippter Text) und lässt sich ziehen.'))
 
   // Darstellung
   const themeGrid = el('div', 'look-grid themes')
@@ -351,9 +338,6 @@ function updateRangeHint () {
 /** Entwürfe aus dem gespeicherten Stand neu aufsetzen (beim Öffnen und nach dem Speichern). */
 function loadDrafts () {
   statusDraft = (state.config.ownStatuses || []).map((s) => ({ ...s }))
-  // _from merkt sich den gespeicherten Stand: Wird eine Vorlage umbenannt
-  // oder umgefärbt, ziehen die Tickets mit diesem Kommentar beim Speichern mit.
-  templateDraft = (state.config.noteTemplates || []).map((t) => ({ ...t, _from: { text: t.text || '', color: t.color } }))
 }
 
 /** Einstellungen in container aufbauen (der Reiter im HUB). Stehen sie schon dort, nur die Seite wechseln. */
@@ -392,7 +376,6 @@ export async function mountSettings (container, page) {
   new MutationObserver(scheduleFoot).observe(box, { childList: true, subtree: true })
 
   renderStatusEditor(statusDraft)
-  renderTemplateEditor(templateDraft)
   renderAppearance()
   for (const id of ['cfg-jira-mode', 'cfg-cal-source', 'cfg-range-mode']) $(id).addEventListener('change', toggleRows)
   for (const id of ['cfg-week-from', 'cfg-week-to']) $(id).addEventListener('change', updateRangeHint)
@@ -423,7 +406,6 @@ function pageForms () {
     ;(pages[page] ||= []).push([node.id, node.type === 'checkbox' ? node.checked : node.value])
   }
   pages.status = [pages.status, statusDraft]
-  pages.templates = [pages.templates, templateDraft]
   return Object.fromEntries(Object.entries(pages).map(([page, value]) => [page, JSON.stringify(value)]))
 }
 
@@ -593,13 +575,8 @@ async function writeSettings () {
       menu: (s.menu || '').trim(),
       color: validColor(s.color),
       sortLast: false
-    })),
-    noteTemplates: templateDraft
-      .map(({ _from, ...t }) => ({ ...t, text: (t.text || '').trim(), color: validColor(t.color) }))
-      .filter((t) => t.text)
+    }))
   })
-
-  await carryTemplateChanges(templateDraft)
 
   // Schalter des Vaults sofort in der Ticket-KI und auf der Kachel zeigen.
   api.ticketAiKnowledge().then((k) => {
@@ -617,7 +594,6 @@ async function writeSettings () {
   if (!mounted) return
   loadDrafts()
   renderStatusEditor(statusDraft)
-  renderTemplateEditor(templateDraft)
   snapshot = currentForm()
 }
 

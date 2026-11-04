@@ -49,11 +49,6 @@ public static class ConfigService
         {
             new JsonObject { ["id"] = "todo", ["label"] = "Erledigen", ["menu"] = "Muss ich erledigen", ["color"] = "#e0655d", ["sortLast"] = false },
             new JsonObject { ["id"] = "waiting", ["label"] = "Warten", ["menu"] = "Ich warte", ["color"] = "#4cbf8c", ["sortLast"] = true }
-        },
-        ["noteTemplates"] = new JsonArray
-        {
-            new JsonObject { ["text"] = "warten auf NB rückgabe", ["color"] = "#d9a548" },
-            new JsonObject { ["text"] = "abholbereit", ["color"] = "#4cbf8c" }
         }
     };
 
@@ -105,7 +100,7 @@ public static class ConfigService
         var calendar = (JsonObject)cfg["calendar"]!;
         if (calendar.Str("source") != "ics") calendar["source"] = "outlook";
         if (cfg["ownStatuses"] is not JsonArray) cfg["ownStatuses"] = Defaults()["ownStatuses"]!.DeepClone();
-        if (cfg["noteTemplates"] is not JsonArray) cfg["noteTemplates"] = Defaults()["noteTemplates"]!.DeepClone();
+        cfg.Remove("noteTemplates"); // Notiz-Vorlagen gibt es seit 3.12.9 nicht mehr
 
         // Token: in der Datei verschlüsselt (tokenEnc), nach aussen im Klartext –
         // die Oberfläche und der Jira-Abruf kennen nur „token“.
