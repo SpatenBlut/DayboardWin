@@ -213,6 +213,16 @@ public static class LocalAi
             if (system.Length > 0) settings["system"] = system;
             else settings.Remove("system");
         }
+        if (options.ContainsKey("ticketEffort"))
+        {
+            if (options.Str("ticketEffort") is not ("low" or "medium" or "high" or "xhigh" or "max")) throw new Exception("Ungültige Denkstufe.");
+            settings["ticketEffort"] = options.Str("ticketEffort");
+        }
+        if (options.ContainsKey("ticketThink"))
+        {
+            if (options.Str("ticketThink") is not ("auto" or "on" or "off")) throw new Exception("Ungültige Einstellung fürs Denken.");
+            settings["ticketThink"] = options.Str("ticketThink");
+        }
         if (options.ContainsKey("temperature"))
         {
             if (options["temperature"] is not JsonValue v || !v.TryGetValue<double>(out var t) || !double.IsFinite(t))
@@ -375,6 +385,8 @@ public static class LocalAi
             ["cloud"] = ClaudeCli.Target(settings.Str("chatModel")) ?? CloudAi.Target(settings),
             ["claude"] = ClaudeCli.State(settings),
             ["ticketClaude"] = ClaudeCli.Target(settings.Str("ticketModel")),
+            ["ticketEffort"] = settings.Str("ticketEffort") is { Length: > 0 } effort ? effort : "medium",
+            ["ticketThink"] = settings.Str("ticketThink") is { Length: > 0 } ticketThink ? ticketThink : "auto",
             ["providers"] = CloudAi.State(settings),
             ["presets"] = CloudAi.PresetList(),
             ["web"] = WebSearch.State(settings)
@@ -1114,10 +1126,14 @@ public static class LocalAi
     /// </summary>
     private static async Task<string> TicketAnswer(string system, string user, int maxTokens, bool think = false)
     {
-        var claude = Settings().Str("ticketModel");
-        if (ClaudeCli.IsTarget(claude)) return await ClaudeCli.Complete(claude, system, user);
+        var settings = Settings();
+        var claude = settings.Str("ticketModel");
+        if (ClaudeCli.IsTarget(claude))
+            return await ClaudeCli.Complete(claude, system, user, settings.Str("ticketEffort") is { Length: > 0 } effort ? effort : "medium");
         await EnsureReady();
-        return await Engine.Chat(system, user, maxTokens, think: think);
+        // „auto“ lässt jeder Funktion ihre Vorgabe. Das Denken zählt zu den Tokens, sonst bliebe nichts für die Antwort.
+        var useThink = settings.Str("ticketThink") switch { "on" => true, "off" => false, _ => think };
+        return await Engine.Chat(system, user, useThink ? Math.Max(maxTokens, 3000) : maxTokens, think: useThink);
     }
 
     /// <summary>Wie <see cref="TicketComplete"/>, aber der Text bleibt, wie er kommt (JSON).</summary>

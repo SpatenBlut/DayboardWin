@@ -7,6 +7,7 @@
 import { api, on } from './api.js'
 import { el, relativeTime } from './util.js'
 import { hint, card, select } from './settings-parts.js'
+import { CLAUDE_LEVELS } from './chat-composer.js'
 import { initSegmented } from './segmented.js'
 
 let box = null // Inhalt der Seite, solange sie aufgebaut ist
@@ -274,6 +275,20 @@ function updateProgress (d) {
   if (amount) amount.textContent = d.total ? `${gb(d.received)} von ${gb(d.total)} · ${pct} %` : ''
 }
 
+/** Auswahl, die sofort wirkt – ohne id zählt sie nicht als ungespeicherte Änderung der Seite. */
+function thinkRow (id, label, choices, value, apply) {
+  const pick = select(id, choices, value)
+  const native = pick.querySelector('select')
+  native.removeAttribute('id')
+  native.setAttribute('aria-label', label)
+  native.addEventListener('change', () => apply(native.value))
+  const field = el('div', 'field ai-link-field')
+  field.appendChild(pick)
+  const row = el('div', 'ai-link-row')
+  row.append(el('span', 'ai-muted ai-idle-label', label), field)
+  return row
+}
+
 /** Claude als Modell für die Ticket-KI und alle Ticket-Funktionen. */
 function claudeModelList (ai) {
   const list = el('div', 'ai-models')
@@ -333,7 +348,11 @@ function modelsCard (ai) {
   actions.append(
     button('Eigene .gguf-Datei wählen …', 'btn-ghost', () => act(api.aiPickFile)),
     button('Ordner öffnen', 'btn-ghost', () => api.aiOpenFolder()))
-  return card(el('div', 'ai-sub', 'Lokale Modelle'), list, actions, el('div', 'ai-sub', 'Claude'), claudeModelList(ai))
+  const localThink = thinkRow('ai-ticket-think', 'Denken bei Ticket-Funktionen', [['auto', 'Automatisch'], ['on', 'An'], ['off', 'Aus']], ai.ticketThink,
+    (value) => act(() => api.aiSetOptions({ ticketThink: value }), 'Gilt ab der nächsten Ticket-Funktion mit einem lokalen Modell.'))
+  const claudeThink = thinkRow('ai-ticket-effort', 'Denkstufe bei Ticket-Funktionen', CLAUDE_LEVELS, ai.ticketEffort,
+    (value) => act(() => api.aiSetOptions({ ticketEffort: value }), 'Gilt ab der nächsten Ticket-Funktion mit Claude. Höhere Stufen dauern länger und verbrauchen mehr.'))
+  return card(el('div', 'ai-sub', 'Lokale Modelle'), list, localThink, actions, el('div', 'ai-sub', 'Claude'), claudeModelList(ai), claudeThink)
 }
 
 /* ----------------------------------------------------------------- strata */

@@ -5,7 +5,7 @@ import { $, el } from './util.js'
 import { select } from './settings-parts.js'
 import { num } from './chat-render.js'
 
-const CLAUDE_LEVELS = [['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch'], ['xhigh', 'Sehr hoch'], ['max', 'Max']]
+export const CLAUDE_LEVELS = [['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch'], ['xhigh', 'Sehr hoch'], ['max', 'Max']]
 const OTHER_LEVELS = [['1', 'An'], ['0', 'Aus']]
 
 function read (key) {

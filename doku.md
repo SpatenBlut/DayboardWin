@@ -587,7 +587,7 @@ und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebS
 | `ai.webOpen` | URL | öffnet in Firefox, sonst im Standardbrowser |
 | `ticketai.chat` / `.stop` | Text, Verlauf, Optionen / – | `{ ok, text, sources, actions, … }` – nur lokal |
 | `ticketai.summary` / `.note` | key | `{ ok, text }` – Entwurf, gespeichert wird in der UI |
-| `ticketai.tasks` | `{ issues, meetings }` | `{ ok, tasks: [{ text, ticket }] }` – Liste für „Deine Aufgaben“; liest dafür die neuesten Kommentare von höchstens 30 Tickets, in die Todos schreibt die UI |
+| `ticketai.tasks` | `{ issues, meetings }` | `{ ok, tasks: [{ text, ticket }] }` – Liste für „Deine Aufgaben“; lässt Tickets aus, bei denen der eigene Status „warten“ sagt oder man ohne Notiz und Fälligkeit zuletzt geschrieben hat, liest die neuesten Kommentare von höchstens 30 der übrigen; in die Todos schreibt die UI |
 | `ai.prompts` / `ai.promptSet` | – / id, Text (leer = Standard) | `{ ok, prompts }` – Standard-Prompts und eigene Fassungen aus `ai.json` |
 | `tickets.resolved` | Schlüssel | `{ ok, keys }` – welche davon in Jira erledigt sind; so räumt `ticket-auto-status.js` Status, Notizen und KI-Aufgaben erledigter Tickets ab |
 | `ticketai.chatList` / `.chatGet` / `.chatSave` / `.chatDelete` | – / id / Chat / id | Chats im Ordner `ticket-ai\chats` |

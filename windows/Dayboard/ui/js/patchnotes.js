@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.10',
+    date: '04.11.2026',
+    items: [
+      ['Deine Aufgaben: weniger Falsches', 'Tickets, bei denen du wartest oder ohne Notiz zuletzt geschrieben hast, kommen gar nicht mehr zur KI. Eine übergebene Bestellung heisst warten auf die Lieferung, eine offene Rückgabe heisst, das neue Gerät ist schon da. Hohe Priorität oder Alter allein ergeben keine Aufgabe mehr.'],
+      ['Denkstufe bei den Modellen', 'Unter Einstellungen → KI → Modelle wählst du für die Ticket-Funktionen die Denkstufe von Claude und ob lokale Modelle denken. In den Chats bleibt die eigene Auswahl unter dem Textfeld.']
+    ]
+  },
+  {
     version: '3.12.9',
     date: '04.11.2026',
     items: [

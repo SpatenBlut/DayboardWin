@@ -260,17 +260,18 @@ public static class ClaudeCli
 
     /* ------------------------------------------------------------------ chat */
 
-    /// <summary>Einzelne Aufgabe ohne Stream (Text verbessern, Zusammenfassung …). Liefert nur den Text.</summary>
-    public static async Task<string> Complete(string target, string system, string user)
+    /// <summary>Einzelne Aufgabe ohne Stream (Text verbessern, Zusammenfassung …). Liefert nur den Text. Hohe Denkstufen dürfen länger dauern.</summary>
+    public static async Task<string> Complete(string target, string system, string user, string effort = DefaultEffort)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var minutes = effort is "xhigh" or "max" ? 15 : 5;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(minutes));
         var messages = new JsonArray
         {
             new JsonObject { ["role"] = "system", ["content"] = system },
             new JsonObject { ["role"] = "user", ["content"] = user }
         };
-        var result = await Chat(target, messages, DefaultEffort, _ => { }, timeout.Token);
-        if (result.Bool(false, "stopped")) throw new Exception("Claude hat in 5 Minuten nicht geantwortet.");
+        var result = await Chat(target, messages, effort, _ => { }, timeout.Token);
+        if (result.Bool(false, "stopped")) throw new Exception($"Claude hat in {minutes} Minuten nicht geantwortet.");
         return result.Str("text");
     }
 
