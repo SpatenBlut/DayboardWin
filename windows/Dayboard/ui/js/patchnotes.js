@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.2',
+    date: '04.11.2026',
+    items: [
+      ['Eigener Obsidian-Vault für die Ticket-KI', 'Der HUB legt bei seinen Daten einen eigenen Vault an, und die Ticket-KI durchsucht die Notizen darin zusammen mit Confluence. Sie liest nur und ändert dort nichts.'],
+      ['Schalter in den Einstellungen', 'Unter Verbindungen, standardmässig an. Ausgeschaltet bleiben die Dateien liegen und werden nur nicht mehr gelesen. „Ordner öffnen“ zeigt, wo der Vault liegt.']
+    ]
+  },
+  {
     version: '3.12.1',
     date: '04.11.2026',
     items: [

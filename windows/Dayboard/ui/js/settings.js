@@ -135,7 +135,12 @@ function build () {
       testRow('confluence', () => api.ticketAiTest($('cfg-confluence-url').value, $('cfg-confluence-token').value),
         (res) => `Verbunden als ${res.name} ✓`),
       knowledgeRow()),
-    hint('Nur lesend: Der HUB kann in Confluence nichts ändern. Die Seiten liegen danach als Kopie nur auf diesem PC, damit die lokale KI sie durchsuchen kann.'))
+    hint('Nur lesend: Der HUB kann in Confluence nichts ändern. Die Seiten liegen danach als Kopie nur auf diesem PC, damit die lokale KI sie durchsuchen kann.'),
+    el('div', 'look-label', 'Obsidian-Vault (für die Ticket-KI)'),
+    card(
+      switchRow('cfg-ticket-vault', 'Eigenen Vault nutzen', 'Der HUB legt bei seinen Daten einen eigenen Vault an, und die Ticket-KI durchsucht die Notizen darin. Ausgeschaltet bleiben die Dateien liegen, sie werden nur nicht mehr gelesen.', cfg.ticketVault !== false),
+      vaultRow()),
+    hint('Die Ticket-KI liest den Vault nur und ändert darin nichts. In Obsidian öffnest du ihn einmalig mit „Ordner als Vault öffnen“.'))
 
   // KI: wirkt sofort, eigener Stand vom Host
   renderAiPage(page.ai)
@@ -200,6 +205,31 @@ function build () {
   page.info.append(card(about), card(data))
 
   return layout
+}
+
+/** Wo der Vault liegt und wie viele Notizen die KI darin sieht. */
+function vaultRow () {
+  const wrap = el('div', 'test-row')
+  const open = el('button', 'btn btn-ghost', 'Ordner öffnen')
+  open.type = 'button'
+  const info = el('span', 'test-result')
+  info.id = 'cfg-vault-info'
+  open.addEventListener('click', () => api.ticketAiVaultOpen().catch((err) => {
+    info.textContent = err.message
+    info.className = 'test-result problem'
+  }))
+  api.ticketAiKnowledge().then(showVaultInfo).catch(() => {})
+  wrap.append(open, info)
+  return wrap
+}
+
+function showVaultInfo (k) {
+  const info = $('cfg-vault-info')
+  if (!info) return
+  const count = k.vaultPages || 0
+  const stand = k.vaultEnabled ? `${count.toLocaleString('de-CH')} ${count === 1 ? 'Notiz' : 'Notizen'}` : 'wird nicht gelesen'
+  info.textContent = k.vaultError || `${k.vaultPath} · ${stand}`
+  info.className = k.vaultError ? 'test-result problem' : 'test-result'
 }
 
 /** Lokale Kopie der Dokumentation samt Zugang wieder entfernen. */
@@ -544,6 +574,7 @@ async function writeSettings () {
       jql: $('cfg-jira-jql').value.trim()
     },
     confluence,
+    ticketVault: $('cfg-ticket-vault').checked,
     calendar: {
       ...cfg.calendar,
       source: $('cfg-cal-source').value,
@@ -568,6 +599,12 @@ async function writeSettings () {
   })
 
   await carryTemplateChanges(templateDraft)
+
+  // Schalter des Vaults sofort in der Ticket-KI und auf der Kachel zeigen.
+  api.ticketAiKnowledge().then((k) => {
+    state.knowledge = k
+    showVaultInfo(k)
+  }).catch(() => {})
 
   // Neue Quelle: die Dokumentation gleich im Hintergrund holen.
   const source = (c) => [c.baseUrl, c.token, c.spaces].join('\n')

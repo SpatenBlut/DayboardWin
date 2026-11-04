@@ -21,6 +21,7 @@ public static class ConfigService
             ["maxResults"] = 50
         },
         // Nur lesend, für das lokale Wissen der Ticket-KI. spaces: Bereichs-Schlüssel, leer = alle lesbaren.
+        ["ticketVault"] = true,
         ["confluence"] = new JsonObject
         {
             ["baseUrl"] = "",

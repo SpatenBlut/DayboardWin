@@ -40,6 +40,57 @@ public static partial class Knowledge
     private static string _lastSync = "";
     private static SearchIndex? _index;
 
+    // Notizen aus dem eigenen Vault der Ticket-KI (TicketVault): gleicher Index, damit die Treffer vergleichbar sind.
+    private static List<KnowledgePage> _vaultPages = [];
+    private static string _vaultSignature = "";
+    private static string _vaultError = "";
+
+    /* ----------------------------------------------------------------- vault */
+
+    /// <summary>Vault anlegen und neu lesen, wenn sich Dateien oder der Schalter geändert haben. Löscht dort nie etwas.</summary>
+    private static void RefreshVault()
+    {
+        try
+        {
+            var enabled = TicketVault.Enabled;
+            var signature = "";
+            List<FileInfo> files = [];
+            if (enabled)
+            {
+                TicketVault.EnsureCreated();
+                (signature, files) = TicketVault.Scan();
+            }
+            lock (Gate)
+            {
+                _vaultError = "";
+                if (signature == _vaultSignature) return;
+            }
+            var pages = TicketVault.Read(files);
+            Dictionary<string, KnowledgePage>? seen;
+            List<KnowledgePage> confluence;
+            lock (Gate)
+            {
+                seen = _pages;
+                confluence = (_pages ?? []).Values.ToList();
+            }
+            var index = SearchIndex.Build(confluence.Concat(pages));
+            lock (Gate)
+            {
+                // Abgleich oder Vergessen kam dazwischen: nicht mit dem alten Stand überschreiben, beim nächsten Mal neu.
+                if (!ReferenceEquals(seen, _pages)) return;
+                _vaultPages = pages;
+                _vaultSignature = signature;
+                _index = index;
+            }
+            Log.Line($"vault: {pages.Count} Notizen gelesen");
+        }
+        catch (Exception err) when (err is IOException or UnauthorizedAccessException)
+        {
+            Log.Line($"vault: nicht lesbar: {err.Message}");
+            lock (Gate) _vaultError = "Der Vault ist nicht lesbar.";
+        }
+    }
+
     /* --------------------------------------------------------------- stand */
 
     private static (string Url, string Token, List<string> Spaces) Source()
@@ -54,11 +105,16 @@ public static partial class Knowledge
     public static JsonObject State()
     {
         EnsureLoaded();
+        RefreshVault();
         var (url, token, _) = Source();
         lock (Gate)
         {
             return new JsonObject
             {
+                ["vaultEnabled"] = TicketVault.Enabled,
+                ["vaultPath"] = TicketVault.Folder,
+                ["vaultPages"] = _vaultPages.Count,
+                ["vaultError"] = _vaultError.Length > 0 ? _vaultError : null,
                 ["configured"] = url.Length > 0 && token.Length > 0,
                 ["pages"] = _pages?.Count ?? 0,
                 ["chunks"] = _index?.Count ?? 0,
@@ -161,7 +217,8 @@ public static partial class Knowledge
         {
             _pages = [];
             _lastSync = "";
-            _index = null;
+            // Nur die Confluence-Kopie: Der Vault gehört dir und bleibt samt seinen Treffern.
+            _index = _vaultPages.Count > 0 ? SearchIndex.Build(_vaultPages) : null;
             _error = "";
             if (File.Exists(DataFile)) File.Delete(DataFile);
         }
@@ -230,13 +287,17 @@ public static partial class Knowledge
 
         lock (Gate) _phase = "Suchindex bauen";
         Notify(true);
-        var index = SearchIndex.Build(pages.Values);
+        List<KnowledgePage> vault;
+        lock (Gate) vault = _vaultPages;
+        var index = SearchIndex.Build(pages.Values.Concat(vault));
         var now = DateTimeOffset.Now.ToString("o");
         ct.ThrowIfCancellationRequested();
         lock (Gate)
         {
             _pages = pages;
             _index = index;
+            // Der Vault hat sich während des Abgleichs geändert: beim nächsten Mal neu aufbauen.
+            if (!ReferenceEquals(vault, _vaultPages)) _vaultSignature = "?";
             _lastSync = now;
             if (failed > 0) _error = $"{failed} Seiten konnten nicht gelesen werden.";
             Save(pages, now, ct);
@@ -319,6 +380,7 @@ public static partial class Knowledge
     public static List<KnowledgeHit> Search(string query, int count)
     {
         EnsureLoaded();
+        RefreshVault();
         SearchIndex? index;
         lock (Gate) index = _index;
         return index is null ? [] : index.Search(query, count);

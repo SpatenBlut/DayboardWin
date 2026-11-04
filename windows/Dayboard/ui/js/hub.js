@@ -125,9 +125,9 @@ function chatStats () {
 }
 
 function ticketAiStats () {
-  const pages = state.knowledge?.pages || 0
+  const pages = (state.knowledge?.pages || 0) + (state.knowledge?.vaultPages || 0)
   return pages
-    ? [[pages.toLocaleString('de-CH'), pages === 1 ? 'Seite Dokumentation' : 'Seiten Dokumentation']]
+    ? [[pages.toLocaleString('de-CH'), pages === 1 ? 'Seite oder Notiz' : 'Seiten und Notizen']]
     : [['lokal', 'nichts verlässt den PC']]
 }
 

@@ -116,6 +116,7 @@ export const api = {
   ticketAiChatSave: (chat) => call('ticketai.chatSave', chat),
   ticketAiChatDelete: (id) => call('ticketai.chatDelete', id),
   ticketAiKnowledge: () => call('ticketai.knowledge'),
+  ticketAiVaultOpen: () => call('ticketai.vaultOpen'),
   ticketAiSync: () => call('ticketai.sync'),
   ticketAiSyncCancel: () => call('ticketai.syncCancel'),
   ticketAiForget: () => call('ticketai.forget'),

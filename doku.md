@@ -510,6 +510,18 @@ geladen. Anhänge (PDF, Word) und Embeddings sind noch nicht dabei.
 Zugang unter Einstellungen → Verbindungen, Token mit DPAPI verschlüsselt in `config.json`
 (Abschnitt `confluence`). Chats liegen getrennt vom KI-Chat in `ticket-ai\chats` im Datenordner.
 
+**Eigener Vault** ([TicketVault.cs](windows/Dayboard/Core/TicketVault.cs)): Der HUB legt
+`ticket-ai\vault` im Datenordner samt `.obsidian` an, damit Obsidian den Ordner als Vault
+öffnen kann. Schalter `ticketVault` in `config.json` (Einstellungen → Verbindungen,
+Standard an; fehlt der Schlüssel, gilt an). Gelesen werden nur `*.md` ausserhalb von
+Punkt-Ordnern, ohne Verknüpfungen, je Datei bis 2 MB. Kopfdaten und Einbettungen fallen
+weg, `[[Links]]` werden zu Text. Die Notizen kommen als `Space = „Obsidian“` in denselben
+BM25-Index wie Confluence; `Knowledge.RefreshVault` liest bei jeder Suche und jedem
+`State()` neu, wenn sich Dateien oder der Schalter geändert haben. Der HUB schreibt nie in
+den Vault ausser dem leeren Grundgerüst: Ausschalten und `ticketai.forget` lassen die
+Dateien liegen. Ticket-KI-Chat und KI-Notiz nutzen den Vault, die Antwort-Entwürfe an
+Kunden (`LocalAi`) filtern ihn heraus. Der HUB importiert nichts aus anderen Vaults.
+
 ### Websuche im KI-Chat (nur lokale Modelle)
 
 Der Schalter „Web“ im KI-Chat lässt ein **lokales** Modell im Web recherchieren; er gilt je Chat
@@ -578,7 +590,8 @@ und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebS
 | `ticketai.chat` / `.stop` | Text, Verlauf, Optionen / – | `{ ok, text, sources, actions, … }` – nur lokal |
 | `ticketai.summary` / `.note` | key | `{ ok, text }` – Entwurf, gespeichert wird in der UI |
 | `ticketai.chatList` / `.chatGet` / `.chatSave` / `.chatDelete` | – / id / Chat / id | Chats im Ordner `ticket-ai\chats` |
-| `ticketai.knowledge` / `.sync` / `.syncCancel` / `.forget` | – | Stand des Wissens; `forget` löscht Kopie und Zugang |
+| `ticketai.knowledge` / `.sync` / `.syncCancel` / `.forget` | – | Stand des Wissens samt Vault; `forget` löscht Confluence-Kopie und Zugang, nie den Vault |
+| `ticketai.vaultOpen` | – | Ordner des Vaults im Explorer öffnen |
 | `ticketai.test` | Adresse, Token | `{ ok, name | error }` |
 | `notifications.get` / `.markRead` / `.clear` | – / id / – | Array |
 | `ticket.open` | url, key | öffnet je nach `openTicketsInBrowser` |

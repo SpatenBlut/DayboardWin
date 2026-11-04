@@ -154,15 +154,17 @@ function paintAnswer (msg) {
 function renderKnowledge () {
   const k = state.knowledge
   const rows = []
+  if (k?.vaultEnabled) rows.push(stat('Notizen im Vault', num(k.vaultPages), k.vaultPath))
+  if (k?.vaultError) rows.push(el('p', 'ta-hint problem', k.vaultError))
   if (!k?.configured && !k?.pages) {
-    rows.push(el('p', 'ta-hint', 'Noch nicht verbunden. Die Dokumentation aus Confluence wird nur gelesen und bleibt als Kopie auf diesem PC.'))
+    rows.push(el('p', 'ta-hint', 'Confluence ist noch nicht verbunden. Die Dokumentation wird nur gelesen und bleibt als Kopie auf diesem PC.'))
     const setup = el('button', 'btn btn-ghost ta-action', 'Confluence einrichten')
     setup.type = 'button'
     setup.addEventListener('click', () => openSettings('connections'))
     rows.push(setup)
     return card('Dokumentation', ...rows)
   }
-  rows.push(stat('Seiten', num(k.pages)), stat('Abschnitte', num(k.chunks), 'So fein durchsucht die KI die Dokumentation'))
+  rows.push(stat('Seiten in Confluence', num(k.pages)), stat('Abschnitte', num(k.chunks), 'So fein durchsucht die KI die Dokumentation'))
   const when = Date.parse(k.lastSync || '')
   rows.push(stat('Stand', when ? relativeTime(new Date(when)) : 'noch nie'))
   if (k.running) {

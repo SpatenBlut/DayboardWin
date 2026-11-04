@@ -17,6 +17,7 @@ Jira-Tickets, Meetings und Todos in einem Fenster.
 | Notizen, Stati, Todos | `%APPDATA%\HUB\dayboard` | **nein** |
 | KI-Chats (je Chat eine Datei) | `%APPDATA%\HUB\chats` | **nein** |
 | Chats der Ticket-KI (je Chat eine Datei) | `%APPDATA%\HUB\ticket-ai\chats` | **nein** |
+| Eigener Obsidian-Vault der Ticket-KI (deine Notizen, die KI liest nur) | `%APPDATA%\HUB\ticket-ai\vault` | **nein** |
 | Gedächtnis der Ticket-KI (gelöste Tickets mit deinen Antworten, nur lokal) | `%APPDATA%\HUB\dayboard\ticket-memory.json` | **nein** |
 | Tägliche Sicherung (30 Tage) | `%APPDATA%\HUB\backup` | nein |
 | Jira-Anmeldung im Ticket-Fenster | `%LOCALAPPDATA%\Dayboard-WebView2` | nein |
@@ -129,6 +130,11 @@ Die Grenze steckt im Code: kein Weg zu Cloud-Anbietern, Jira und Confluence nur
 lesend (alles ausser GET/HEAD wird blockiert, bevor es das Netz erreicht), und die
 KI kann nur lokal Notizen, den eigenen Status, Zusammenfassungen und Todos ändern.
 Kommentieren und Senden bleibt bei dir. Details in `doku.md`.
+
+Dazu legt der HUB einen eigenen Obsidian-Vault an (`%APPDATA%\HUB\ticket-ai\vault`,
+Schalter unter *Einstellungen → Verbindungen*, standardmässig an). Die Ticket-KI
+durchsucht die Markdown-Notizen darin und ändert nichts. In Obsidian öffnest du den
+Ordner einmalig mit „Ordner als Vault öffnen“.
 
 ## Entwickeln
 

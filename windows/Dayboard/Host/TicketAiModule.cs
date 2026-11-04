@@ -52,6 +52,10 @@ internal static class TicketAiModule
                 case "ticketai.sync":
                     Knowledge.BeginSync();
                     break;
+                case "ticketai.vaultOpen":
+                    TicketVault.EnsureCreated();
+                    Browser.OpenFolder(TicketVault.Folder);
+                    break;
                 case "ticketai.syncCancel":
                     Knowledge.Cancel();
                     break;
