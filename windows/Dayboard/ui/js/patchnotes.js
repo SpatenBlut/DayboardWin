@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.11',
+    date: '04.11.2026',
+    items: [
+      ['Ticket direkt auf der Kachel', 'Gehört eine Aufgabe zu einem Ticket, steht die Nummer gleich auf der Kachel „Deine Aufgaben“. Ein Klick darauf öffnet das Ticket.']
+    ]
+  },
+  {
     version: '3.12.10',
     date: '04.11.2026',
     items: [

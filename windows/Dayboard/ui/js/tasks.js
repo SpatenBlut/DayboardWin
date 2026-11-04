@@ -100,6 +100,19 @@ async function openTicketKey (key) {
   showTicketInTool(key)
 }
 
+/** Ticketnummer einer Aufgabe; ein Klick öffnet das Ticket und nicht die Kachel darunter. */
+function ticketLink (key, disabled = false) {
+  const link = el('button', 'tasks-key', key)
+  link.type = 'button'
+  link.title = 'Ticket öffnen'
+  link.disabled = disabled
+  link.addEventListener('click', (e) => {
+    e.stopPropagation()
+    openTicketKey(key)
+  })
+  return link
+}
+
 /** Die volle Liste mit Eingabefeld – im Dialog und im Fenster auf dem Desktop. */
 export function tasksPanel (body) {
   body.classList.add('dw-todos', 'tasks-panel')
@@ -140,13 +153,7 @@ export function tasksPanel (body) {
       }
       text.appendChild(document.createTextNode(todo.text))
       row.append(check(todo), text)
-      if (todo.ticket) {
-        const link = el('button', 'tasks-key', todo.ticket)
-        link.type = 'button'
-        link.title = 'Ticket öffnen'
-        link.addEventListener('click', () => openTicketKey(todo.ticket))
-        row.appendChild(link)
-      }
+      if (todo.ticket) row.appendChild(ticketLink(todo.ticket))
       const del = el('button', 'dw-btn dw-del')
       del.type = 'button'
       del.title = 'Löschen'
@@ -240,6 +247,7 @@ export function tasksTile (index, size = 'wide', { editing = false } = {}) {
     for (const todo of open.slice(0, PREVIEW[size])) {
       const row = el('div', 'tasks-preview-row')
       row.append(check(todo), el('span', null, `${todo.ai ? '✦ ' : ''}${todo.text}`))
+      if (todo.ticket) row.appendChild(ticketLink(todo.ticket, editing))
       list.appendChild(row)
     }
     node.appendChild(list)
