@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.8',
+    date: '04.11.2026',
+    items: [
+      ['Zoomen', 'Strg+Mausrad vergrössert oder verkleinert die ganze App, Strg+0 stellt 100 % wieder her. Der HUB merkt sich die Stufe.'],
+      ['Werkzeuge bearbeiten', 'Die Kacheln wackeln ruhiger. Ein Klick auf × entfernt eine Kachel: Sie schrumpft und verblasst, die anderen rücken nach.'],
+      ['Werkzeug hinzufügen', 'Die Kachel „Weitere Werkzeuge“ erscheint nur noch beim Bearbeiten. Dort holst du entfernte Werkzeuge mit einem Klick zurück.'],
+      ['Einstellungen', 'Unter Verbindungen steht weniger Text und die Einträge haben oben genug Abstand. Die Reiter der Seite KI passen jetzt zum Stil Apple Glass.']
+    ]
+  },
+  {
     version: '3.12.7',
     date: '04.11.2026',
     items: [

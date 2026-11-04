@@ -705,7 +705,7 @@ function webCard (ai) {
   link.type = 'button'
   link.addEventListener('click', () => api.aiWebOpen('https://api-dashboard.search.brave.com/'))
   parts.push(link,
-    hint('Damit suchen lokale Modelle im KI-Chat im Web, pro Chat mit dem Schalter „Web“. Suchanfragen gehen an Brave, gelesene Webseiten sehen deine Adresse. Cloud-Modelle und die Ticket-KI nutzen das nie. Der Schlüssel wird mit Windows verschlüsselt gespeichert.'))
+    hint('Für den Schalter „Web“ im KI-Chat. Suchanfragen gehen an Brave.'))
   return card(...parts)
 }
 
@@ -780,7 +780,7 @@ function claudeCard (ai) {
     parts.push(keyRow)
   }
   if (claudeNote) parts.push(el('p', `ai-message${claudeNote.problem ? ' problem' : ''}`, claudeNote.text))
-  parts.push(hint('Die Anmeldung läuft im Fenster der offiziellen Claude-CLI und im Browser: Der HUB sieht weder dein Passwort noch deine Sitzung. Was du mit Claude schreibst, geht an Anthropic. Ist Claude für Tickets gewählt (Einstellungen → KI → Modelle), gehen auch Tickets, Dokumentation und passende Obsidian-Notizen dorthin, sobald du einen KI-Knopf, die Ticket-KI oder „Deine Aufgaben“ nutzt. Claude hat hier keine Werkzeuge. Klappt die Anmeldung nicht, bleibt „Für Claude kopieren“ in der Ticket-KI oder ein API-Schlüssel, den Windows verschlüsselt speichert.'))
+  parts.push(hint('Was du mit Claude nutzt, auch Tickets und Notizen, geht an Anthropic.'))
   return card(...parts)
 }
 
@@ -789,7 +789,7 @@ function providersCard (ai) {
   parts.push(providerForm(ai))
   const note = messageNode('providers')
   if (note) parts.push(note)
-  parts.push(hint('Was du in einem Chat mit einem Cloud-Modell schreibst, geht an diesen Anbieter und kostet dort je nach Tarif. Der Schlüssel wird mit Windows verschlüsselt gespeichert.'))
+  parts.push(hint('Chats mit einem Cloud-Modell gehen an diesen Anbieter und kosten je nach Tarif.'))
   return card(...parts)
 }
 

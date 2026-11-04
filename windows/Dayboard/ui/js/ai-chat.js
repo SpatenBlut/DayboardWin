@@ -267,6 +267,7 @@ function renderOptions () {
   const ai = chat.ai
   if (!ai) return
   const temp = $('ac-temp')
+  if (!temp) return // Der Chat ist noch nicht aufgebaut, z. B. beim ersten Start in den Einstellungen.
   if (document.activeElement !== temp && !optionsTimer) {
     temp.value = String(ai.temperature)
     document.querySelector('.ac-temp-value').textContent = num(ai.temperature, 2)

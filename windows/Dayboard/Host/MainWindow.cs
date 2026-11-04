@@ -17,6 +17,7 @@ namespace Dayboard;
 public sealed class MainWindow : Window
 {
     private const string WindowFile = "window.json";
+    private const string ZoomFile = "zoom.json";
     private static readonly Color WindowColor = Color.FromRgb(0x0e, 0x0f, 0x13);
 
     private readonly WebView2 _web = new();
@@ -148,6 +149,22 @@ public sealed class MainWindow : Window
         });
     }
 
+    /// <summary>Zoom von Strg+Mausrad: bleibt über den Neustart erhalten, Strg+0 stellt 100 % wieder her.</summary>
+    private void RestoreZoom()
+    {
+        var saved = (Store.ReadObject(ZoomFile)["factor"] as System.Text.Json.Nodes.JsonValue)?.TryGetValue<double>(out var factor) == true ? factor : 1;
+        _web.ZoomFactor = Math.Clamp(saved, 0.5, 2.5);
+        _web.ZoomFactorChanged += (_, _) => Store.TryWrite(ZoomFile, new System.Text.Json.Nodes.JsonObject { ["factor"] = Math.Round(_web.ZoomFactor, 3) }, "zoom");
+        _web.PreviewKeyDown += (_, e) =>
+        {
+            if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control && e.Key is System.Windows.Input.Key.D0 or System.Windows.Input.Key.NumPad0)
+            {
+                _web.ZoomFactor = 1;
+                e.Handled = true;
+            }
+        };
+    }
+
     private async Task InitWebView()
     {
         try
@@ -169,7 +186,7 @@ public sealed class MainWindow : Window
         var settings = core.Settings;
         settings.AreDefaultContextMenusEnabled = false; // eigene Menüs in der Oberfläche
         settings.AreBrowserAcceleratorKeysEnabled = false; // Strg+R, F5 … übernimmt die App selbst
-        settings.IsZoomControlEnabled = false; // gezoomt wird pro Panel
+        settings.IsZoomControlEnabled = true; // Strg+Mausrad zoomt die ganze Oberfläche
         settings.IsPinchZoomEnabled = false;
         settings.IsStatusBarEnabled = false;
         settings.IsNonClientRegionSupportEnabled = true; // app-region: drag in der Titelleiste
@@ -196,6 +213,8 @@ public sealed class MainWindow : Window
                 Browser.Open(e.Uri);
             }
         };
+
+        RestoreZoom();
 
         _bridge = new Bridge(this, core, _updater);
         core.Navigate("https://app.dayboard/index.html");

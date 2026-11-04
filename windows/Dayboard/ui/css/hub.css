@@ -196,13 +196,15 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
 
 /* ---- Stile */
 
-[data-style="glass"] .hub-tabs {
+[data-style="glass"] .hub-tabs,
+[data-style="glass"] .ai-tabs {
   border: none;
   border-radius: 999px;
   background: var(--lg-fill);
   box-shadow: var(--lg-edge), 0 6px 18px rgba(0, 0, 0, 0.16);
 }
-[data-style="glass"] .hub-tabs button { border-radius: 999px; }
+[data-style="glass"] .hub-tabs button,
+[data-style="glass"] .ai-tabs button { border-radius: 999px; }
 [data-style="glass"] .hub-tabs button.active { background: rgba(255, 255, 255, 0.16); box-shadow: none; }
 [data-style="glass"] button.brand { border-radius: 999px; }
 [data-style="glass"] .hub-tile,
@@ -364,19 +366,24 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
 .hub-edit-bar span { margin-right: auto; }
 .hub-edit-bar .btn { padding: 5px 14px; }
 
-@keyframes tile-wiggle { from { transform: rotate(-0.35deg); } to { transform: rotate(0.35deg); } }
-@keyframes tile-wiggle-large { from { transform: rotate(-0.15deg); } to { transform: rotate(0.15deg); } }
+@keyframes tile-wiggle { from { transform: rotate(-0.18deg); } to { transform: rotate(0.18deg); } }
+@keyframes tile-wiggle-large { from { transform: rotate(-0.08deg); } to { transform: rotate(0.08deg); } }
 
 .hub-grid.editing .hub-tile {
   cursor: grab;
   user-select: none;
   touch-action: none;
-  animation: tile-wiggle 0.3s ease-in-out infinite alternate;
+  animation: tile-wiggle 0.42s ease-in-out infinite alternate;
   animation-delay: calc(var(--i, 0) * -70ms);
 }
 .hub-grid.editing .hub-tile.size-large { animation-name: tile-wiggle-large; }
 /* Inhalt tritt zurück, damit die Knöpfe nicht mit den Zahlen darunter kollidieren. */
-.hub-grid.editing .hub-tile > :not(.tile-edit) { pointer-events: none; opacity: 0.4; }
+.hub-grid.editing .hub-tile:not(.more) > :not(.tile-edit) { pointer-events: none; opacity: 0.4; }
+.hub-grid.editing .hub-tile.more { cursor: default; animation: none; user-select: none; }
+.hub-grid.editing .hub-tile.leaving { animation: none; pointer-events: none; z-index: 5; }
+.hub-more-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.hub-more-chip { padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+.hub-more-chip:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .hub-grid.editing .hub-tile.dragging { z-index: 20; cursor: grabbing; animation: none; transition: none; box-shadow: var(--shadow-lift); opacity: 0.94; }
 .hub-grid.has-drag { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) {
@@ -421,10 +428,3 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
 .tile-sizes button { padding: 2px 8px; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .tile-sizes button:hover { color: var(--text); }
 .tile-sizes button.active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-
-.hub-tray { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 1100px; margin: 14px auto 0; }
-.hub-tray[hidden] { display: none; }
-.hub-tray-label { color: var(--faint); font-size: 11.5px; }
-.hub-tray-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px 4px 7px; border: 1px dashed var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
-.hub-tray-chip svg { width: 13px; height: 13px; }
-.hub-tray-chip:hover { color: var(--text); border-color: var(--accent); }

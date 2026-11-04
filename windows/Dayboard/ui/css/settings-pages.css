@@ -280,7 +280,10 @@
 .ai-settings[hidden] { display: none; }
 .ai-conn { margin-top: 16px; }
 .ai-settings > .ai-message { margin: 0 4px 12px; }
-.set-card > .ai-sub:first-child { margin-top: 0; }
+.set-card > .ai-sub:first-child,
+.set-card > .ai-provider:first-child,
+.set-card > .ai-provider-new:first-child,
+.set-card > .ai-link-row:first-child { margin-top: 10px; }
 .ai-actions + .ai-sub { margin-top: 18px; }
 .ai-prompt { margin-bottom: 8px; padding: 0; }
 .ai-prompt > summary { display: flex; align-items: center; gap: 10px; padding: 11px 14px; font-size: 12.5px; cursor: pointer; }

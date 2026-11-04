@@ -11,8 +11,8 @@ import { greeting } from './welcome.js'
 import { reportTile, dailyTile, REPORT_FIELDS, DAILY_FIELDS } from './weekly-report.js'
 import { tasksTile } from './tasks.js'
 import { initSegmented } from './segmented.js'
-import { layoutTiles, fieldOn, orderTiles, changeTile, resetLayout } from './hub-layout.js'
-import { editControls, startTileDrag, isDraggingTile } from './hub-edit.js'
+import { layoutTiles, fieldOn, orderTiles, resetLayout } from './hub-layout.js'
+import { editControls, startTileDrag, isDraggingTile, onPress, addTile, pressedJustNow } from './hub-edit.js'
 
 const VIEW_KEY = 'hub.view'
 
@@ -35,13 +35,12 @@ const TOOLS = [
   { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Fragen zu Tickets und zur Firmendokumentation – lokal oder mit Claude, ändert nur lokale Daten.', icon: AI_ICON, stats: ticketAiStats, fields: [['desc', 'Beschreibung'], ['stats', 'Zahlen']] }
 ]
 
-/** Alle Kacheln: Werkzeuge, Berichte, Aufgaben und der Platzhalter. */
+/** Alle Kacheln: Werkzeuge, Berichte und Aufgaben. „Hinzufügen“ erscheint nur beim Bearbeiten (moreTile). */
 const TILES = {
   ...Object.fromEntries(TOOLS.map((t) => [t.id, { title: t.title, fields: t.fields, render: (i, size) => tile(t, i, size) }])),
   report: { title: 'Wochenbericht', fields: REPORT_FIELDS, render: (i, size) => reportTile(i, size) },
   daily: { title: 'Tagesbericht', fields: DAILY_FIELDS, render: (i, size) => dailyTile(i, size) },
-  tasks: { title: 'Deine Aufgaben', render: (i, size) => tasksTile(i, size, { editing }) },
-  more: { title: 'Weitere Werkzeuge', fixedSize: true, render: moreTile }
+  tasks: { title: 'Deine Aufgaben', render: (i, size) => tasksTile(i, size, { editing }) }
 }
 
 let editing = false // Bearbeitungsmodus: Kacheln wackeln, lassen sich ziehen und ändern
@@ -183,10 +182,22 @@ function tile (tool, index, size) {
   return node
 }
 
-function moreTile (index) {
+/** Nur beim Bearbeiten: holt entfernte Kacheln mit einem Klick zurück. */
+function moreTile (index, hidden) {
   const more = el('div', 'hub-tile size-small more')
   more.style.setProperty('--i', String(index))
-  more.append(icon(PLUS_ICON), el('span', null, 'Weitere Werkzeuge folgen'))
+  more.dataset.tile = 'more'
+  more.append(icon(PLUS_ICON), el('span', null, hidden.length ? 'Werkzeug hinzufügen' : 'Alle Werkzeuge sind da'))
+  if (hidden.length) {
+    const list = el('div', 'hub-more-list')
+    for (const entry of hidden) {
+      const chip = el('button', 'hub-more-chip', TILES[entry.id].title)
+      chip.type = 'button'
+      onPress(chip, () => addTile($('hub-grid'), entry.id, renderTiles))
+      list.appendChild(chip)
+    }
+    more.appendChild(list)
+  }
   return more
 }
 
@@ -203,40 +214,22 @@ export function setEditing (on) {
   renderTiles()
 }
 
-/** Ausgeblendete Kacheln unter dem Raster, ein Klick holt sie zurück. */
-function renderTray (entries) {
-  const tray = $('hub-tray')
-  const hidden = entries.filter((t) => t.hidden)
-  tray.hidden = !editing || !hidden.length
-  tray.replaceChildren()
-  if (tray.hidden) return
-  tray.appendChild(el('span', 'hub-tray-label', 'Ausgeblendet'))
-  for (const entry of hidden) {
-    const chip = el('button', 'hub-tray-chip')
-    chip.type = 'button'
-    chip.append(icon(PLUS_ICON), el('span', null, TILES[entry.id].title))
-    chip.addEventListener('click', () => {
-      changeTile(entry.id, { hidden: false })
-      renderTiles()
-    })
-    tray.appendChild(chip)
-  }
-}
-
 export function renderTiles () {
   if (currentView() !== 'hub' || tab !== 'tools' || isDraggingTile()) return
   const grid = $('hub-grid')
   // Neu zeichnen (z. B. nach dem Laden der Zahlen) ohne die Kacheln erneut einfliegen zu lassen.
   grid.classList.toggle('settled', grid.childElementCount > 0)
   const entries = layoutTiles()
-  grid.replaceChildren(...entries.filter((t) => !t.hidden).map((entry, index) => {
+  const shown = entries.filter((t) => !t.hidden)
+  const nodes = shown.map((entry, index) => {
     const def = TILES[entry.id]
     const node = def.render(index, entry.size)
     node.dataset.tile = entry.id
     if (editing) node.appendChild(editControls(entry, def, renderTiles))
     return node
-  }))
-  renderTray(entries)
+  })
+  if (editing) nodes.push(moreTile(shown.length, entries.filter((t) => t.hidden)))
+  grid.replaceChildren(...nodes)
 
   $('hub-greeting').textContent = greeting()
   $('hub-date').textContent = new Date().toLocaleDateString('de-CH', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
@@ -247,7 +240,7 @@ function initEditing () {
   const grid = $('hub-grid')
   // Doppelklick auf freie Fläche schaltet um, wie auf dem Schreibtisch beim Mac.
   tools.addEventListener('dblclick', (e) => {
-    if (e.target.closest('.hub-tile, button, .hub-edit-bar')) return
+    if (e.target.closest('.hub-tile, button, .hub-edit-bar') || pressedJustNow()) return
     window.getSelection()?.removeAllRanges()
     setEditing(!editing)
   })

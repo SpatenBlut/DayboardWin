@@ -12,8 +12,7 @@ const DEFAULTS = [
   { id: 'ticket-ai', size: 'wide' },
   { id: 'report', size: 'wide' },
   { id: 'daily', size: 'wide' },
-  { id: 'tasks', size: 'wide' },
-  { id: 'more', size: 'small' }
+  { id: 'tasks', size: 'wide' }
 ]
 
 const validSize = (size, fallback) => (SIZES.some(([id]) => id === size) ? size : fallback)
