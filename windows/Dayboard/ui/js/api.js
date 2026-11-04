@@ -119,6 +119,8 @@ export const api = {
   // Ticket-KI: lokal oder Claude, nach aussen nur lesend (Core/TicketAi.cs).
   ticketAiChat: (id, messages, options) => send(30 * 60_000, 'ticketai.chat', [id, messages, options || {}]),
   ticketAiStop: () => call('ticketai.stop'),
+  ticketAiConfirm: (id, edits) => send(10 * 60_000, 'ticketai.confirm', [id, edits || {}]),
+  ticketAiDecline: (id) => call('ticketai.decline', id),
   ticketAiBridgePrompt: (messages, options) => call('ticketai.bridgePrompt', messages, options || {}),
   ticketAiBridgeAnswer: (answer, question, options) => call('ticketai.bridgeAnswer', answer, question, options || {}),
   ticketAiSummary: (key) => callAi('ticketai.summary', key),

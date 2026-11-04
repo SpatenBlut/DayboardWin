@@ -5,11 +5,11 @@ namespace Dayboard;
 
 /// <summary>
 /// Brücken-Methoden der Ticket-KI (alle „ticketai.*“): Chat, einzelne Aufgaben,
-/// gespeicherte Chats und das Firmenwissen aus Confluence. Hier gibt es bewusst
-/// keinen Weg nach Jira- oder Confluence-Schreiben und keinen zu den Cloud-Anbietern
-/// des KI-Chats – siehe <see cref="TicketAi"/>. Neben der lokalen KI antwortet nur
-/// Claude, wenn es hier gewählt ist. Die Brücke baut und prüft nur Text; das Einfügen
-/// im Claude-Chat macht der Mensch.
+/// gespeicherte Chats und das Firmenwissen aus Confluence. Nach Jira geschrieben wird
+/// nur über „ticketai.confirm“, also nach einem Klick des Menschen in der Karte. Einen
+/// Weg zu den Cloud-Anbietern des KI-Chats gibt es nicht – siehe <see cref="TicketAi"/>.
+/// Neben der lokalen KI antwortet nur Claude, wenn es hier gewählt ist. Die Brücke baut
+/// und prüft nur Text; das Einfügen im Claude-Chat macht der Mensch.
 /// </summary>
 internal static class TicketAiModule
 {
@@ -32,6 +32,16 @@ internal static class TicketAiModule
                 }
                 case "ticketai.stop":
                     TicketAi.Stop();
+                    break;
+                case "ticketai.confirm":
+                {
+                    var edits = args.Count > 1 && args[1] is JsonObject e ? (JsonObject)e.DeepClone() : new JsonObject();
+                    var result = await TicketAi.Confirm(Arg(0), edits);
+                    result["ok"] = true;
+                    return result;
+                }
+                case "ticketai.decline":
+                    TicketAi.Decline(Arg(0));
                     break;
                 case "ticketai.summary":
                     return new JsonObject { ["ok"] = true, ["text"] = await TicketAi.Summarize(Arg(0)) };

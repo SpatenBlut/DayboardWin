@@ -221,6 +221,22 @@
 .ta-empty strong { color: var(--muted); font-weight: 600; }
 .ta-done { display: flex; flex-wrap: wrap; gap: 6px; }
 .ac-chip.ta-applied { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); white-space: normal; }
+.ac-chip.ta-read { white-space: normal; }
+.ac-chip.ta-rejected { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); white-space: normal; }
+.ta-proposals { display: flex; flex-direction: column; gap: 8px; }
+.ta-proposal { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 12px; background: var(--panel-2); }
+.ta-proposal.danger { border-color: color-mix(in srgb, var(--red) 60%, transparent); }
+.ta-proposal.settled { border-color: var(--line-soft); }
+.ta-proposal-title { font-size: 13px; font-weight: 600; }
+.ta-proposal-detail { color: var(--muted); font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ta-proposal-text { max-height: 220px; overflow-y: auto; color: var(--muted); font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ta-proposal textarea { width: 100%; box-sizing: border-box; max-height: 320px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; resize: vertical; outline: none; }
+.ta-proposal textarea:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.ta-proposal-public { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.ta-proposal-problem { color: var(--red); font-size: 12px; }
+.ta-proposal-result { color: var(--green); font-size: 12px; }
+.ta-proposal.settled:not(:has(.ta-proposal-text)) .ta-proposal-result { margin-top: -2px; }
+.ta-proposal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ta-sources { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .ta-source { max-width: 100%; padding: 2px 8px; border: none; border-radius: 6px; background: var(--panel-2); color: var(--muted); font: inherit; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ta-source.link { cursor: pointer; color: var(--accent); }

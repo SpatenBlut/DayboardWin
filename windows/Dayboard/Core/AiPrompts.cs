@@ -6,7 +6,8 @@ namespace Dayboard.Core;
 /// Die Standardprompts der KI an einem Ort: ansehen und ändern unter Einstellungen → KI →
 /// Prompts. Eigene Fassungen stehen in ai.json („prompts“), der Standard bleibt im Code und
 /// kommt mit „Zurücksetzen“ wieder. Was das Modell darf, hängt nicht am Prompt: Die Liste der
-/// erlaubten Aktionen (<see cref="TicketAi.ParseActions"/>) gilt immer und ist hier nicht änderbar.
+/// erlaubten Aktionen (<see cref="TicketAi.ParseActions"/>) gilt immer und ist hier nicht änderbar,
+/// und was hinausgeht, bestätigt der Mensch.
 /// </summary>
 public static class AiPrompts
 {

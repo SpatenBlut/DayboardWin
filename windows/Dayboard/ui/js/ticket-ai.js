@@ -1,14 +1,14 @@
 // Werkzeug „Ticket-KI“: Chat über Tickets und Firmendokumentation, mit der lokalen KI
 // oder Claude (Core/TicketAi.cs). Die Cloud-Anbieter des KI-Chats gibt es hier nicht.
 //
-// Feste Grenze: Nach aussen geht nur eine Frage an Claude, wenn Claude hier gewählt ist.
+// Feste Grenze: An die KI geht eine Frage nur lokal oder an Claude, wenn Claude hier gewählt ist.
 // „Für Claude kopieren“ legt Text nur in die Zwischenablage, einfügen tut der Mensch.
-// Aus einer Antwort wird nur umgesetzt, was der Host geprüft hat (actions), und
-// nur über applyAction: lokale Notiz, eigener Status, Zusammenfassung, Todo.
-// Entwürfe für Kunden sind Text zum Kopieren – senden tut der Mensch im Ticket.
+// Aus einer Antwort wird nur umgesetzt, was der Host geprüft hat: Lokale Einträge (actions)
+// direkt über applyAction, alles andere (proposals) erst nach einem Klick in der Karte.
 
 import { api, on } from './api.js'
-import { state, setEntry, addNote, saveTodos, statusDef, dataChanged } from './state.js'
+import { state, setEntry, addNote, saveTodos, statusDef, dataChanged, ensureDefaults, configSaved } from './state.js'
+import { applyAppearance } from './appearance.js'
 import { $, el, relativeTime } from './util.js'
 import { select } from './settings-parts.js'
 import { onView, currentView, showView, renderTiles, openSettings } from './hub.js'
@@ -83,6 +83,120 @@ function applyActions (actions) {
   return done
 }
 
+/* ------------------------------------------------------ bestätigen im chat */
+
+/** Neuer Stand nach einer bestätigten Einstellung: übernehmen, damit die Oberfläche nichts Altes zurückschreibt. */
+async function adoptEffects (res) {
+  if (res.config) {
+    await configSaved()
+    state.config = ensureDefaults(res.config)
+    applyAppearance(state.config)
+    dataChanged()
+  }
+  if (typeof res.autostart === 'boolean') await api.setAutostart(res.autostart)
+}
+
+async function confirmProposal (msg, p) {
+  p.running = true
+  p.problem = ''
+  repaintProposal(msg, p)
+  try {
+    const res = await api.ticketAiConfirm(p.id, p.editable ? { text: p.text, public: !!p.public } : {})
+    if (res.ok === false) throw new Error(res.error)
+    p.state = 'done'
+    p.result = res.done || 'Erledigt'
+    await adoptEffects(res)
+  } catch (err) {
+    p.problem = err.message
+    api.log(`ticket-ki bestätigen FEHLER: ${err.message}`)
+  }
+  p.running = false
+  repaintProposal(msg, p)
+  await saveChat()
+}
+
+async function declineProposal (msg, p) {
+  p.state = 'declined'
+  repaintProposal(msg, p)
+  api.ticketAiDecline(p.id).catch((err) => api.log(`ticket-ki ablehnen FEHLER: ${err.message}`))
+  await saveChat()
+}
+
+// Die Karte ersetzt sich selbst: Massgebend ist immer der zuletzt gezeichnete Knoten (cardNodes).
+const cardNodes = new WeakMap()
+
+function repaintProposal (msg, p) {
+  const node = cardNodes.get(p)
+  if (!node) return
+  const focused = document.activeElement === node.querySelector('textarea')
+  const next = proposalCard(msg, p)
+  node.replaceWith(next)
+  if (focused) next.querySelector('textarea')?.focus()
+}
+
+/** Die Karte zu einem Vorschlag: Erst der Klick hier führt ihn aus. Text und Sichtbarkeit lassen sich vorher ändern. */
+function proposalCard (msg, p) {
+  const comment = p.type === 'comment'
+  const toCustomer = comment && !!p.public
+  const node = el('div', `ta-proposal${p.danger || toCustomer ? ' danger' : ''}${p.state ? ' settled' : ''}`)
+  cardNodes.set(p, node)
+  node.appendChild(el('strong', 'ta-proposal-title', comment ? `${toCustomer ? 'Antwort an den Kunden' : 'Interner Kommentar'} in ${p.ticket}` : p.title))
+  if (p.detail) node.appendChild(el('div', 'ta-proposal-detail', p.detail))
+
+  if (p.state) {
+    if (p.text) node.appendChild(el('div', 'ta-proposal-text', p.text))
+    node.appendChild(el('div', 'ta-proposal-result', p.state === 'done' ? `✓ ${p.result}` : 'Abgelehnt, nichts geändert'))
+    return node
+  }
+
+  const area = p.editable ? el('textarea') : null
+  if (area) {
+    area.value = p.text || ''
+    area.rows = Math.min(14, Math.max(3, (p.text || '').split('\n').length + 1))
+    area.setAttribute('aria-label', comment ? 'Text der Antwort' : 'Text des Prompts')
+    area.disabled = !!p.running
+    area.addEventListener('input', () => { p.text = area.value })
+    node.appendChild(area)
+  }
+
+  if (comment) {
+    const label = el('label', 'ta-proposal-public')
+    const box = el('input')
+    box.type = 'checkbox'
+    box.checked = toCustomer
+    box.disabled = !!p.running
+    box.addEventListener('change', () => {
+      p.public = box.checked
+      repaintProposal(msg, p)
+    })
+    label.append(box, el('span', null, 'Für den Kunden sichtbar (er bekommt eine Mail)'))
+    node.appendChild(label)
+  }
+
+  if (p.problem) node.appendChild(el('div', 'ta-proposal-problem', p.problem))
+
+  const yes = el('button', `btn ${p.danger || toCustomer ? 'btn-stop' : 'btn-primary'}`,
+    p.running ? 'Läuft …' : comment ? (toCustomer ? 'An Kunde senden' : 'Intern speichern') : p.confirm || 'Ausführen')
+  yes.type = 'button'
+  yes.disabled = !!p.running
+  yes.addEventListener('click', () => {
+    if (comment && !(p.text || '').trim()) {
+      p.problem = 'Der Text ist leer.'
+      repaintProposal(msg, p)
+      return
+    }
+    confirmProposal(msg, p)
+  })
+  const no = el('button', 'btn btn-ghost', 'Ablehnen')
+  no.type = 'button'
+  no.disabled = !!p.running
+  no.addEventListener('click', () => declineProposal(msg, p))
+  const row = el('div', 'ta-proposal-actions')
+  row.append(yes, no)
+  node.appendChild(row)
+  return node
+}
+
 /* ------------------------------------------------------------ nachrichten */
 
 function messageNode (msg) {
@@ -104,17 +218,18 @@ function answerParts (msg) {
   const thoughtText = el('div', 'ac-thought-text')
   thought.append(summary, thoughtText)
   const text = el('div', 'ac-text')
+  const proposals = el('div', 'ta-proposals')
   const done = el('div', 'ta-done')
   const sources = el('div', 'ta-sources')
   const error = el('div', 'ac-error')
   const meta = el('div', 'ac-meta')
-  msg.node.replaceChildren(status, thought, text, done, sources, error, meta)
-  return { status, statusText, thought, summary, thoughtText, text, done, sources, error, meta, rendered: null, sourcesFor: null }
+  msg.node.replaceChildren(status, thought, text, proposals, done, sources, error, meta)
+  return { status, statusText, thought, summary, thoughtText, text, proposals, done, sources, error, meta, rendered: null, sourcesFor: null, proposalsFor: null }
 }
 
 /** Während des Streamens den Aktionsblock nicht zeigen – am Ende streicht ihn der Host ganz. */
 const visibleText = (text, live) => live
-  ? text.split('```hub')[0].replace(/\n?`{1,3}(h(u(b(-[a-z]*)?)?)?)?\s*$/, '')
+  ? text.split(/```(?:hub|json\s*\[?\s*\{\s*"type")/)[0].replace(/\n?`{1,3}(h(u(b(-[a-z]*)?)?)?)?\s*$/, '')
   : text
 
 function sourceLink (source) {
@@ -132,9 +247,9 @@ function paintAnswer (msg) {
   const p = msg.parts ??= answerParts(msg)
   const shown = visibleText(msg.content, live)
 
-  const waiting = !!live && (live.loading || (!shown && !msg.thinking))
+  const waiting = !!live && (live.loading || live.reading || (!shown && !msg.thinking))
   p.status.hidden = !waiting
-  if (waiting) p.statusText.textContent = live.loading ? 'Modell wird geladen …' : live.started ? 'Schreibt …' : 'Sucht in Tickets und Dokumentation …'
+  if (waiting) p.statusText.textContent = live.reading ? `Liest ${live.reading} …` : live.loading ? 'Modell wird geladen …' : live.started ? 'Schreibt …' : 'Sucht in Tickets und Dokumentation …'
 
   p.thought.hidden = !msg.thinking
   if (msg.thinking) {
@@ -151,8 +266,20 @@ function paintAnswer (msg) {
     p.rendered = shown
   }
 
-  p.done.hidden = !msg.done?.length
-  if (msg.done?.length) p.done.replaceChildren(...msg.done.map((text) => chip(`✓ ${text}`, 'Lokal gespeichert', 'ta-applied')))
+  const proposals = msg.proposals || []
+  p.proposals.hidden = !proposals.length
+  if (p.proposalsFor !== msg.proposals) {
+    p.proposalsFor = msg.proposals
+    p.proposals.replaceChildren(...proposals.map((item) => proposalCard(msg, item)))
+  }
+
+  const chips = [
+    ...(msg.done || []).map((text) => chip(`✓ ${text}`, 'Lokal gespeichert', 'ta-applied')),
+    ...(msg.reads || []).map((text) => chip(`Gelesen: ${text}`, 'Die KI hat das für diese Antwort nachgelesen', 'ta-read')),
+    ...(msg.rejected || []).map((text) => chip(`Nicht möglich: ${text}`, 'Der HUB hat diese Aktion verworfen', 'ta-rejected'))
+  ]
+  p.done.hidden = !chips.length
+  if (chips.length) p.done.replaceChildren(...chips)
 
   const sources = msg.sources || []
   p.sources.hidden = !sources.length
@@ -227,12 +354,18 @@ function renderSide () {
 
   const boundary = el('ul', 'ta-rules')
   const sending = chat.ai?.ticketClaude
-    ? ['Mit „Senden“ gehen Frage, Tickets, Dokumentation und passende Obsidian-Notizen an Claude.']
+    ? ['Mit „Senden“ gehen Frage, Tickets, Dokumentation und passende Obsidian-Notizen an Claude, dazu alles, was sie nachliest.']
     : ['Mit „Senden“ entstehen Antworten nur auf diesem PC.', 'Zu Claude kommt etwas nur, wenn du es dort selbst einfügst.']
-  for (const text of [...sending, 'Confluence und Jira werden nur gelesen.', 'Sie kommentiert und sendet nichts – Entwürfe kopierst du selbst.', 'Sie ändert nur lokal: Notizen, eigenen Status, Zusammenfassungen, Todos.']) {
+  for (const text of [
+    ...sending,
+    'Sie liest selbst: Tickets, Dokumentation, System-Prompts, Einstellungen, Modelle und Computerdaten.',
+    'Antworten im Ticket, Einstellungen, Prompts und Modelle laufen erst nach deiner Bestätigung im Chat.',
+    'Notizen, eigener Status, Zusammenfassungen und Todos setzt sie direkt, wenn du sie darum bittest.',
+    'Zugangsdaten und Server-Adressen kann sie weder sehen noch ändern.'
+  ]) {
     boundary.appendChild(el('li', null, text))
   }
-  parts.push(card('Feste Grenze', boundary))
+  parts.push(card('Grenzen', boundary))
   $('ta-side').replaceChildren(...parts)
 }
 
@@ -412,6 +545,9 @@ function stored (m) {
   if (m.error) out.error = m.error
   if (m.sources?.length) out.sources = m.sources
   if (m.done?.length) out.done = m.done // schon ausgeführt – beim Öffnen wird nichts wiederholt
+  if (m.reads?.length) out.reads = m.reads
+  if (m.rejected?.length) out.rejected = m.rejected
+  if (m.proposals?.length) out.proposals = m.proposals.map(({ running, problem, ...p }) => p)
   return out
 }
 
@@ -476,7 +612,7 @@ function renderLog () {
     const empty = el('div', 'ac-empty ta-empty')
     empty.append(
       el('strong', null, 'Frag nach Tickets oder Firmenwissen.'),
-      el('span', null, 'Zum Beispiel: „Wie richte ich den VPN-Zugang ein?“ oder „Fasse das Ticket zusammen und mach mir ein Todo.“'))
+      el('span', null, 'Zum Beispiel: „Wie richte ich den VPN-Zugang ein?“, „Wie voll ist mein Arbeitsspeicher?“ oder „Antworte dem Kunden im Ticket.“ Was hinausgeht oder etwas ändert, bestätigst du hier im Chat.'))
     log.replaceChildren(empty)
     return
   }
@@ -506,9 +642,15 @@ on('ai.chat', (e) => {
   const live = msg.live
   if (e.type === 'loading') {
     live.loading = true
+  } else if (e.type === 'round') {
+    // Die KI liest etwas nach und schreibt danach weiter: bisherigen Text ohne Aktionsblock behalten.
+    const written = visibleText(msg.content, true).trimEnd()
+    msg.content = written ? `${written}\n\n` : ''
+    live.reading = (e.reads || []).join(', ') || 'HUB-Daten'
   } else if (e.type === 'delta') {
     const now = Date.now()
     live.loading = false
+    live.reading = ''
     live.started = true
     live.firstAt ??= now
     if (e.think) msg.thinking += e.text
@@ -533,15 +675,22 @@ on('ticketai.knowledge', (k) => {
   renderTiles()
 })
 
+/** Was aus den Karten einer Antwort wurde: Sonst schlägt die KI Erledigtes nochmals vor oder hält Offenes für erledigt. */
+const proposalOutcome = (m) => (m.proposals || []).map((p) => {
+  const outcome = p.state === 'done' ? `confirmed by the user and done: ${p.result}` : p.state === 'declined' ? 'declined by the user, nothing happened' : 'still waiting for the user, nothing happened yet'
+  return `[HUB: proposal "${p.title}" ${outcome}]`
+}).join('\n')
+
 function historyFor (except) {
   const list = []
   for (const m of chat.messages) {
     if (m === except) continue
-    if (m.role === 'assistant' && !m.content) {
+    const outcome = m.role === 'assistant' ? proposalOutcome(m) : ''
+    if (m.role === 'assistant' && !m.content && !outcome) {
       if (list.at(-1)?.role === 'user') list.pop()
       continue
     }
-    list.push({ role: m.role, content: m.content })
+    list.push({ role: m.role, content: [m.content, outcome].filter(Boolean).join('\n\n') })
   }
   return list
 }
@@ -585,11 +734,15 @@ async function answer (text) {
     msg.content = res.text || ''
     if (res.thinking || !msg.thinking) msg.thinking = res.thinking || ''
     msg.sources = res.sources || []
-    const { ok, text: _text, thinking, sources, actions, tickets, ...stats } = res
+    const { ok, text: _text, thinking, sources, actions, proposals, reads, rejected, tickets, ...stats } = res
     msg.stats = stats
+    msg.reads = reads || []
     if (res.stopped && !msg.content) msg.error = 'Abgebrochen, bevor eine Antwort kam.'
-    if (!res.stopped) msg.done = applyActions(actions)
-    if (res.rejectedActions) api.log(`ticket-ki: ${res.rejectedActions} Aktion(en) verworfen`)
+    if (!res.stopped) {
+      msg.done = applyActions(actions)
+      msg.proposals = proposals || []
+      msg.rejected = rejected || []
+    }
   } catch (err) {
     msg.error = err.message
     msg.stats = { error: true }
@@ -737,9 +890,10 @@ async function applyBridgeAnswer () {
       thinking: '',
       sources: open.sources,
       stats: { bridge: true, model: 'Claude' },
-      done: applyActions(res.actions)
+      done: applyActions(res.actions),
+      proposals: res.proposals || [],
+      rejected: res.rejected || []
     }
-    if (res.rejectedActions) api.log(`ticket-ki: ${res.rejectedActions} Aktion(en) verworfen`)
     const user = { role: 'user', content: open.question }
     const log = $('ta-log')
     if (!chat.messages.length) log.replaceChildren()

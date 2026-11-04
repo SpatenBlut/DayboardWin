@@ -376,7 +376,7 @@ ui/
     ticket-status-menu.js  Status-Menü mit „Meine Notiz“
     ticket-auto-status.js  Status automatisch aus Jira-Kommentaren; räumt erledigte Tickets ab (clearResolved)
     ai-chat.js        KI-Chat (lokal oder Cloud)
-    ticket-ai.js      Ticket-KI (nur lokal) und Ausführung der erlaubten Aktionen
+    ticket-ai.js      Ticket-KI, Ausführung lokaler Aktionen und Bestätigungskarten
     chat-render.js    gemeinsame Darstellung von KI-Chat und Ticket-KI
     desktop.js / desktop-widgets.js  Reiter „Desktop“: Fenster-Manager und Inhalte
     weekly-report.js  Kacheln Wochenbericht und Tagesbericht
@@ -478,25 +478,41 @@ Titelleiste („… NICHT gespeichert“).
 
 ### Werkzeug „Ticket-KI“
 
-Ein Chat wie der KI-Chat, aber **nur lokal**: Fragen zu Tickets und zur Firmendokumentation,
-Ticket anhängen, Quellen mit Link. Oberfläche in
+Ein Chat wie der KI-Chat: Fragen zu Tickets und zur Firmendokumentation, Ticket anhängen,
+Quellen mit Link, dazu Zugriff auf den HUB. Antworten kommen vom lokalen Modell oder von
+Claude, wenn es gewählt ist. Oberfläche in
 [ticket-ai.js](windows/Dayboard/ui/js/ticket-ai.js), Host in
-[TicketAiModule.cs](windows/Dayboard/Host/TicketAiModule.cs) (`ticketai.*`) und
-[TicketAi.cs](windows/Dayboard/Core/TicketAi.cs).
+[TicketAiModule.cs](windows/Dayboard/Host/TicketAiModule.cs) (`ticketai.*`),
+[TicketAi.cs](windows/Dayboard/Core/TicketAi.cs) und
+[TicketAiTools.cs](windows/Dayboard/Core/TicketAiTools.cs).
+
+**Was das Modell tun kann** – es antwortet nur mit Text, Aktionen stehen in einem
+```` ```hub-actions ````-Block (oder einem Code-Block, der nur aus bekannten Aktionen besteht).
+`TicketAi.ParseActions` prüft sie, Unbekanntes wird verworfen und unter der Antwort genannt:
+
+| Art | Aktionen | Ablauf |
+|---|---|---|
+| Lesen | `read` mit `computer`, `settings`, `prompts`, `prompt`, `models`, `hf_search`, `hf_files`, `ticket`, `docs`, `calendar`, `notifications` | läuft sofort, das Ergebnis geht in einem weiteren Durchgang ans Modell (höchstens 4, nicht über die Zwischenablage) |
+| Lokal | `note`, `status`, `summary`, `todo` | direkt in `applyAction` (`ticket-ai.js`) |
+| Vorschlag | `comment`, `setting`, `prompt`, `model_download`, `model_select`, `model_remove`, `model_unload` | Karte im Chat, erst der Klick führt aus |
 
 **Feste Grenze – im Code, nicht nur als Anweisung ans Modell:**
 
-- Kein Cloud-Weg: `TicketAi` ruft `LocalAi.LocalChat`/`LocalComplete` auf, die `CloudAi`
-  gar nicht kennen. Die Wahl im KI-Chat hat keinen Einfluss.
-- Jira und Confluence nur lesen: [ReadOnlyHttp.cs](windows/Dayboard/Core/ReadOnlyHttp.cs)
-  (`ReadOnlyHandler`) wirft bei allem ausser GET/HEAD, bevor etwas das Netz erreicht.
-  `JiraClient.ReadOnly` und `ConfluenceClient` laufen über diesen Handler;
-  `ConfluenceClient` hat zudem keine schreibende Methode.
-- Keine Werkzeuge fürs Modell: Es antwortet nur mit Text. Aktionen stehen in einem
-  ```` ```hub-actions ````-Block, den `TicketAi.ParseActions` prüft: nur `note`, `status`,
-  `summary`, `todo`, nur für Tickets aus dem Kontext, höchstens 20. Ausgeführt werden sie
-  allein in `applyAction` (`ticket-ai.js`) – dort gibt es nur lokale Änderungen.
-- Fremdtexte (Ticket, Kommentare, Doku) stehen eingezäunt im Prompt und gelten als Daten.
+- Vorschläge liegen geprüft im Speicher des Hosts (`Pending`) unter einer zufälligen Id und
+  laufen nur über `ticketai.confirm`, das allein die Karte aufruft. Nach einem Neustart gilt
+  keine alte Karte mehr. Aus der Karte kommen nur der bearbeitete Text und bei Kommentaren
+  die Sichtbarkeit (`public`), alles andere aus der geprüften Aktion.
+- Geheimnisse: `settings` zeigt Felder wie Token und Schlüssel sowie den ICS-Link nur als
+  `(hidden)`. `setting` weist diese Felder und `jira.baseUrl`/`confluence.baseUrl` ab, sonst
+  ginge ein Token an einen fremden Server. In `ai.json` sind nur die Einträge von `AiSettings`
+  erreichbar, also keine Anbieter-Schlüssel und kein Pfad zu einer ausführbaren Datei.
+- Kein Weg zu den Cloud-Anbietern des KI-Chats: `TicketAi` ruft `LocalAi.LocalChat` oder
+  `ClaudeCli` auf. Ist Claude gewählt, geht auch alles Nachgelesene an Anthropic.
+- Gelesen wird über [ReadOnlyHttp.cs](windows/Dayboard/Core/ReadOnlyHttp.cs)
+  (`ReadOnlyHandler`), der alles ausser GET/HEAD abweist. Einen schreibenden Jira-Client
+  nutzt nur `TicketAi.Execute` nach der Bestätigung. `ConfluenceClient` kann nicht schreiben.
+- Fremdtexte (Ticket, Kommentare, Doku, Leseergebnisse) stehen eingezäunt im Prompt und gelten
+  als Daten. Folgt das Modell trotzdem einem Text aus einem Ticket, bleibt es bei einer Karte.
 
 **Firmenwissen** ([Confluence.cs](windows/Dayboard/Core/Confluence.cs),
 [Knowledge.cs](windows/Dayboard/Core/Knowledge.cs)): Seiten werden als Text in

@@ -10,6 +10,9 @@ const PATCHNOTES = [
     version: '3.12.11',
     date: '04.11.2026',
     items: [
+      ['Ticket-KI arbeitet im ganzen HUB', 'Sie liest selbst nach: Computerdaten wie Arbeitsspeicher und Auslastung, Einstellungen, System-Prompts, KI-Modelle, Hugging Face, weitere Tickets, Dokumentation, Termine und Benachrichtigungen. Unter der Antwort steht, was sie gelesen hat. Ist Claude gewählt, geht auch das an Anthropic.'],
+      ['Handeln nur nach deiner Bestätigung', 'Sie kann Tickets intern oder dem Kunden beantworten, Einstellungen und System-Prompts ändern sowie KI-Modelle herunterladen, wählen, entfernen und entladen. Dazu erscheint im Chat eine Karte, und erst dein Klick führt es aus. Antworten und Prompts kannst du vorher bearbeiten, Antworten auch zwischen intern und Kunde umstellen.'],
+      ['Zugangsdaten bleiben bei dir', 'Tokens und Schlüssel sieht die KI nicht. Tokens und Server-Adressen kann sie auch nicht ändern.'],
       ['Ticket direkt auf der Kachel', 'Gehört eine Aufgabe zu einem Ticket, steht die Nummer gleich auf der Kachel „Deine Aufgaben“. Ein Klick darauf öffnet das Ticket.']
     ]
   },
