@@ -1,15 +1,19 @@
-// Einstellungen → KI: welches Modell die lokale KI verwendet, Download-Fortschritt,
-// eigene Modelle (Suche auf Hugging Face, Link oder .gguf-Datei auf dem PC) und
-// Cloud-Anbieter mit API-Schlüssel für den KI-Chat.
+// Einstellungen → KI mit drei Teilen: Modelle (Stand, Liste, Hugging Face), Laufzeit (Engine,
+// Speicher, Kontext) und Prompts. Die Zugänge (Claude, Cloud-Anbieter, Websuche) baut dieselbe
+// Datei auf, sie stehen aber unter Einstellungen → Verbindungen.
 // Alles hier wirkt sofort (wie ein Knopf), nicht erst mit „Speichern“ – darum
 // haben die Felder keine id und zählen nicht als ungespeicherte Änderung.
 
 import { api, on } from './api.js'
 import { el, relativeTime } from './util.js'
 import { hint, card, select } from './settings-parts.js'
+import { initSegmented } from './segmented.js'
 
 let box = null // Inhalt der Seite, solange sie aufgebaut ist
-let message = null // { text, problem } – Rückmeldung zur letzten Aktion
+let connBox = null // Zugänge auf der Seite „Verbindungen“
+let promptsBox = null // Teil „Prompts“: baut sich nur einmal auf, damit Entwürfe stehen bleiben
+let aiTab = 'models'
+let message = null // { text, problem, where } – Rückmeldung zur letzten Aktion; where: Karte, in der sie steht
 
 on('ai.state', (ai) => { if (box?.isConnected) render(ai) })
 
@@ -17,13 +21,47 @@ const tokens = (n) => Number(n || 0).toLocaleString('de-CH')
 
 const gb = (bytes) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`
 
+const AI_TABS = [['models', 'Modelle'], ['runtime', 'Laufzeit'], ['prompts', 'Prompts']]
+
+function showAiTab (id, tabs) {
+  aiTab = id
+  for (const btn of tabs.querySelectorAll('button')) btn.classList.toggle('active', btn.dataset.tab === id)
+  box.hidden = id === 'prompts'
+  promptsBox.hidden = id !== 'prompts'
+  if (id !== 'prompts') redraw()
+}
+
+/** Die Zugänge in page aufbauen (Seite „Verbindungen“). Vor renderAiPage aufrufen. */
+export function renderAiConnections (page) {
+  connBox = el('div', 'ai-settings ai-conn')
+  page.appendChild(connBox)
+}
+
 /** Baut die Seite in page auf und holt den aktuellen Stand. */
 export function renderAiPage (page) {
+  const tabs = el('div', 'ai-tabs')
+  tabs.setAttribute('role', 'tablist')
+  for (const [id, label] of AI_TABS) {
+    const btn = el('button', null, label)
+    btn.type = 'button'
+    btn.dataset.tab = id
+    btn.addEventListener('click', () => showAiTab(id, tabs))
+    tabs.appendChild(btn)
+  }
   box = el('div', 'ai-settings')
-  page.appendChild(box)
+  promptsBox = el('div', 'ai-settings ai-prompts')
+  page.append(tabs, box, promptsBox)
+  initSegmented(tabs)
+  showAiTab(aiTab, tabs)
+  loadPrompts()
   refresh()
   api.aiClaudeRefresh().catch(() => {}) // Anmeldung frisch abfragen; der neue Stand kommt als ai.state
 }
+
+/** Eingabefeld der Seite oder der Zugänge. */
+const keep = (key) => box?.querySelector(`[data-keep="${key}"]`) || connBox?.querySelector(`[data-keep="${key}"]`)
+
+const messageNode = (where) => (message && message.where === where ? el('p', `ai-message${message.problem ? ' problem' : ''}`, message.text) : null)
 
 async function refresh () {
   try {
@@ -33,14 +71,14 @@ async function refresh () {
   }
 }
 
-async function act (fn, done) {
+async function act (fn, done, where = '') {
   message = null
   try {
     const res = await fn()
     if (res && res.ok === false && res.error) throw new Error(res.error)
-    if (done) message = { text: done, problem: false }
+    if (done) message = { text: done, problem: false, where }
   } catch (err) {
-    message = { text: err.message, problem: true }
+    message = { text: err.message, problem: true, where }
     api.log(`ki einstellungen FEHLER: ${err.message}`)
   }
   await refresh()
@@ -65,13 +103,14 @@ function redraw () {
 
 /** Eingaben mit data-keep überstehen den Neuaufbau (samt Fokus). */
 function keepInputs () {
-  const values = new Map([...box.querySelectorAll('[data-keep]')].map((n) => [n.dataset.keep, n.value]))
+  const inputs = () => [box, connBox].flatMap((root) => (root ? [...root.querySelectorAll('[data-keep]')] : []))
+  const values = new Map(inputs().map((n) => [n.dataset.keep, n.value]))
   const focused = document.activeElement?.dataset?.keep
   return () => {
-    for (const input of box.querySelectorAll('[data-keep]')) {
+    for (const input of inputs()) {
       if (values.has(input.dataset.keep)) input.value = values.get(input.dataset.keep)
     }
-    if (focused) box.querySelector(`[data-keep="${focused}"]`)?.focus()
+    if (focused) keep(focused)?.focus()
   }
 }
 
@@ -79,7 +118,7 @@ function render (ai) {
   lastAi = ai
   // Fortschritt (Download, Strata) und freier Platz ändern sich laufend: nur Balken und Text nachführen, nicht neu aufbauen.
   const strata = ai.strata && { ...ai.strata, percent: null, phase: '', freeDiskGB: 0 }
-  const next = JSON.stringify({ ...ai, strata, download: ai.download && { label: ai.download.label, total: ai.download.total }, message, strataTest })
+  const next = JSON.stringify({ ...ai, strata, download: ai.download && { label: ai.download.label, total: ai.download.total }, message, strataTest, aiTab })
   if (next === shape) {
     if (ai.download && box.querySelector('.ai-progress:not(.ai-strata-progress)')) {
       updateProgress(ai.download)
@@ -89,6 +128,8 @@ function render (ai) {
       updateStrataProgress(ai.strata)
       return
     }
+    // Der Fortschritt steht unter „Modelle“; sonst gibt es nichts nachzuführen.
+    if (aiTab !== 'models') return
   }
   shape = next
   const restore = keepInputs()
@@ -96,29 +137,28 @@ function render (ai) {
   const typedCtx = ctxInput && ctxInput.value !== String(ctxInput.dataset.saved) ? ctxInput.value : null
   const ctxFocused = document.activeElement === ctxInput
 
-  const parts = [el('div', 'look-label', 'Engine'), engineCard(ai)]
-  if (ai.engine === 'strata') {
+  const strataMode = ai.engine === 'strata'
+  const parts = []
+  if (aiTab === 'runtime') {
+    parts.push(el('div', 'look-label', 'Engine'), engineCard(ai), el('div', 'look-label', 'Speicher'), memoryCard(ai))
+    if (!strataMode) parts.push(el('div', 'look-label', 'Kontext'), contextCard(ai, typedCtx))
+  } else if (strataMode) {
     parts.push(
       el('div', 'look-label', 'Stand'), strataStatusCard(ai),
       el('div', 'look-label', 'Strata'), strataCard(ai),
-      el('div', 'look-label', 'Modelle'), card(claudeModelList(ai)),
-      el('div', 'look-label', 'Speicher'), memoryCard(ai),
-      el('div', 'look-label', 'Websuche für lokale Modelle'), webCard(ai),
-      el('div', 'look-label', 'Claude'), claudeCard(ai),
-      el('div', 'look-label', 'Cloud-Anbieter'), providersCard(ai),
-      hint('Eigene GGUF-Modelle laufen mit llama.cpp – Engine oben umstellen.'))
+      el('div', 'look-label', 'Claude für Tickets'), card(claudeModelList(ai)),
+      hint('Eigene GGUF-Modelle laufen mit llama.cpp – Engine unter „Laufzeit“ umstellen.'))
   } else {
     parts.push(
       el('div', 'look-label', 'Stand'), statusCard(ai),
       el('div', 'look-label', 'Modelle'), modelsCard(ai),
-      el('div', 'look-label', 'Speicher'), memoryCard(ai),
-      el('div', 'look-label', 'Kontext'), contextCard(ai, typedCtx),
-      el('div', 'look-label', 'Modell von Hugging Face'), searchCard(ai),
-      el('div', 'look-label', 'Websuche für lokale Modelle'), webCard(ai),
-      el('div', 'look-label', 'Claude'), claudeCard(ai),
-      el('div', 'look-label', 'Cloud-Anbieter'), providersCard(ai))
+      el('div', 'look-label', 'Modell von Hugging Face'), searchCard(ai))
   }
-  box.replaceChildren(...parts,
+  connBox?.replaceChildren(
+    el('div', 'look-label', 'Claude'), claudeCard(ai),
+    el('div', 'look-label', 'Cloud-Anbieter (für den KI-Chat)'), providersCard(ai),
+    el('div', 'look-label', 'Websuche für lokale Modelle'), webCard(ai))
+  box.replaceChildren(...[messageNode('')].filter(Boolean), ...parts,
     hint(`Lokale Modelle laufen vollständig auf diesem PC – Texte verlassen den Rechner nicht, ausser du schaltest im KI-Chat „Web“ ein. Das Modell wird bei der ersten Nutzung geladen${ai.idleMinutes ? ` und nach ${ai.idleMinutes} Minuten ohne Nutzung wieder aus dem Speicher entfernt` : ' und bleibt geladen, bis du es entlädst oder den HUB beendest'}.`))
   restore()
   if (ctxFocused) box.querySelector('.ai-ctx')?.focus()
@@ -223,7 +263,6 @@ function statusCard (ai) {
     node.appendChild(row)
   }
   if (ai.error && !ai.download) node.appendChild(el('p', 'ai-message problem', `Letzter Download fehlgeschlagen: ${ai.error}`))
-  if (message) node.appendChild(el('p', `ai-message${message.problem ? ' problem' : ''}`, message.text))
   return node
 }
 
@@ -250,7 +289,7 @@ function claudeModelList (ai) {
     else {
       const use = button('Verwenden', 'btn-ghost', () => act(() => api.aiTicketModel(m.id), `${m.name} gilt jetzt für Ticket-KI und Ticket-Funktionen. Ihre Texte gehen an Anthropic.`))
       use.disabled = !!m.problem
-      if (m.problem) use.title = 'Zuerst unten bei „Claude“ einrichten'
+      if (m.problem) use.title = 'Zuerst unter Einstellungen → Verbindungen bei „Claude“ einrichten'
       row.appendChild(use)
     }
     list.appendChild(row)
@@ -294,7 +333,7 @@ function modelsCard (ai) {
   actions.append(
     button('Eigene .gguf-Datei wählen …', 'btn-ghost', () => act(api.aiPickFile)),
     button('Ordner öffnen', 'btn-ghost', () => api.aiOpenFolder()))
-  return card(list, claudeModelList(ai), actions)
+  return card(el('div', 'ai-sub', 'Lokale Modelle'), list, actions, el('div', 'ai-sub', 'Claude'), claudeModelList(ai))
 }
 
 /* ----------------------------------------------------------------- strata */
@@ -342,7 +381,6 @@ function strataStatusCard (ai) {
     queueMicrotask(() => updateStrataProgress(s))
   }
   if (s.error && !s.starting) node.appendChild(el('p', 'ai-message problem', s.error))
-  if (message) node.appendChild(el('p', `ai-message${message.problem ? ' problem' : ''}`, message.text))
   return node
 }
 
@@ -642,10 +680,10 @@ function webCard (ai) {
     if (!value) return key.querySelector('input').focus()
     webSaving = true
     redraw()
-    await act(() => api.aiWebKeySave(value), 'Schlüssel gespeichert – im KI-Chat „Web“ einschalten.')
+    await act(() => api.aiWebKeySave(value), 'Schlüssel gespeichert – im KI-Chat „Web“ einschalten.', 'web')
     webSaving = false
     if (!message?.problem) {
-      const input = box.querySelector('[data-keep="webkey"]')
+      const input = keep('webkey')
       if (input) input.value = ''
     }
     redraw()
@@ -655,17 +693,19 @@ function webCard (ai) {
   const row = el('div', 'ai-link-row')
   row.append(key, save)
   if (web.configured || web.keyLost) {
-    const remove = button('Entfernen', 'btn-ghost ai-remove', () => act(() => api.aiWebKeyRemove(), 'Schlüssel entfernt.'))
+    const remove = button('Entfernen', 'btn-ghost ai-remove', () => act(() => api.aiWebKeyRemove(), 'Schlüssel entfernt.', 'web'))
     row.appendChild(remove)
   }
   const parts = []
   if (web.keyLost) parts.push(el('p', 'ai-message problem', 'Schlüssel nicht lesbar (anderes Windows-Konto oder anderer PC) – bitte neu eingeben.'))
   parts.push(row)
+  const note = messageNode('web')
+  if (note) parts.push(note)
   const link = el('button', 'ai-link-btn', 'Schlüssel bei Brave holen ↗')
   link.type = 'button'
   link.addEventListener('click', () => api.aiWebOpen('https://api-dashboard.search.brave.com/'))
   parts.push(link,
-    hint('Damit können lokale Modelle im KI-Chat im Web suchen und Seiten lesen; pro Chat mit dem Schalter „Web“. Der HUB fragt den Suchdienst direkt ab, dein Brave-Browser bleibt unberührt. Cloud-Modelle und die Ticket-KI nutzen das nie. Suchanfragen gehen an Brave, und gelesene Webseiten sehen deine Adresse. Links aus der Suche öffnen sich in Firefox, ohne Firefox im Standardbrowser. Der Schlüssel wird mit Windows verschlüsselt gespeichert.'))
+    hint('Damit suchen lokale Modelle im KI-Chat im Web, pro Chat mit dem Schalter „Web“. Suchanfragen gehen an Brave, gelesene Webseiten sehen deine Adresse. Cloud-Modelle und die Ticket-KI nutzen das nie. Der Schlüssel wird mit Windows verschlüsselt gespeichert.'))
   return card(...parts)
 }
 
@@ -729,7 +769,7 @@ function claudeCard (ai) {
       if (!value) return input.focus()
       await claudeAct(() => api.aiClaudeKeySave(value), 'Schlüssel gespeichert. Er gilt jetzt statt der Anmeldung.')
       if (!claudeNote?.problem) {
-        const field = box.querySelector('[data-keep="claudekey"]')
+        const field = keep('claudekey')
         if (field) field.value = ''
       }
     })
@@ -740,14 +780,16 @@ function claudeCard (ai) {
     parts.push(keyRow)
   }
   if (claudeNote) parts.push(el('p', `ai-message${claudeNote.problem ? ' problem' : ''}`, claudeNote.text))
-  parts.push(hint('Claude steht im KI-Chat, in der Ticket-KI und unter „Modelle“ zur Wahl und braucht eine Anmeldung oder einen Schlüssel. Die Anmeldung läuft im Fenster der offiziellen Claude-CLI und im Browser: Der HUB sieht weder dein Passwort noch deine Sitzung. Sie ist von einer privaten Claude-Anmeldung auf diesem PC getrennt. Was du mit Claude schreibst, geht an Anthropic. Ist Claude für Tickets gewählt, gehen auch Tickets, Dokumentation und passende Obsidian-Notizen dorthin, sobald du einen KI-Knopf oder die Ticket-KI nutzt. Claude hat hier keine Werkzeuge und kann nichts auf dem PC lesen oder ändern. Klappt die Anmeldung mit deinem Konto nicht, bleibt „Für Claude kopieren“ in der Ticket-KI oder ein API-Schlüssel. Der Schlüssel wird mit Windows verschlüsselt gespeichert.'))
+  parts.push(hint('Die Anmeldung läuft im Fenster der offiziellen Claude-CLI und im Browser: Der HUB sieht weder dein Passwort noch deine Sitzung. Was du mit Claude schreibst, geht an Anthropic. Ist Claude für Tickets gewählt (Einstellungen → KI → Modelle), gehen auch Tickets, Dokumentation und passende Obsidian-Notizen dorthin, sobald du einen KI-Knopf, die Ticket-KI oder „Deine Aufgaben“ nutzt. Claude hat hier keine Werkzeuge. Klappt die Anmeldung nicht, bleibt „Für Claude kopieren“ in der Ticket-KI oder ein API-Schlüssel, den Windows verschlüsselt speichert.'))
   return card(...parts)
 }
 
 function providersCard (ai) {
   const parts = (ai.providers || []).map((p) => providerNode(p))
-  parts.push(providerForm(ai),
-    hint('Nur für den KI-Chat, nicht für die Ticket-KI – dort im Modell-Menü wählbar. Was du in einem Chat mit einem Cloud-Modell schreibst, geht an diesen Anbieter (und kostet dort je nach Tarif). Der Schlüssel wird mit Windows verschlüsselt gespeichert – nur dein Windows-Konto kann ihn lesen.'))
+  parts.push(providerForm(ai))
+  const note = messageNode('providers')
+  if (note) parts.push(note)
+  parts.push(hint('Was du in einem Chat mit einem Cloud-Modell schreibst, geht an diesen Anbieter und kostet dort je nach Tarif. Der Schlüssel wird mit Windows verschlüsselt gespeichert.'))
   return card(...parts)
 }
 
@@ -758,7 +800,7 @@ function providerNode (p) {
   const facts = [p.host, p.keyHint ? `Schlüssel ${p.keyHint}` : 'ohne Schlüssel', `${p.models.length} Modelle`]
   name.append(el('b', null, p.name), el('span', 'ai-muted', facts.join(' · ')))
   head.appendChild(name)
-  const refresh = button('Neu laden', 'btn-ghost', () => act(() => api.aiProviderRefresh(p.id), `Modelle von ${p.name} neu geladen.`))
+  const refresh = button('Neu laden', 'btn-ghost', () => act(() => api.aiProviderRefresh(p.id), `Modelle von ${p.name} neu geladen.`, 'providers'))
   refresh.title = 'Modellliste neu vom Anbieter holen'
   const remove = button('Entfernen', 'btn-ghost ai-remove', () => {
     if (!remove.classList.contains('confirm')) {
@@ -766,7 +808,7 @@ function providerNode (p) {
       remove.textContent = 'Wirklich entfernen?'
       return
     }
-    act(() => api.aiProviderRemove(p.id), `${p.name} entfernt – samt Schlüssel.`)
+    act(() => api.aiProviderRemove(p.id), `${p.name} entfernt – samt Schlüssel.`, 'providers')
   })
   head.append(refresh, remove)
   node.appendChild(head)
@@ -778,7 +820,7 @@ function providerNode (p) {
     const x = el('button', 'ai-chip-x', '×')
     x.type = 'button'
     x.title = 'Nicht mehr im Chat anbieten'
-    x.addEventListener('click', () => act(() => api.aiProviderShow(p.id, model, false)))
+    x.addEventListener('click', () => act(() => api.aiProviderShow(p.id, model, false), '', 'providers'))
     chip.appendChild(x)
     chips.appendChild(chip)
   }
@@ -803,7 +845,7 @@ function providerNode (p) {
       const value = input.value.trim()
       if (!value) return input.focus()
       input.value = ''
-      act(() => api.aiProviderShow(p.id, value, true), `${value} ist jetzt im KI-Chat wählbar.`)
+      act(() => api.aiProviderShow(p.id, value, true), `${value} ist jetzt im KI-Chat wählbar.`, 'providers')
     })
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add.click() } })
     const field = el('div', 'field ai-link-field')
@@ -847,16 +889,16 @@ function providerForm (ai) {
 
   const key = textInput('pkey', existing ? `Neuer Schlüssel (bisher ${existing.keyHint || 'keiner'})` : custom ? 'API-Schlüssel (falls nötig)' : 'API-Schlüssel', 'password')
   const save = button(saving ? 'Prüfe …' : existing ? 'Schlüssel ändern' : 'Hinzufügen', 'btn-primary', async () => {
-    const value = (k) => box.querySelector(`[data-keep="${k}"]`)?.value.trim() || ''
+    const value = (k) => keep(k)?.value.trim() || ''
     const input = { kind: providerKind, key: value('pkey'), url: value('purl'), name: value('pname') }
-    if (!input.key && !custom) return box.querySelector('[data-keep="pkey"]')?.focus()
+    if (!input.key && !custom) return keep('pkey')?.focus()
     saving = true
     redraw()
-    await act(() => api.aiProviderSave(input), `${custom ? input.name || 'Anbieter' : preset.name} gespeichert – Modelle im KI-Chat wählbar.`)
+    await act(() => api.aiProviderSave(input), `${custom ? input.name || 'Anbieter' : preset.name} gespeichert – Modelle im KI-Chat wählbar.`, 'providers')
     saving = false
     if (!message?.problem) {
       for (const k of ['pkey', 'purl', 'pname']) {
-        const node = box.querySelector(`[data-keep="${k}"]`)
+        const node = keep(k)
         if (node) node.value = ''
       }
     }
@@ -883,5 +925,95 @@ function providerForm (ai) {
   } else if (custom) {
     node.appendChild(el('p', 'ai-muted', 'Jede OpenAI-kompatible Schnittstelle (…/v1 mit /models und /chat/completions). http nur für Adressen auf diesem PC.'))
   }
+  return node
+}
+
+/* ---------------------------------------------------------------- prompts */
+
+async function loadPrompts () {
+  const target = promptsBox
+  try {
+    const res = await api.aiPrompts()
+    if (!res.ok) throw new Error(res.error)
+    if (target !== promptsBox) return
+    drawPrompts(res.prompts)
+  } catch (err) {
+    target.replaceChildren(el('div', 'error', `Prompts nicht lesbar: ${err.message}`))
+  }
+}
+
+function drawPrompts (prompts) {
+  const parts = [hint('Das schicken die KI-Funktionen dem Modell als Anweisung. Änderungen gelten ab der nächsten Anfrage. Was die KI darf, ändert sich dadurch nicht: Senden kann sie nie, und lokal gilt immer dieselbe feste Liste von Aktionen.')]
+  let group = null
+  for (const prompt of prompts) {
+    if (prompt.group !== group) {
+      group = prompt.group
+      parts.push(el('div', 'look-label', group))
+    }
+    parts.push(promptNode(prompt))
+  }
+  promptsBox.replaceChildren(...parts)
+}
+
+function promptNode (prompt) {
+  const node = el('details', 'ai-prompt set-card')
+  const summary = el('summary')
+  const badge = el('span', 'ai-badge', 'Angepasst')
+  badge.hidden = !prompt.custom
+  summary.append(el('b', null, prompt.title), badge)
+
+  const area = el('textarea', 'ai-prompt-text')
+  area.value = prompt.text
+  area.rows = 10
+  area.spellcheck = false
+  area.setAttribute('aria-label', `Prompt ${prompt.title}`)
+
+  const note = el('span', 'test-result')
+  const say = (text, problem) => {
+    note.textContent = text
+    note.className = `test-result ${problem ? 'problem' : 'ok'}`
+  }
+  const write = async (text, done) => {
+    try {
+      const res = await api.aiPromptSet(prompt.id, text)
+      if (!res.ok) throw new Error(res.error)
+      const fresh = res.prompts.find((p) => p.id === prompt.id)
+      Object.assign(prompt, fresh)
+      area.value = fresh.text
+      badge.hidden = !fresh.custom
+      sync()
+      say(done, false)
+    } catch (err) {
+      say(err.message, true)
+    }
+  }
+  const save = button('Speichern', 'btn-primary', () => write(area.value, 'Gespeichert ✓'))
+  const reset = button('Auf Standard zurücksetzen', 'btn-ghost ai-remove', () => {
+    if (!reset.classList.contains('confirm')) {
+      reset.classList.add('confirm')
+      reset.textContent = 'Eigene Fassung wirklich löschen?'
+      return
+    }
+    disarm()
+    write('', 'Standard wiederhergestellt ✓')
+  })
+  const disarm = () => {
+    reset.classList.remove('confirm')
+    reset.textContent = 'Auf Standard zurücksetzen'
+  }
+  reset.addEventListener('blur', disarm)
+  const sync = () => {
+    save.disabled = area.value === prompt.text
+    reset.disabled = area.value === prompt.default && !prompt.custom
+  }
+  area.addEventListener('input', () => {
+    note.textContent = ''
+    sync()
+  })
+  sync()
+
+  const row = el('div', 'test-row')
+  row.append(save, reset, note)
+  node.append(summary, el('p', 'ai-muted ai-prompt-desc', prompt.description), area, row)
   return node
 }

@@ -296,7 +296,7 @@ public static class CloudAi
     {
         var settings = LocalAi.Settings();
         if (Resolve(settings, target) is not ({ } provider, { } model)) throw new Exception("Das gewählte Cloud-Modell gibt es nicht mehr – bitte ein anderes wählen.");
-        var key = Unprotect(provider.Str("key")) ?? throw new Exception($"Der Schlüssel für {provider.Str("name")} ist nicht lesbar (anderes Windows-Konto?) – bitte unter Einstellungen → KI neu eingeben.");
+        var key = Unprotect(provider.Str("key")) ?? throw new Exception($"Der Schlüssel für {provider.Str("name")} ist nicht lesbar (anderes Windows-Konto?) – bitte unter Einstellungen → Verbindungen neu eingeben.");
         var kind = provider.Str("kind");
         var url = provider.Str("url");
 

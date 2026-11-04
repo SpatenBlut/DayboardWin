@@ -251,7 +251,7 @@ function renderModel () {
   if (ai) {
     if (claude) {
       if (ai.claude?.checked && !ai.claude.ready) {
-        text = ai.claude.found ? 'nicht angemeldet (Einstellungen → KI)' : 'CLI fehlt (Einstellungen → KI)'
+        text = ai.claude.found ? 'nicht angemeldet (Einstellungen → Verbindungen)' : 'CLI fehlt (Einstellungen → Verbindungen)'
         status = 'problem'
       } else {
         text = ai.busy ? 'arbeitet' : 'Texte gehen an Anthropic'

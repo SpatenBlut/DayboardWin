@@ -103,7 +103,7 @@ internal static class WebSearch
 
     private static async Task<List<Hit>> QueryBrave(string key, string query, int count, CancellationToken ct)
     {
-        if (key.Length == 0) throw new Exception("Für die Websuche fehlt der Brave-Schlüssel – Einstellungen → KI.");
+        if (key.Length == 0) throw new Exception("Für die Websuche fehlt der Brave-Schlüssel – Einstellungen → Verbindungen.");
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{SearchUrl}?q={Uri.EscapeDataString(query)}&count={count}&text_decorations=false");
         request.Headers.TryAddWithoutValidation("Accept", "application/json");
         request.Headers.TryAddWithoutValidation("X-Subscription-Token", key);

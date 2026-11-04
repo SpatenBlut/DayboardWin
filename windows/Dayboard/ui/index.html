@@ -45,7 +45,7 @@
         <span class="bell-badge" id="bell-badge" hidden></span>
       </button>
       <button class="icon-btn" id="refresh" title="Aktualisieren (Strg+R)" aria-label="Aktualisieren">
-        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.6 1.6v3.2H9.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.08 7.13A5 5 0 0 1 12.33 5.5M13.1 2.6l-.77 2.9-2.9-.78"/><path d="M3.08 7.13A5 5 0 0 1 12.33 5.5M13.1 2.6l-.77 2.9-2.9-.78" transform="rotate(180 8 8)"/></g></svg>
       </button>
     </div>
 
@@ -67,8 +67,14 @@
       <div class="hub-hello">
         <h1 id="hub-greeting"></h1>
         <p id="hub-date"></p>
+        <div class="hub-edit-bar" id="hub-edit-bar" hidden>
+          <span>Kacheln ziehen, Grösse wählen oder ausblenden.</span>
+          <button class="btn btn-ghost" id="hub-edit-reset" type="button">Standard</button>
+          <button class="btn btn-primary" id="hub-edit-done" type="button">Fertig</button>
+        </div>
       </div>
       <div class="hub-grid" id="hub-grid"></div>
+      <div class="hub-tray" id="hub-tray" hidden></div>
     </section>
     <!-- Desktop (js/desktop.js): Fenster frei verschieben, Rechtsklick öffnet Fenster -->
     <section class="hub-desktop" id="hub-desktop" hidden aria-label="Desktop"></section>
@@ -86,7 +92,7 @@
       </label>
       <span class="tt-count" id="tt-count"></span>
       <button class="icon-btn" id="tt-refresh" type="button" title="Aktualisieren (Strg+R)" aria-label="Aktualisieren">
-        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.6 1.6v3.2H9.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.08 7.13A5 5 0 0 1 12.33 5.5M13.1 2.6l-.77 2.9-2.9-.78"/><path d="M3.08 7.13A5 5 0 0 1 12.33 5.5M13.1 2.6l-.77 2.9-2.9-.78" transform="rotate(180 8 8)"/></g></svg>
       </button>
     </div>
     <div class="tt-body">

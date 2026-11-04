@@ -369,7 +369,7 @@ public static class LocalAi
             ["busy"] = engine.Busy || CloudAi.Busy || ClaudeCli.Busy,
             ["idleMinutes"] = LlamaServer.IdleTimeout?.TotalMinutes ?? 0,
             ["system"] = settings.Str("system"),
-            ["defaultSystem"] = settings.Str("chatModel").Length > 0 ? CloudPrompt : ChatPrompt,
+            ["defaultSystem"] = AiPrompts.Text(settings.Str("chatModel").Length > 0 ? "chat-cloud" : "chat"),
             ["temperature"] = Temperature(settings),
             ["memory"] = engine.Memory,
             ["cloud"] = ClaudeCli.Target(settings.Str("chatModel")) ?? CloudAi.Target(settings),
@@ -741,13 +741,13 @@ public static class LocalAi
 
     // Bewusst auf Englisch und ohne deutsche Beispiele: eine deutsche Anweisung zieht
     // kleine Modelle ins Deutsche, auch wenn der Text englisch ist.
-    private const string ImprovePrompt =
+    internal const string ImprovePrompt =
         "You edit comments for IT service desk tickets. " +
         "Fix spelling, grammar and punctuation and make the text clear, friendly and professional. " +
         "Keep content, facts, names, numbers, ticket keys, links and mentions (like @First Last or [~name]) unchanged." +
         "Keep the form of address (informal stays informal, formal stays formal). " +
         "Do not add anything and do not leave out anything important; keep roughly the same length. " +
-        "LANGUAGE: {0} Never translate. " +
+        "LANGUAGE: " + AiPrompts.Language + " Never translate. " +
         "Reply with the edited text only – no introduction, no quotes, no explanation.";
 
     /// <summary>Text verbessern. Liefert nur den neuen Text – gesendet wird hier nichts.</summary>
@@ -761,18 +761,18 @@ public static class LocalAi
             "en" => "The text is English – write the result in English.",
             _ => "Write the result in exactly the same language as the text."
         };
-        var answer = await TicketAnswer(string.Format(ImprovePrompt, language), text.Trim(), text.Length / 2 + 256);
+        var answer = await TicketAnswer(AiPrompts.Text("improve").Replace(AiPrompts.Language, language), text.Trim(), text.Length / 2 + 256);
         return CleanAnswer(answer, text);
     }
 
     // Englisch wie oben; die Sprache gibt das Ticket vor.
-    private const string ReplyPrompt =
+    internal const string ReplyPrompt =
         "You draft the next comment of an IT service desk agent on a ticket. " +
         "Write it exactly the way this agent writes: same tone, form of address, greeting, closing and typical wording as in the agent's earlier replies. " +
         "If an earlier ticket of the same kind got a short standard reply (for example that a device is ready for pickup), reuse that reply, adapted to this ticket. " +
         "Use only facts from the ticket, the earlier replies and the company documentation. Do not invent names, dates, numbers or ticket keys; if something important is missing, write a placeholder like [...]. " +
         "Keep it short, like the agent's earlier replies. " +
-        "LANGUAGE: {0} " +
+        "LANGUAGE: " + AiPrompts.Language + " " +
         "Reply with the comment text only – no introduction, no quotes, no explanation.";
 
     /// <summary>
@@ -827,14 +827,14 @@ public static class LocalAi
             "en" => "The ticket is English – write the reply in English.",
             _ => "Write the reply in the language of the ticket."
         };
-        var answer = await TicketAnswer(string.Format(ReplyPrompt, language) + " " + TicketAi.DeviceFacts, prompt.ToString(), 600);
+        var answer = await TicketAnswer(AiPrompts.Text("reply").Replace(AiPrompts.Language, language), prompt.ToString(), 600);
         return (CleanAnswer(answer, ""), examples.Count);
     }
 
     // Englisch wie oben; die Begründung kommt auf Deutsch, weil sie im HUB steht.
     // Die Stati heissen für die KI nur A, B, C …: an IDs wie „waiting“ oder
     // „support“ blieben kleine Modelle hängen und wählten gegen die eigene Begründung.
-    private const string StatusPrompt =
+    internal const string StatusPrompt =
         "You set the personal working status of an IT service desk agent on one of the agent's tickets. " +
         "First decide who has to act next: " +
         "\"agent\" = the newest message is from someone else (a question, an answer, a confirmation) and the agent has to reply or do something; " +
@@ -925,7 +925,7 @@ public static class LocalAi
         }
         else prompt.AppendLine("Conversation: (no comments yet)");
 
-        var answer = await TicketAnswer(StatusPrompt, prompt.ToString(), 3000, think: true);
+        var answer = await TicketAnswer(AiPrompts.Text("status"), prompt.ToString(), 3000, think: true);
         var json = Regex.Match(Regex.Replace(answer, @"<think>.*?</think>", "", RegexOptions.Singleline), @"\{.*\}", RegexOptions.Singleline);
         JsonNode? parsed = null;
         try
@@ -946,13 +946,13 @@ public static class LocalAi
     }
 
     // Englisch, aus demselben Grund wie oben: die Sprache gibt der Benutzer vor.
-    private const string ChatPrompt =
+    internal const string ChatPrompt =
         "You are a helpful assistant that runs locally on the user's PC – nothing leaves the computer. " +
         "Always answer in the language of the user's last message. " +
         "Be concise and use Markdown (lists, **bold**, `code`, code blocks) where it helps.";
 
     // Für Cloud-Anbieter – ohne „läuft lokal“.
-    private const string CloudPrompt =
+    internal const string CloudPrompt =
         "You are a helpful assistant. " +
         "Always answer in the language of the user's last message. " +
         "Be concise and use Markdown (lists, **bold**, `code`, code blocks) where it helps.";
@@ -977,7 +977,7 @@ public static class LocalAi
         var claude = ClaudeCli.IsTarget(settings.Str("chatModel"));
         var cloud = claude ? ClaudeCli.Target(settings.Str("chatModel")) : CloudAi.Target(settings);
         if (cloud is null) await EnsureReady();
-        var system = settings.Str("system") is { Length: > 0 } own ? own : cloud is null ? ChatPrompt : CloudPrompt;
+        var system = settings.Str("system") is { Length: > 0 } own ? own : AiPrompts.Text(cloud is null ? "chat" : "chat-cloud");
         var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = system } };
         foreach (var message in history)
         {
@@ -1032,7 +1032,7 @@ public static class LocalAi
     /// </summary>
     private static async Task<JsonObject> ChatWithWeb(JsonArray messages, bool think, double temperature, Action<JsonObject> progress, CancellationToken ct)
     {
-        if (!WebSearch.Configured) throw new Exception("Für die Websuche fehlt der Brave-Schlüssel – Einstellungen → KI.");
+        if (!WebSearch.Configured) throw new Exception("Für die Websuche fehlt der Brave-Schlüssel – Einstellungen → Verbindungen.");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var userTexts = messages.Where(m => m.Str("role") == "user").Select(m => m.Str("content")).ToList();
         var session = new WebSession(LocalContextTokens, progress, userTexts);
@@ -1125,6 +1125,9 @@ public static class LocalAi
         await EnsureReady();
         return await Engine.Chat(system, user, maxTokens, think: think);
     }
+
+    /// <summary>Wie <see cref="TicketComplete"/>, aber der Text bleibt, wie er kommt (JSON).</summary>
+    internal static Task<string> TicketRaw(string system, string user, int maxTokens) => TicketAnswer(system, user, maxTokens);
 
     /// <summary>Einzelne Aufgabe zu einem Ticket, ohne Stream (siehe <see cref="TicketAnswer"/>).</summary>
     internal static async Task<string> TicketComplete(string system, string user, int maxTokens) =>

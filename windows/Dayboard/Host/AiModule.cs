@@ -69,6 +69,11 @@ internal static class AiModule
                     result["ok"] = true;
                     return result;
                 }
+                case "ai.prompts":
+                    return new JsonObject { ["ok"] = true, ["prompts"] = AiPrompts.List() };
+                case "ai.promptSet":
+                    AiPrompts.Set(Arg(0), Arg(1));
+                    return new JsonObject { ["ok"] = true, ["prompts"] = AiPrompts.List() };
                 case "ai.setContext":
                     LocalAi.SetContext(args.Count > 0 ? args[0].Int(0) : 0);
                     break;

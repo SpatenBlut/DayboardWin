@@ -1,0 +1,158 @@
+// Bearbeitungsmodus des HUB wie beim Mac: Kacheln wackeln, lassen sich ziehen,
+// ausblenden und in der Grösse ändern. Hier liegen die Knöpfe auf den Kacheln und
+// das Ziehen; ein- und ausschalten tut hub.js.
+
+import { el, icon } from './util.js'
+import { openPopover, menuItem, menuHead } from './popover.js'
+import { SIZES, fieldOn, setField, changeTile } from './hub-layout.js'
+
+const CLOSE_ICON = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+const TUNE_ICON = '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4.5h6M12 4.5h1.5M2.5 11.5H4M7.5 11.5h6"/><circle cx="10.2" cy="4.5" r="1.7"/><circle cx="5.8" cy="11.5" r="1.7"/></svg>'
+
+function fieldsMenu (anchor, id, title, fields, redraw) {
+  const box = el('div')
+  box.appendChild(menuHead(`${title}: was steht`))
+  for (const [key, label, fallback = true] of fields) {
+    const item = menuItem(label, () => {
+      const on = !fieldOn(id, key, fallback)
+      item.querySelector('.mark').textContent = on ? '✓' : ''
+      setField(id, key, on)
+      redraw()
+    }, { mark: fieldOn(id, key, fallback) ? '✓' : '', close: false })
+    box.appendChild(item)
+  }
+  openPopover(box, { anchor, align: 'right' })
+}
+
+/** Knöpfe auf einer Kachel. entry: Eintrag der Anordnung, def: { title, fields, fixedSize }. */
+export function editControls (entry, def, redraw) {
+  const box = el('div', 'tile-edit')
+  const hide = el('button', 'tile-hide')
+  hide.type = 'button'
+  hide.title = 'Ausblenden'
+  hide.setAttribute('aria-label', `${def.title} ausblenden`)
+  hide.appendChild(icon(CLOSE_ICON))
+  hide.addEventListener('click', () => {
+    changeTile(entry.id, { hidden: true })
+    redraw()
+  })
+  box.appendChild(hide)
+
+  if (def.fields?.length) {
+    const tune = el('button', 'tile-tune')
+    tune.type = 'button'
+    tune.title = 'Anpassen, was auf der Kachel steht'
+    tune.setAttribute('aria-label', `${def.title} anpassen`)
+    tune.appendChild(icon(TUNE_ICON))
+    tune.addEventListener('click', () => fieldsMenu(tune, entry.id, def.title, def.fields, redraw))
+    box.appendChild(tune)
+  }
+
+  if (!def.fixedSize) {
+    const sizes = el('div', 'tile-sizes')
+    sizes.setAttribute('role', 'group')
+    sizes.setAttribute('aria-label', 'Grösse')
+    for (const [size, label] of SIZES) {
+      const btn = el('button', size === entry.size ? 'active' : null, label)
+      btn.type = 'button'
+      btn.addEventListener('click', () => {
+        changeTile(entry.id, { size })
+        redraw()
+      })
+      sizes.appendChild(btn)
+    }
+    box.appendChild(sizes)
+  }
+  return box
+}
+
+/* ---------------------------------------------------------------- ziehen */
+
+let drag = null
+
+export const isDraggingTile = () => !!drag
+
+const others = (grid) => [...grid.querySelectorAll('.hub-tile')].filter((t) => t !== drag.tile)
+
+/** Kachel im Raster verschieben; die anderen gleiten an ihren neuen Platz. */
+function moveTo (grid, target) {
+  const tiles = others(grid)
+  const before = new Map(tiles.map((t) => [t, t.getBoundingClientRect()]))
+  const all = [...grid.querySelectorAll('.hub-tile')]
+  const after = all.indexOf(drag.tile) < all.indexOf(target)
+  grid.insertBefore(drag.tile, after ? target.nextSibling : target)
+  place()
+  for (const t of tiles) {
+    const old = before.get(t)
+    const now = t.getBoundingClientRect()
+    const dx = old.left - now.left
+    const dy = old.top - now.top
+    if (dx || dy) t.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' })
+  }
+}
+
+/** Gezogene Kachel unter dem Zeiger halten, egal wo sie im Raster gerade steht. */
+function place () {
+  const { tile, x, y, grabX, grabY } = drag
+  tile.style.translate = 'none'
+  const home = tile.getBoundingClientRect()
+  tile.style.translate = `${x - grabX - home.left}px ${y - grabY - home.top}px`
+}
+
+/**
+ * Am Raster anmelden. onDrop(ids) bekommt die neue Reihenfolge; Klicks auf die
+ * Knöpfe einer Kachel lösen kein Ziehen aus.
+ */
+export function startTileDrag (e, grid, onDrop) {
+  if (e.button !== 0 || e.target.closest('.tile-edit')) return
+  const tile = e.target.closest('.hub-tile')
+  if (!tile) return
+  e.preventDefault()
+  const rect = tile.getBoundingClientRect()
+  const start = { x: e.clientX, y: e.clientY }
+  let active = false
+  let last = null
+  let cooldown = 0
+
+  const move = (ev) => {
+    if (!active) {
+      if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return
+      active = true
+      drag = { tile, x: ev.clientX, y: ev.clientY, grabX: start.x - rect.left, grabY: start.y - rect.top }
+      tile.classList.add('dragging')
+      grid.classList.add('has-drag')
+    }
+    drag.x = ev.clientX
+    drag.y = ev.clientY
+    place()
+    if (performance.now() < cooldown) return
+    const over = others(grid).find((t) => {
+      const r = t.getBoundingClientRect()
+      return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom
+    })
+    // Erst wieder tauschen, wenn der Zeiger die letzte Kachel verlassen hat – sonst springen ungleich grosse hin und her.
+    if (over !== last) last = null
+    if (over && !last) {
+      last = over
+      cooldown = performance.now() + 180
+      moveTo(grid, over)
+    }
+  }
+  const up = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    if (!active) return
+    const ids = [...grid.querySelectorAll('.hub-tile')].map((t) => t.dataset.tile)
+    const from = tile.style.translate
+    drag = null
+    tile.classList.remove('dragging')
+    grid.classList.remove('has-drag')
+    tile.style.translate = ''
+    tile.animate([{ translate: from }, { translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' })
+    onDrop(ids)
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
+}

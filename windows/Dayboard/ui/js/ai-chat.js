@@ -294,7 +294,7 @@ function renderModel () {
   let status = 'off'
   if (ai) {
     if (claude && ai.claude?.checked && !ai.claude.ready) {
-      text = ai.claude.found ? 'nicht angemeldet (Einstellungen → KI)' : 'CLI fehlt (Einstellungen → KI)'
+      text = ai.claude.found ? 'nicht angemeldet (Einstellungen → Verbindungen)' : 'CLI fehlt (Einstellungen → Verbindungen)'
       status = 'problem'
     } else if (cloud) {
       text = ai.busy ? 'arbeitet' : `Cloud – Texte gehen an ${cloud.host}`
@@ -709,7 +709,7 @@ export function initAiChat () {
     // Ohne Schlüssel geht es nicht – direkt dorthin, wo man ihn einträgt.
     if (e.target.checked && !chat.ai?.web?.configured) {
       e.target.checked = false
-      openSettings('ai')
+      openSettings('connections')
       setTimeout(() => {
         const key = document.querySelector('[data-keep="webkey"]')
         key?.scrollIntoView({ block: 'center' })

@@ -153,7 +153,7 @@ input, textarea, select { font: inherit; user-select: text; }
 .icon-btn:hover { color: var(--text); background: var(--panel-2); }
 .icon-btn:active { transform: scale(0.92); }
 .icon-btn.active { color: var(--text); background: var(--panel-2); }
-.icon-btn.spinning svg { animation: spin 0.8s linear infinite; }
+.icon-btn.spinning svg { transform-origin: 50% 50%; animation: spin 1s linear infinite; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
 

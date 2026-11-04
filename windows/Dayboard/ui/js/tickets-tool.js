@@ -20,7 +20,7 @@ const DAY = 86_400_000
 const MODES = [
   { id: 'queue', label: 'Queue', hint: 'Deine Queue – dieselben Tickets wie auf dem Desktop' },
   { id: 'open', label: 'Alle offenen', hint: 'Alle offenen Tickets im Projekt' },
-  { id: 'done', label: 'Erledigt', hint: 'In den letzten 14 Tagen erledigt' }
+  { id: 'done', label: 'Erledigt', hint: 'Deine Tickets, in den letzten 14 Tagen erledigt' }
 ]
 
 /** Spalten der Liste; sort: Wert zum Sortieren (fehlt = nicht sortierbar). */
@@ -342,6 +342,7 @@ function header () {
 
 function renderList () {
   const list = $('tt-list')
+  list.classList.toggle('no-jira-status', view.mode === 'queue' && !view.query)
   const items = sortedItems()
   const count = $('tt-count')
   const all = view.total > view.items.length

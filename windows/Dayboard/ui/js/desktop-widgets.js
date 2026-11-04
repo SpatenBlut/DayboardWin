@@ -10,6 +10,7 @@ import { el, icon, fmtTime, dayLabel, startOfDay, validColor } from './util.js'
 import { openPopover } from './popover.js'
 import { statusChip } from './tickets.js'
 import { showTicketInTool } from './tickets-tool.js'
+import { tasksPanel } from './tasks.js'
 
 const svg = (paths) => `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
 
@@ -403,6 +404,12 @@ export const WIDGETS = {
     title: 'Todos',
     icon: svg('<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3"/><path d="M5.2 8.2l2 2 3.8-4"/>'),
     create: todosWidget
+  },
+  tasks: {
+    title: 'Deine Aufgaben',
+    hint: 'KI und eigene',
+    icon: svg('<path d="M2.6 4.4l1.3 1.3 2.2-2.6M2.6 10.4l1.3 1.3 2.2-2.6M8.6 4.8h5M8.6 10.8h5"/>'),
+    create: tasksPanel
   },
   meetings: {
     title: 'Termine',

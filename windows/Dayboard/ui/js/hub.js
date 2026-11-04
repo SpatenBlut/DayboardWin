@@ -4,12 +4,15 @@
 // aus. boot.js setzt die zuletzt offene Ansicht schon vor dem ersten Bild.
 
 import { $, el, icon } from './util.js'
-import { state } from './state.js'
+import { state, onData } from './state.js'
 import { api } from './api.js'
 import { mountSettings, unmountSettings, guardLeave } from './settings.js'
 import { greeting } from './welcome.js'
-import { reportTile } from './weekly-report.js'
+import { reportTile, dailyTile, REPORT_FIELDS, DAILY_FIELDS } from './weekly-report.js'
+import { tasksTile } from './tasks.js'
 import { initSegmented } from './segmented.js'
+import { layoutTiles, fieldOn, orderTiles, changeTile, resetLayout } from './hub-layout.js'
+import { editControls, startTileDrag, isDraggingTile } from './hub-edit.js'
 
 const VIEW_KEY = 'hub.view'
 
@@ -22,14 +25,26 @@ const CHAT_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden
 const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
 
 /**
- * Die Werkzeuge im HUB. size: Kachelgrösse im Raster (large = 2×2, wide = 2×1, sonst 1×1).
- * Neue Werkzeuge hier eintragen; soon = noch nicht verfügbar, nur angekündigt.
+ * Die Werkzeuge im HUB. Grösse und Reihenfolge stehen in hub-layout.js (large = 2×2,
+ * wide = 2×1, small = 1×1). Neue Werkzeuge hier und dort eintragen; soon = noch nicht
+ * verfügbar, nur angekündigt. fields: was sich auf der Kachel ein- und ausblenden lässt.
  */
 const TOOLS = [
-  { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf, Kommentaren und Notizen.', size: 'large', icon: TICKETS_ICON, stats: ticketsStats },
-  { id: 'chat', title: 'KI-Chat', desc: 'Mit der lokalen KI chatten – oder über Claude oder einen Cloud-Anbieter wie DeepSeek. Zeigt Tempo, Tokens und Denkzeit.', size: 'wide', icon: CHAT_ICON, stats: chatStats },
-  { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Fragen zu Tickets und zur Firmendokumentation – lokal oder mit Claude, ändert nur lokale Daten.', size: 'wide', icon: AI_ICON, stats: ticketAiStats }
+  { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf, Kommentaren und Notizen.', icon: TICKETS_ICON, stats: ticketsStats, fields: [['desc', 'Beschreibung'], ['queue', 'In der Queue'], ['fresh', 'Neue Tickets']] },
+  { id: 'chat', title: 'KI-Chat', desc: 'Mit der lokalen KI chatten – oder über Claude oder einen Cloud-Anbieter wie DeepSeek. Zeigt Tempo, Tokens und Denkzeit.', icon: CHAT_ICON, stats: chatStats, fields: [['desc', 'Beschreibung'], ['stats', 'Zahlen']] },
+  { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Fragen zu Tickets und zur Firmendokumentation – lokal oder mit Claude, ändert nur lokale Daten.', icon: AI_ICON, stats: ticketAiStats, fields: [['desc', 'Beschreibung'], ['stats', 'Zahlen']] }
 ]
+
+/** Alle Kacheln: Werkzeuge, Berichte, Aufgaben und der Platzhalter. */
+const TILES = {
+  ...Object.fromEntries(TOOLS.map((t) => [t.id, { title: t.title, fields: t.fields, render: (i, size) => tile(t, i, size) }])),
+  report: { title: 'Wochenbericht', fields: REPORT_FIELDS, render: (i, size) => reportTile(i, size) },
+  daily: { title: 'Tagesbericht', fields: DAILY_FIELDS, render: (i, size) => dailyTile(i, size) },
+  tasks: { title: 'Deine Aufgaben', render: (i, size) => tasksTile(i, size, { editing }) },
+  more: { title: 'Weitere Werkzeuge', fixedSize: true, render: moreTile }
+}
+
+let editing = false // Bearbeitungsmodus: Kacheln wackeln, lassen sich ziehen und ändern
 
 const TAB_KEY = 'hub.tab'
 const TABS = ['tools', 'desktop', 'settings']
@@ -56,7 +71,10 @@ export function showView (view) {
   }
   $('crumb-title').textContent = TOOLS.find((t) => t.id === view)?.title || ''
   if (view === 'hub') renderTiles()
-  else if (tab === 'settings') showTab('tools')
+  else {
+    setEditing(false)
+    if (tab === 'settings') showTab('tools')
+  }
   for (const fn of viewListeners) fn(view)
 }
 
@@ -68,6 +86,7 @@ export const currentTab = () => tab
 export function showTab (next) {
   if (!TABS.includes(next)) next = 'tools'
   if (next !== 'settings') returnTo = null
+  if (next !== 'tools') setEditing(false)
   if (tab === 'settings' && next !== 'settings') unmountSettings()
   tab = next
   for (const btn of document.querySelectorAll('.hub-tabs button')) {
@@ -113,8 +132,8 @@ export async function leaveSettings () {
 
 function ticketsStats () {
   const fresh = state.issues.filter((i) => Date.now() - Date.parse(i.created || '') < 86_400_000).length
-  const stats = [[String(state.issues.length), 'in der Queue']]
-  if (fresh) stats.push([String(fresh), fresh === 1 ? 'neu heute' : 'neu seit gestern'])
+  const stats = [[String(state.issues.length), 'in der Queue', 'queue']]
+  if (fresh) stats.push([String(fresh), fresh === 1 ? 'neu heute' : 'neu seit gestern', 'fresh'])
   return stats
 }
 
@@ -131,10 +150,11 @@ function ticketAiStats () {
     : [['Chat', 'lokal oder mit Claude']]
 }
 
-function tile (tool, index) {
-  const node = el(tool.soon ? 'div' : 'button', `hub-tile size-${tool.size || 'small'}${tool.soon ? ' soon' : ''}`)
+function tile (tool, index, size) {
+  // Im Bearbeitungsmodus kein Knopf: Knöpfe in Knöpfen klicken unzuverlässig, und öffnen soll sie dort nichts.
+  const node = el(tool.soon || editing ? 'div' : 'button', `hub-tile size-${size}${tool.soon ? ' soon' : ''}`)
   node.style.setProperty('--i', String(index))
-  if (!tool.soon) {
+  if (!tool.soon && !editing) {
     node.type = 'button'
     node.addEventListener('click', () => showView(tool.id))
   }
@@ -145,10 +165,11 @@ function tile (tool, index) {
   node.appendChild(head)
 
   const text = el('div', 'hub-tile-text')
-  text.append(el('h3', null, tool.title), el('p', null, tool.desc))
+  text.append(el('h3', null, tool.title))
+  if (fieldOn(tool.id, 'desc')) text.appendChild(el('p', null, tool.desc))
   node.appendChild(text)
 
-  const stats = tool.stats?.() || []
+  const stats = (tool.stats?.() || []).filter(([, , key]) => fieldOn(tool.id, key || 'stats')).slice(0, size === 'small' ? 1 : undefined)
   if (stats.length) {
     const row = el('div', 'hub-stats')
     for (const [value, label] of stats) {
@@ -158,26 +179,88 @@ function tile (tool, index) {
     }
     node.appendChild(row)
   }
-  if (!tool.soon) node.appendChild(el('span', 'hub-open', 'Öffnen →'))
+  if (!tool.soon && !editing) node.appendChild(el('span', 'hub-open', 'Öffnen →'))
   return node
 }
 
+function moreTile (index) {
+  const more = el('div', 'hub-tile size-small more')
+  more.style.setProperty('--i', String(index))
+  more.append(icon(PLUS_ICON), el('span', null, 'Weitere Werkzeuge folgen'))
+  return more
+}
+
+/* ------------------------------------------------------ bearbeitungsmodus */
+
+export const isHubEditing = () => editing
+
+export function setEditing (on) {
+  if (editing === on) return
+  editing = on
+  $('hub-grid').classList.toggle('editing', on)
+  $('hub-edit-bar').hidden = !on
+  $('hub-date').hidden = on
+  renderTiles()
+}
+
+/** Ausgeblendete Kacheln unter dem Raster, ein Klick holt sie zurück. */
+function renderTray (entries) {
+  const tray = $('hub-tray')
+  const hidden = entries.filter((t) => t.hidden)
+  tray.hidden = !editing || !hidden.length
+  tray.replaceChildren()
+  if (tray.hidden) return
+  tray.appendChild(el('span', 'hub-tray-label', 'Ausgeblendet'))
+  for (const entry of hidden) {
+    const chip = el('button', 'hub-tray-chip')
+    chip.type = 'button'
+    chip.append(icon(PLUS_ICON), el('span', null, TILES[entry.id].title))
+    chip.addEventListener('click', () => {
+      changeTile(entry.id, { hidden: false })
+      renderTiles()
+    })
+    tray.appendChild(chip)
+  }
+}
+
 export function renderTiles () {
-  if (currentView() !== 'hub' || tab !== 'tools') return
+  if (currentView() !== 'hub' || tab !== 'tools' || isDraggingTile()) return
   const grid = $('hub-grid')
   // Neu zeichnen (z. B. nach dem Laden der Zahlen) ohne die Kacheln erneut einfliegen zu lassen.
   grid.classList.toggle('settled', grid.childElementCount > 0)
-  const tiles = TOOLS.map(tile)
-  // Wochenbericht direkt neben den Tickets.
-  tiles.splice(1, 0, reportTile(1))
-  grid.replaceChildren(...tiles)
-  const more = el('div', 'hub-tile size-small more')
-  more.style.setProperty('--i', String(tiles.length))
-  more.append(icon(PLUS_ICON), el('span', null, 'Weitere Werkzeuge folgen'))
-  grid.appendChild(more)
+  const entries = layoutTiles()
+  grid.replaceChildren(...entries.filter((t) => !t.hidden).map((entry, index) => {
+    const def = TILES[entry.id]
+    const node = def.render(index, entry.size)
+    node.dataset.tile = entry.id
+    if (editing) node.appendChild(editControls(entry, def, renderTiles))
+    return node
+  }))
+  renderTray(entries)
 
   $('hub-greeting').textContent = greeting()
   $('hub-date').textContent = new Date().toLocaleDateString('de-CH', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
+}
+
+function initEditing () {
+  const tools = $('hub-tools')
+  const grid = $('hub-grid')
+  // Doppelklick auf freie Fläche schaltet um, wie auf dem Schreibtisch beim Mac.
+  tools.addEventListener('dblclick', (e) => {
+    if (e.target.closest('.hub-tile, button, .hub-edit-bar')) return
+    window.getSelection()?.removeAllRanges()
+    setEditing(!editing)
+  })
+  grid.addEventListener('pointerdown', (e) => {
+    if (editing) startTileDrag(e, grid, (ids) => { orderTiles(ids) })
+  })
+  $('hub-edit-done').addEventListener('click', () => setEditing(false))
+  $('hub-edit-reset').addEventListener('click', () => {
+    resetLayout()
+    renderTiles()
+  })
+  // Neue Zahlen und Aufgaben auf die Kacheln bringen.
+  onData(renderTiles)
 }
 
 export function initHub () {
@@ -193,6 +276,7 @@ export function initHub () {
     })
   }
   initSegmented(document.querySelector('.hub-tabs'))
+  initEditing()
   let saved = 'tools'
   try { saved = localStorage.getItem(TAB_KEY) || 'tools' } catch { /* Standard */ }
   showTab(saved === 'desktop' ? 'desktop' : 'tools')

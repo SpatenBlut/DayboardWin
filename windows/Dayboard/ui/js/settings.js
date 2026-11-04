@@ -13,7 +13,7 @@ import { hint, card, field, input, select, switchRow, addButton } from './settin
 import { renderStatusEditor, renderTemplateEditor, carryTemplateChanges } from './settings-lists.js'
 import { renderAppearance } from './settings-appearance.js'
 import { BRAND_ICON, fillInfo } from './settings-info.js'
-import { renderAiPage } from './settings-ai.js'
+import { renderAiPage, renderAiConnections } from './settings-ai.js'
 
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 
@@ -22,8 +22,8 @@ const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hid
 // group: Überschrift in der Seitenleiste – erst der HUB, dann je Werkzeug.
 const PAGES = [
   { id: 'appearance', group: 'HUB', label: 'Darstellung', desc: 'Farben und Stil der Oberfläche – wirkt sofort.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 0 0 12.4z" fill="currentColor" stroke="none"/>') },
-  { id: 'connections', group: 'HUB', label: 'Verbindungen', desc: 'Zugänge und Tokens – gelten für alle Werkzeuge im HUB.', icon: svg('<rect x="2.6" y="7" width="10.8" height="7" rx="1.8"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/><circle cx="8" cy="10.5" r=".9" fill="currentColor" stroke="none"/>') },
-  { id: 'ai', group: 'HUB', label: 'KI', desc: 'Lokales Sprachmodell für „Mit KI verbessern“ und künftige KI-Funktionen.', icon: svg('<path d="M8 1.8l1.5 4.7L14.2 8l-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z"/>') },
+  { id: 'connections', group: 'HUB', label: 'Verbindungen', desc: 'Zugänge und Tokens für Jira, Confluence, Claude, Cloud-Anbieter und Websuche.', icon: svg('<rect x="2.6" y="7" width="10.8" height="7" rx="1.8"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/><circle cx="8" cy="10.5" r=".9" fill="currentColor" stroke="none"/>') },
+  { id: 'ai', group: 'HUB', label: 'KI', desc: 'Welches Modell antwortet, wie es läuft und mit welchen Anweisungen. Zugänge stehen unter Verbindungen.', icon: svg('<path d="M8 1.8l1.5 4.7L14.2 8l-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z"/>') },
   { id: 'system', group: 'HUB', label: 'System', desc: 'Start mit Windows, Updates und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
   { id: 'info', group: 'HUB', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
   { id: 'status', group: 'Tickets & Kalender', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
@@ -142,7 +142,8 @@ function build () {
       vaultRow()),
     hint('Die Ticket-KI liest den Vault nur und ändert darin nichts. In Obsidian öffnest du ihn einmalig mit „Ordner als Vault öffnen“.'))
 
-  // KI: wirkt sofort, eigener Stand vom Host
+  // KI: wirkt sofort, eigener Stand vom Host. Die Zugänge stehen bei den Verbindungen.
+  renderAiConnections(page.connections)
   renderAiPage(page.ai)
 
   // Tickets (Quelle in Jira)

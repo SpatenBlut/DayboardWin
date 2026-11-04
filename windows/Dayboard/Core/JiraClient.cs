@@ -237,7 +237,7 @@ public sealed partial class JiraClient
     /* ------------------------------------------------------- wochenbericht */
 
     /// <summary>
-    /// Zahlen für den Wochenbericht im HUB: wie viele Tickets du diese und letzte
+    /// Zahlen für Wochen- und Tagesbericht im HUB (auch heute und gestern): wie viele Tickets du diese und letzte
     /// Woche erledigt hast (Bearbeiter = du, im Projekt der Queue). Die Woche
     /// beginnt am Montag – bewusst als Datum statt startOfWeek(), das in Jira je
     /// nach Spracheinstellung am Sonntag beginnt.
@@ -258,14 +258,19 @@ public sealed partial class JiraClient
         }
 
         var mine = $"project = \"{project}\" AND assignee = currentUser()";
-        var thisWeek = await Count($"{mine} AND resolved >= \"{Day(monday)}\"");
-        var lastWeek = await Count($"{mine} AND resolved >= \"{Day(lastMonday)}\" AND resolved < \"{Day(monday)}\"");
+        var counts = await Task.WhenAll(
+            Count($"{mine} AND resolved >= \"{Day(monday)}\""),
+            Count($"{mine} AND resolved >= \"{Day(lastMonday)}\" AND resolved < \"{Day(monday)}\""),
+            Count($"{mine} AND resolved >= \"{Day(today)}\""),
+            Count($"{mine} AND resolved >= \"{Day(today.AddDays(-1))}\" AND resolved < \"{Day(today)}\""));
         return new JsonObject
         {
             ["ok"] = true,
             ["weekStart"] = Day(monday),
-            ["resolvedThisWeek"] = thisWeek,
-            ["resolvedLastWeek"] = lastWeek
+            ["resolvedThisWeek"] = counts[0],
+            ["resolvedLastWeek"] = counts[1],
+            ["resolvedToday"] = counts[2],
+            ["resolvedYesterday"] = counts[3]
         };
     }
 

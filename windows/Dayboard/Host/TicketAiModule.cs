@@ -38,6 +38,12 @@ internal static class TicketAiModule
                 case "ticketai.note":
                     return new JsonObject { ["ok"] = true, ["text"] = await TicketAi.WriteNote(Arg(0)) };
 
+                case "ticketai.tasks":
+                {
+                    var input = args.Count > 0 && args[0] is JsonObject o ? (JsonObject)o.DeepClone() : new JsonObject();
+                    return new JsonObject { ["ok"] = true, ["tasks"] = await TicketAi.DailyTasks(input) };
+                }
+
                 case "ticketai.bridgePrompt":
                 {
                     var history = (args.Count > 0 ? args[0] as JsonArray : null)?.DeepClone() as JsonArray ?? new JsonArray();

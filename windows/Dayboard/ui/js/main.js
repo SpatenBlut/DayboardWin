@@ -4,9 +4,10 @@ import { api, on } from './api.js'
 import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel, saveConfig, configSaved, dataChanged } from './state.js'
 import { $, fmtTime, icon, ICONS } from './util.js'
 import { flushPendingNote } from './ticket-status-menu.js'
-import { applyAutoStatus } from './ticket-auto-status.js'
+import { applyAutoStatus, clearResolved } from './ticket-auto-status.js'
+import { autoGenerateTasks } from './tasks.js'
 import { initSettings, saveShortcut } from './settings.js'
-import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles } from './hub.js'
+import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles, isHubEditing, setEditing } from './hub.js'
 import { askNameIfMissing } from './welcome.js'
 import { initTicketsTool } from './tickets-tool.js'
 import { initAiChat } from './ai-chat.js'
@@ -34,6 +35,9 @@ async function loadTickets () {
     applyAutoStatus(res.items)
     state.issues = res.items
     dataChanged()
+    // Status und Notizen erledigter Tickets räumt der HUB selbst ab.
+    clearResolved(res.items)
+    autoGenerateTasks()
     // Wochenbericht im HUB nebenher nachladen – der Ticket-Abruf wartet nicht darauf.
     api.fetchWeekly().then((weekly) => {
       state.weekly = weekly
@@ -201,6 +205,7 @@ function onKey (e) {
     if (document.querySelector('.tt-lightbox')) return // die Bildansicht schliesst sich selbst
     // Offenes Menü (z. B. ein Auswahlfeld) schliesst nur sich selbst.
     if (isPopoverOpen()) return closePopover()
+    if (isHubEditing()) return setEditing(false)
     if (isSettingsOpen()) leaveSettings()
   }
   if (ctrl && e.key === ',') { e.preventDefault(); openSettings() }

@@ -33,6 +33,11 @@ internal static class TicketsModule
                     var keys = ((args.Count > 0 ? args[0] as JsonArray : null) ?? new JsonArray()).Select(k => k.Str()).ToList();
                     return new JsonObject { ["ok"] = true, ["approvals"] = await jira.ApprovalSummaries(keys) };
                 }
+                case "tickets.resolved":
+                {
+                    var keys = ((args.Count > 0 ? args[0] as JsonArray : null) ?? new JsonArray()).Select(k => k.Str()).ToList();
+                    return new JsonObject { ["ok"] = true, ["keys"] = new JsonArray((await jira.ResolvedAmong(keys)).Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) };
+                }
                 case "tickets.image":
                     return new JsonObject { ["ok"] = true, ["dataUrl"] = await jira.ImageDataUrl(Arg(0)) };
                 case "tickets.users":

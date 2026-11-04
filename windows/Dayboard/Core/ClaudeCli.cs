@@ -168,7 +168,7 @@ public static class ClaudeCli
 
     private static string RequireCli() =>
         _cli is { } known && File.Exists(known) ? known
-        : (_cli = FindCli()) ?? throw new Exception("Die Claude-CLI fehlt auf diesem PC. Einstellungen → KI → Claude zeigt, wie du sie installierst.");
+        : (_cli = FindCli()) ?? throw new Exception("Die Claude-CLI fehlt auf diesem PC. Einstellungen → Verbindungen → Claude zeigt, wie du sie installierst.");
 
     /* ----------------------------------------------------------- verwalten */
 
@@ -285,7 +285,7 @@ public static class ClaudeCli
         var cli = RequireCli();
         var stored = LocalAi.Settings().Str("claude", "key");
         var key = stored.Length > 0
-            ? CloudAi.Unprotect(stored) ?? throw new Exception("Der Claude-Schlüssel ist nicht lesbar (anderes Windows-Konto?) – bitte unter Einstellungen → KI neu eingeben.")
+            ? CloudAi.Unprotect(stored) ?? throw new Exception("Der Claude-Schlüssel ist nicht lesbar (anderes Windows-Konto?) – bitte unter Einstellungen → Verbindungen neu eingeben.")
             : null;
         var input = Transcript(messages);
         var system = messages.FirstOrDefault(m => m.Str("role") == "system").Str("content");
@@ -488,7 +488,7 @@ public static class ClaudeCli
     private static string Friendly(string said)
     {
         if (said.Contains("not logged in", StringComparison.OrdinalIgnoreCase) || said.Contains("/login", StringComparison.OrdinalIgnoreCase))
-            return "Bei Claude nicht angemeldet – bitte unter Einstellungen → KI → Claude anmelden.";
+            return "Bei Claude nicht angemeldet – bitte unter Einstellungen → Verbindungen → Claude anmelden.";
         return $"Claude: {(said.Length > 600 ? said[..600] + " …" : said)}";
     }
 

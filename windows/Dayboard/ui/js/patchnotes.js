@@ -7,6 +7,20 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.7',
+    date: '04.11.2026',
+    items: [
+      ['Werkzeuge anordnen', 'Doppelklick auf eine freie Stelle unter Werkzeuge startet den Bearbeitungsmodus: Kacheln ziehen, Grösse Klein, Normal oder Gross wählen, ausblenden und wieder einblenden. Beim Wochenbericht und beim Tagesbericht bestimmst du, was darauf steht. „Standard“ stellt die Anordnung wieder her, „Fertig“ oder Esc beendet den Modus.'],
+      ['Neu: Tagesbericht', 'Eine neue Kachel zeigt, was heute läuft: von dir erledigt, neue Tickets, wo du dran bist, Termine und Aufgaben.'],
+      ['Neu: Deine Aufgaben', 'Die KI schreibt aus Tickets, Stati, Notizen und Terminen eine kurze Liste für den Tag. Ein Klick auf die Kachel öffnet sie, dort fügst du auch eigene Einträge hinzu. Auf dem Desktop gibt es sie als Fenster. Die Liste entsteht nur auf Knopfdruck oder, falls eingeschaltet, einmal täglich.'],
+      ['Prompts bearbeiten', 'Unter Einstellungen → KI → Prompts siehst und änderst du alle Standard-Prompts und setzt sie einzeln zurück. Die festen Regeln für erlaubte Aktionen bleiben davon unberührt.'],
+      ['KI-Einstellungen aufgeräumt', 'Die Seite KI hat jetzt die Reiter Modelle, Laufzeit und Prompts. Claude, Cloud-Anbieter und Websuche stehen unter Verbindungen. Der Abstand zwischen lokalen Modellen und Claude stimmt wieder.'],
+      ['Erledigte Tickets räumen sich auf', 'Sobald ein Ticket erledigt ist, löscht der HUB deinen Status, deine Notizen und die KI-Aufgaben dazu. Beim ersten Abruf trifft das auch alle alten erledigten Tickets; die tägliche Sicherung bleibt 30 Tage liegen.'],
+      ['Queue und Erledigt', 'Die Queue zeigt keine Jira-Status-Spalte mehr, und unter Erledigt stehen nur noch deine eigenen Tickets. Die Ecke oben links in der Liste wirkt ruhiger: Die Markierung der gewählten Zeile ist jetzt ein gerader Balken.'],
+      ['Aktualisieren-Symbol', 'Das Symbol dreht sich jetzt sauber um seine Mitte.']
+    ]
+  },
+  {
     version: '3.12.6',
     date: '04.11.2026',
     items: [

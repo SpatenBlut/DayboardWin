@@ -16,7 +16,7 @@ public sealed partial class JiraClient
 
     /// <summary>
     /// mode: „queue“ (wie im Dayboard), „open“ (alle offenen im Projekt),
-    /// „done“ (in den letzten 14 Tagen erledigt), „search“ (Text oder Nummer).
+    /// „done“ (deine, in den letzten 14 Tagen erledigt), „search“ (Text oder Nummer).
     /// Neueste zuerst. Total: wie viele es insgesamt gibt (geladen werden höchstens 200).
     /// </summary>
     public async Task<(List<JsonObject> Items, int Total)> ListTickets(string mode, string query)
@@ -31,7 +31,7 @@ public sealed partial class JiraClient
         var project = $"project = \"{ProjectKey}\"";
         var jql = mode switch
         {
-            "done" => $"{project} AND resolved >= -14d ORDER BY resolved DESC",
+            "done" => $"{project} AND assignee = currentUser() AND resolved >= -14d ORDER BY resolved DESC",
             "search" => SearchJql(project, query),
             _ => $"{project} AND resolution = Unresolved ORDER BY created DESC"
         };
@@ -58,6 +58,25 @@ public sealed partial class JiraClient
         var jql = $"project = \"{ProjectKey}\" AND assignee = currentUser() AND resolved >= \"{from}\" ORDER BY resolved ASC";
         var result = await GetJson($"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults=100&fields=key");
         return (result["issues"] as JsonArray ?? new JsonArray()).Select(i => i.Str("key")).Where(IsIssueKey).ToList();
+    }
+
+    /// <summary>
+    /// Welche dieser Tickets in Jira erledigt sind (Lösung gesetzt oder Status der Kategorie „Done“).
+    /// validateQuery=warn: Ein gelöschtes Ticket darf nicht die ganze Abfrage scheitern lassen.
+    /// Bei einem Fehler wirft es: Dann wird lokal nichts gelöscht.
+    /// </summary>
+    public async Task<List<string>> ResolvedAmong(IReadOnlyList<string> keys)
+    {
+        if (_baseUrl.Length == 0 || _token.Length == 0) return [];
+        var asked = keys.Where(IsIssueKey).Distinct().ToList();
+        var done = new List<string>();
+        foreach (var chunk in asked.Chunk(50))
+        {
+            var jql = $"key in ({string.Join(",", chunk)}) AND (resolution is not EMPTY OR statusCategory = Done)";
+            var result = await GetJson($"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&validateQuery=warn&maxResults={chunk.Length}&fields=key");
+            done.AddRange((result["issues"] as JsonArray ?? new JsonArray()).Select(i => i.Str("key")).Where(k => chunk.Contains(k)));
+        }
+        return done;
     }
 
     /// <summary>Nummer („96100“), Schlüssel („SUP-96100“) oder Volltext.</summary>

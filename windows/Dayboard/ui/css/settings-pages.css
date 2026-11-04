@@ -271,3 +271,22 @@
 .ai-strata-cmd { display: block; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); font-size: 11.5px; user-select: all; overflow-wrap: anywhere; }
 .ai-engine-row .ai-idle-label { flex: 0 0 auto; }
 .ai-path { overflow-wrap: anywhere; font-size: 11.5px; }
+
+/* KI: Teile der Seite, Zugänge unter den Verbindungen, Prompts */
+.ai-tabs { display: inline-flex; gap: 2px; margin-bottom: 14px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid var(--line-soft); }
+.ai-tabs button { padding: 5px 14px; border: none; border-radius: 8px; background: none; color: var(--muted); font-size: 12.5px; cursor: pointer; transition: color 0.15s; }
+.ai-tabs button:hover, .ai-tabs button.active { color: var(--text); }
+.ai-tabs button.active { font-weight: 600; }
+.ai-settings[hidden] { display: none; }
+.ai-conn { margin-top: 16px; }
+.ai-settings > .ai-message { margin: 0 4px 12px; }
+.set-card > .ai-sub:first-child { margin-top: 0; }
+.ai-actions + .ai-sub { margin-top: 18px; }
+.ai-prompt { margin-bottom: 8px; padding: 0; }
+.ai-prompt > summary { display: flex; align-items: center; gap: 10px; padding: 11px 14px; font-size: 12.5px; cursor: pointer; }
+.ai-prompt > summary .ai-badge[hidden] { display: none; }
+.ai-prompt-desc { margin: 0 14px 8px; }
+.ai-prompt-text { display: block; width: calc(100% - 28px); margin: 0 14px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--text); font: 12px/1.5 Consolas, "Cascadia Mono", monospace; resize: vertical; outline: none; }
+.ai-prompt-text:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.ai-prompt .test-row { margin: 10px 14px 14px; }
+.ai-prompt .btn:disabled { opacity: 0.5; cursor: default; }

@@ -128,8 +128,19 @@
 
 .tt-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tt-row:not(.tt-head):hover { background: var(--panel-2); }
-.tt-row.selected { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.tt-row { position: relative; }
+.tt-row.selected { background: var(--accent-soft); }
+/* Gerader Balken statt inset-Schatten: Der bog sich um die runde Ecke der Zeile. */
+.tt-row.selected::before { content: ""; position: absolute; left: 3px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
 .tt-row + .tt-row:not(.selected):not(:hover) { box-shadow: 0 -1px 0 var(--line-soft); }
+/* Unter dem Kopf steht schon dessen Linie – keine zweite direkt darunter. */
+.tt-head + .tt-row { margin-top: 4px; }
+.tt-list .tt-head + .tt-row:not(.selected):not(:hover) { box-shadow: none; }
+/* In der Queue keine Spalte „Jira-Status“. Schmaler als 1480 px ist sie ohnehin ausgeblendet. */
+@container (min-width: 1481px) {
+  .tt-list.no-jira-status .tt-row { grid-template-columns: 112px minmax(220px, 2.6fr) minmax(110px, 1fr) minmax(100px, 0.9fr) 130px 150px minmax(130px, 1.3fr) 76px 64px 92px; }
+  .tt-list.no-jira-status .tt-row > :nth-child(5) { display: none; }
+}
 
 .tt-head {
   position: sticky;

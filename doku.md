@@ -374,17 +374,20 @@ ui/
     tickets-tool.js   Werkzeug „Tickets“: Liste, Detail, Kommentare
     ticket-notes.js   Notizen-Abschnitt im Ticket
     ticket-status-menu.js  Status-Menü mit „Meine Notiz“ und Vorlagen
-    ticket-auto-status.js  Status automatisch aus Jira-Kommentaren
+    ticket-auto-status.js  Status automatisch aus Jira-Kommentaren; räumt erledigte Tickets ab (clearResolved)
     ai-chat.js        KI-Chat (lokal oder Cloud)
     ticket-ai.js      Ticket-KI (nur lokal) und Ausführung der erlaubten Aktionen
     chat-render.js    gemeinsame Darstellung von KI-Chat und Ticket-KI
     desktop.js / desktop-widgets.js  Reiter „Desktop“: Fenster-Manager und Inhalte
-    weekly-report.js  Wochenbericht-Kachel
+    weekly-report.js  Kacheln Wochenbericht und Tagesbericht
+    hub-layout.js     Anordnung der Kacheln (config.json „hubLayout“)
+    hub-edit.js       Bearbeitungsmodus: Knöpfe auf den Kacheln und Ziehen
+    tasks.js          „Deine Aufgaben“: Kachel, Dialog, Fenster, KI-Liste (config.json „aiTasks“)
     notifications.js  Glocke mit Benachrichtigungen
     settings.js       Einstellungen: Seiten aufbauen, öffnen, speichern
     settings-parts.js Bausteine (Felder, Schalter, ziehbare Zeilen)
     settings-lists.js Listen der Stati und Notizen, Notiz-Umbenennung nachziehen
-    settings-ai.js    Seite „KI“
+    settings-ai.js    Seite „KI“ (Reiter Modelle, Laufzeit, Prompts) und die KI-Karten unter „Verbindungen“
     settings-appearance.js  Theme, Stil, Hintergrund
     settings-info.js  Version, Updates, Datenordner
     appearance.js / backdrop.js / liquidglass.js  Theme/Stil anwenden, Hintergrund, Glas
@@ -560,7 +563,7 @@ und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebS
   `snap` = Einrast-Position (`left`, `third-2`, `q-tr`, `full`, `grid` …) oder `null`.
   Ziehen an Ränder/Ecken rastet ein (`edgeSnap`), das Raster-Menü bietet alle `SNAPS`.
 - [desktop-widgets.js](windows/Dayboard/ui/js/desktop-widgets.js): Inhalte (`WIDGETS`:
-  calendar, tickets, todos, meetings). Neue Fensterart = Eintrag mit `title`, `icon`,
+  calendar, tickets, todos, tasks, meetings). Neue Fensterart = Eintrag mit `title`, `icon`,
   `create(body)` → `{ show?, destroy? }`. Aktualisieren über `onData()` aus `state.js`
   (ausgelöst von `dataChanged()`, z. B. nach dem Laden und bei `saveTodos`).
 - Der Kalender holt seine Woche selbst über `calendar.range` (Outlook bzw. ICS, höchstens 6 Wochen).
@@ -589,6 +592,9 @@ und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebS
 | `ai.webOpen` | URL | öffnet in Firefox, sonst im Standardbrowser |
 | `ticketai.chat` / `.stop` | Text, Verlauf, Optionen / – | `{ ok, text, sources, actions, … }` – nur lokal |
 | `ticketai.summary` / `.note` | key | `{ ok, text }` – Entwurf, gespeichert wird in der UI |
+| `ticketai.tasks` | `{ issues, meetings }` | `{ ok, tasks: [{ text, ticket }] }` – Liste für „Deine Aufgaben“, in die Todos schreibt die UI |
+| `ai.prompts` / `ai.promptSet` | – / id, Text (leer = Standard) | `{ ok, prompts }` – Standard-Prompts und eigene Fassungen aus `ai.json` |
+| `tickets.resolved` | Schlüssel | `{ ok, keys }` – welche davon in Jira erledigt sind; so räumt `ticket-auto-status.js` Status, Notizen und KI-Aufgaben erledigter Tickets ab |
 | `ticketai.chatList` / `.chatGet` / `.chatSave` / `.chatDelete` | – / id / Chat / id | Chats im Ordner `ticket-ai\chats` |
 | `ticketai.knowledge` / `.sync` / `.syncCancel` / `.forget` | – | Stand des Wissens samt Vault; `forget` löscht Confluence-Kopie und Zugang, nie den Vault |
 | `ticketai.vaultOpen` | – | Ordner des Vaults im Explorer öffnen |

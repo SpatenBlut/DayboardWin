@@ -538,7 +538,7 @@ function renderEmpty () {
   }
   if (hint) return
   hint = el('div', 'dw-empty')
-  hint.append(el('strong', null, 'Dein Desktop'), el('span', null, 'Rechtsklick auf die freie Fläche öffnet Fenster: Kalender, Tickets, Todos, Termine. Ziehen verschiebt, an den Rand ziehen rastet ein.'))
+  hint.append(el('strong', null, 'Dein Desktop'), el('span', null, 'Rechtsklick auf die freie Fläche öffnet Fenster: Kalender, Tickets, Todos, Termine, Deine Aufgaben. Ziehen verschiebt, an den Rand ziehen rastet ein.'))
   area().appendChild(hint)
 }
 
