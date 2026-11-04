@@ -570,7 +570,7 @@ function historyFor (except) {
 
 function setBusy (busy) {
   const btn = $('ac-send')
-  btn.textContent = busy ? 'Stopp' : 'Senden'
+  btn.textContent = busy ? 'Stop' : 'Senden'
   btn.classList.toggle('btn-primary', !busy)
   btn.classList.toggle('btn-stop', busy)
   btn.title = busy ? 'Antwort abbrechen (Esc)' : 'Senden (Enter)'

@@ -827,7 +827,7 @@ public static class LocalAi
             "en" => "The ticket is English – write the reply in English.",
             _ => "Write the reply in the language of the ticket."
         };
-        var answer = await Engine.Chat(string.Format(ReplyPrompt, language), prompt.ToString(), 600);
+        var answer = await Engine.Chat(string.Format(ReplyPrompt, language) + " " + TicketAi.DeviceFacts, prompt.ToString(), 600);
         return (CleanAnswer(answer, ""), examples.Count);
     }
 

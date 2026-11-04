@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.3',
+    date: '04.11.2026',
+    items: [
+      ['Erledigte Tickets verschwinden sofort', 'Die Ticket-Liste übernimmt jeden neuen Abruf der Queue gleich. Öffnest du ein gelöstes Ticket, fällt es direkt aus „Queue“ und „Alle offenen“.'],
+      ['KI-Notiz sagt, was zu tun ist', 'Statt einer Zusammenfassung schreibt die KI nur noch die nächste Aufgabe in wenigen Wörtern, immer auf Deutsch, und berücksichtigt dabei deine eigenen Notizen. Mac 16" kennt sie als Developer-, Mac 14" als Consultant-Gerät.'],
+      ['Kommentarfeld wächst mit', 'Das Feld passt seine Höhe dem Text an, bis zur doppelten Grösse. Danach scrollt es.'],
+      ['Stop', 'Der Knopf in den KI-Chats heisst jetzt „Stop“.']
+    ]
+  },
+  {
     version: '3.12.2',
     date: '04.11.2026',
     items: [

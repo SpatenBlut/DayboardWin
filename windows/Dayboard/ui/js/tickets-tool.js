@@ -6,7 +6,7 @@
 // der Ticket-KI; gesendet wird nur, was hier jemand von Hand abschickt.
 
 import { api } from './api.js'
-import { state, entryOf, statusDef, notesOf, setEntry } from './state.js'
+import { state, entryOf, statusDef, notesOf, setEntry, onData } from './state.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, validColor } from './util.js'
 import { onView, currentView, showView } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
@@ -153,13 +153,40 @@ async function loadDetail (key) {
   try {
     const res = await api.ticketDetail(key)
     if (view.selected !== key) return // inzwischen ein anderes gewählt
-    if (res.ok) view.detail = res.ticket
-    else view.detailError = res.error
+    if (res.ok) {
+      view.detail = res.ticket
+      dropIfResolved(res.ticket)
+    } else view.detailError = res.error
   } catch (err) {
     if (view.selected !== key) return
     view.detailError = err.message
   }
   renderDetail()
+}
+
+/**
+ * Das Detail ist frischer als die Liste: zeigt es ein gelöstes Ticket, gehört es
+ * nicht mehr in Queue/Alle offenen. Das offene Detail bleibt stehen.
+ */
+function dropIfResolved (ticket) {
+  if (view.query || view.mode === 'done' || !(ticket.resolution || ticket.statusCategory === 'done')) return
+  const left = view.items.filter((i) => i.key !== ticket.key)
+  if (left.length === view.items.length) return
+  view.items = left
+  view.total = Math.max(left.length, view.total - 1)
+  renderList()
+}
+
+/** Die Queue lädt main.js ohnehin regelmässig – dieselbe Liste auch hier zeigen, sofort. */
+let syncedIssues = null
+function syncQueue () {
+  if (state.issues === syncedIssues) return
+  syncedIssues = state.issues
+  if (view.mode !== 'queue' || view.query || !view.loadedAt) return
+  view.items = state.issues
+  view.total = state.issues.length
+  view.loadedAt = Date.now()
+  renderList()
 }
 
 function closeDetail () {
@@ -613,7 +640,17 @@ function composer (t) {
   improve.type = 'button'
   const improveLabel = document.createTextNode('')
   improve.append(el('span', 'tt-ai-mark', '✦'), improveLabel)
+  // Wächst mit dem Text bis zur doppelten Grundhöhe (rows = 3), danach scrollt das Feld.
+  const fitHeight = () => {
+    if (!text.isConnected) return
+    text.style.height = 'auto'
+    const base = text.offsetHeight
+    const needed = text.scrollHeight + base - text.clientHeight
+    text.style.height = `${Math.min(needed, base * 2)}px`
+    text.style.overflowY = needed > base * 2 ? 'auto' : 'hidden'
+  }
   const updateImprove = () => {
+    fitHeight()
     const empty = !text.value.trim()
     improveLabel.textContent = empty ? ' Antwort generieren' : ' Mit KI verbessern'
     improve.title = empty
@@ -937,6 +974,7 @@ export function initTicketsTool () {
   }
   onView((v) => { if (v === 'tickets') activate() })
   if (currentView() === 'tickets') activate()
+  onData(syncQueue)
 
   // Im Hintergrund aktuell halten, solange das Werkzeug offen ist.
   setInterval(() => {

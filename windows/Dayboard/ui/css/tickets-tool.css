@@ -356,9 +356,8 @@ button.tt-th:hover,
 .tt-composer { padding: 12px 18px 14px; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--bg) 30%, transparent); }
 .tt-composer textarea {
   width: 100%;
-  resize: vertical;
+  resize: none;
   min-height: 64px;
-  max-height: 260px;
   padding: 9px 11px;
   border-radius: 10px;
   border: 1px solid var(--line);
