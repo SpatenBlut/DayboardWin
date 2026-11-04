@@ -90,16 +90,14 @@ export function renderUsage (hostId, answers, used, size) {
   }
 
   const context = el('span', 'ac-usage-item')
-  context.title = size
+  const parts = [size
     ? `Kontext: ${num(used)} von ${num(size)} Tokens belegt (${num(share * 100)} %). Ist er voll, hilft ein neuer Chat.`
-    : `Kontext: ${num(used)} Tokens belegt. Die Grösse meldet das Modell erst mit der ersten Antwort.`
-  context.append(ring, size ? `${short(used)} / ${short(size)}` : short(used))
-
-  const total = el('span', 'ac-usage-item', `Gesamt ${short(read + cached + made)}`)
-  const parts = [`Tokens in diesem Chat: ${num(read)} neu gelesen, ${num(cached)} aus dem Zwischenspeicher, ${num(made)} erzeugt.`]
+    : `Kontext: ${num(used)} Tokens belegt. Die Grösse meldet das Modell erst mit der ersten Antwort.`]
+  parts.push(`Tokens in diesem Chat: ${num(read)} neu gelesen, ${num(cached)} aus dem Zwischenspeicher, ${num(made)} erzeugt.`)
   if (cost) parts.push(`Kosten laut Claude: ${cost.toLocaleString('de-CH', { maximumFractionDigits: 3 })} USD.`)
-  total.title = parts.join(' ')
-  $(hostId).replaceChildren(context, total)
+  context.title = parts.join('\n')
+  context.append(ring, size ? `${short(used)} / ${short(size)}` : short(used))
+  $(hostId).replaceChildren(context)
 }
 
 /** Knopf, der die Seitenleiste ein- und ausklappt; der Zustand bleibt gespeichert. */
