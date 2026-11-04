@@ -510,6 +510,37 @@ geladen. Anhänge (PDF, Word) und Embeddings sind noch nicht dabei.
 Zugang unter Einstellungen → Verbindungen, Token mit DPAPI verschlüsselt in `config.json`
 (Abschnitt `confluence`). Chats liegen getrennt vom KI-Chat in `ticket-ai\chats` im Datenordner.
 
+### Websuche im KI-Chat (nur lokale Modelle)
+
+Der Schalter „Web“ im KI-Chat lässt ein **lokales** Modell im Web recherchieren; er gilt je Chat
+und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebSearch.cs)
+(`WebSearch`, `WebSession`), die Schleife `LocalAi.ChatWithWeb`, Anzeige in `ai-chat.js`.
+
+- **Suche:** Brave Search API, direkt vom Host. Das ist ein Webdienst und hat nichts mit dem
+  Brave-Browser zu tun. Der Schlüssel liegt mit DPAPI verschlüsselt in `ai.json` (`web.key`).
+- **Ablauf:** Das Modell bekommt die Werkzeuge `web_search` und `read_page` (`tools` im Request,
+  llama-server mit `--jinja`). `ChatReply` sammelt `tool_calls`, der HUB führt sie aus und gibt die
+  Ergebnisse als Rolle `tool` zurück, höchstens 5 Runden und 12 Aufrufe. Lehnt der Server die
+  Werkzeuge in der ersten Runde ab, sucht der HUB einmal vorab mit der letzten Frage.
+- **Budget:** Web-Text belegt höchstens etwa 40 % des Kontexts, eine Seite höchstens 8000 Zeichen.
+- **Anzeige:** Jede Suchanfrage und jede gelesene Seite steht über der Antwort. Quellen öffnen
+  sich in Firefox (`Browser.OpenWeb`), ohne Firefox im Standardbrowser von Windows.
+
+**Grenzen im Code:**
+
+- Nur `LocalAi.Chat` im lokalen Zweig ruft `ChatWithWeb` auf. Cloud-Modelle kehren vorher zurück,
+  auch wenn die Oberfläche `web = true` schickt. `LocalChat` (Ticket-KI) setzt nie `tools`, und
+  `TicketAi`, `TicketAiModule` und `Knowledge` kennen die Websuche nicht.
+- `read_page` öffnet nur Adressen aus Suchtreffern oder aus den Nachrichten des Benutzers. So kann
+  eine manipulierte Seite das Modell nicht dazu bringen, Daten an eine fremde Adresse zu schicken.
+- Seiten: nur GET/HEAD (`ReadOnlyHandler`), ohne Cookies, Anmeldedaten und Proxy, nur http/https auf
+  Port 80/443. Jede Verbindung prüft die aufgelösten Adressen (`IsPublic`), auch nach
+  Weiterleitungen: internes Netz, dieser PC und Cloud-Metadaten sind gesperrt.
+- Web-Inhalte stehen eingezäunt im Verlauf und gelten als Daten. Das Modell hat im KI-Chat keine
+  anderen Werkzeuge. Eine falsche Antwort verhindert das nicht, darum stehen die Quellen dabei.
+
+`HUB_TEST_BRAVE_URL` lenkt die Suche für Tests um, wirkt aber nur für Adressen auf diesem PC.
+
 ### Desktop (Reiter im HUB)
 
 - [desktop.js](windows/Dayboard/ui/js/desktop.js): Fenster-Manager. Fenster stehen als
@@ -541,6 +572,9 @@ Zugang unter Einstellungen → Verbindungen, Token mit DPAPI verschlüsselt in `
 | `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API |
 | `tickets.approvals` | Array von keys | `{ ok, approvals: { key: [ { name, decision, approvers:[{name, decision}], completed } ] } }` – höchstens 6 Abrufe gleichzeitig |
 | `tickets.image` | URL (nur eigenes Jira) | `{ ok, dataUrl | error }` – Bild mit Token geladen, höchstens 10 MB, kein SVG |
+| `ai.chat` | id, Verlauf, Denken?, Web? | Text, Messwerte, bei Web auch `webSteps`, `sources` |
+| `ai.webKeySave` / `.webKeyRemove` | Schlüssel / – | `{ok}` – speichert erst nach erfolgreicher Prüfung |
+| `ai.webOpen` | URL | öffnet in Firefox, sonst im Standardbrowser |
 | `ticketai.chat` / `.stop` | Text, Verlauf, Optionen / – | `{ ok, text, sources, actions, … }` – nur lokal |
 | `ticketai.summary` / `.note` | key | `{ ok, text }` – Entwurf, gespeichert wird in der UI |
 | `ticketai.chatList` / `.chatGet` / `.chatSave` / `.chatDelete` | – / id / Chat / id | Chats im Ordner `ticket-ai\chats` |

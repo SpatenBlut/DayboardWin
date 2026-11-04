@@ -9,7 +9,7 @@ import { state } from './state.js'
 import { $, el, relativeTime } from './util.js'
 import { select } from './settings-parts.js'
 import { num, tps, ms, markdown, metaRow, liveTps, stat, card } from './chat-render.js'
-import { onView, currentView, renderTiles } from './hub.js'
+import { onView, currentView, renderTiles, openSettings } from './hub.js'
 
 const chat = {
   id: null, // gespeicherter Chat (chats\<id>.json), null = noch nicht gespeichert
@@ -45,11 +45,52 @@ function answerParts (msg) {
   summary.addEventListener('click', () => { msg.thoughtOpen = !thought.open })
   const thoughtText = el('div', 'ac-thought-text')
   thought.append(summary, thoughtText)
+  const steps = el('div', 'ac-web-steps')
   const text = el('div', 'ac-text')
+  const sources = el('div', 'ta-sources')
   const error = el('div', 'ac-error')
   const meta = el('div', 'ac-meta')
-  msg.node.replaceChildren(status, thought, text, error, meta)
-  return { status, statusText, thought, summary, thoughtText, text, error, meta, rendered: null }
+  msg.node.replaceChildren(status, thought, steps, text, sources, error, meta)
+  return { status, statusText, thought, summary, thoughtText, steps, text, sources, error, meta, rendered: null, stepsFor: null, sourcesFor: null }
+}
+
+function stepLabel (step) {
+  if (step.kind === 'search') {
+    const found = step.count != null ? ` · ${step.count} Treffer` : ''
+    return `Gesucht: „${step.text}“${found}`
+  }
+  return `${step.error ? 'Nicht gelesen' : 'Gelesen'}: ${step.text}`
+}
+
+function sourceLink (source) {
+  const link = el('button', 'ta-source link', `[${source.n}] ${source.title}`)
+  link.type = 'button'
+  link.title = source.url
+  link.addEventListener('click', () => api.aiWebOpen(source.url))
+  return link
+}
+
+/** Was im Web passiert ist: jede Suchanfrage und jede gelesene Seite steht sichtbar da. */
+function paintWeb (msg, live, p) {
+  const steps = msg.webSteps || []
+  const silent = !live && msg.stats?.web && !steps.length
+  const shape = JSON.stringify([steps, silent])
+  if (p.stepsFor !== shape) {
+    p.stepsFor = shape
+    p.steps.replaceChildren(...steps.map((step) => {
+      const row = el('div', `ac-web-step${step.error ? ' problem' : ''}`, step.error ? `${stepLabel(step)} – ${step.error}` : stepLabel(step))
+      if (step.url) row.title = step.url
+      return row
+    }))
+    if (silent) p.steps.appendChild(el('div', 'ac-web-step', 'Nicht im Web gesucht – das Modell hat ohne Suche geantwortet.'))
+  }
+  p.steps.hidden = !steps.length && !silent
+  const sources = msg.sources || []
+  p.sources.hidden = !sources.length
+  if (p.sourcesFor !== sources) {
+    p.sourcesFor = sources
+    p.sources.replaceChildren(...sources.map(sourceLink))
+  }
 }
 
 /** Zeichnet eine Antwort (auch während sie noch läuft) nach. */
@@ -57,9 +98,14 @@ function paintAnswer (msg) {
   const live = msg === chat.current ? msg.live : null
   const p = msg.parts ??= answerParts(msg)
 
-  const waiting = !!live && (live.loading || (!msg.content && !msg.thinking))
+  const waiting = !!live && (live.loading || !!live.step || (!msg.content && !msg.thinking))
   p.status.hidden = !waiting
-  if (waiting) p.statusText.textContent = live.loading ? 'Modell wird geladen …' : live.started ? 'Liest den Verlauf …' : 'Wartet auf die KI …'
+  if (waiting) {
+    p.statusText.textContent = live.step
+      ? (live.step.kind === 'search' ? `Sucht im Web: „${live.step.text}“ …` : `Liest ${live.step.text} …`)
+      : live.loading ? 'Modell wird geladen …' : msg.webSteps?.length ? 'Wertet die Treffer aus …' : live.started ? 'Liest den Verlauf …' : 'Wartet auf die KI …'
+  }
+  paintWeb(msg, live, p)
 
   p.thought.hidden = !msg.thinking
   if (msg.thinking) {
@@ -230,9 +276,14 @@ function renderOptions () {
 
 let modelsShape = ''
 
+/** Websuche: nur für lokale Modelle, nur mit Schlüssel und nur, wenn in diesem Chat eingeschaltet. */
+const webOn = () => $('ac-web').checked && !chat.ai?.cloud && !!chat.ai?.web?.configured
+
 function renderModel () {
   const ai = chat.ai
   const cloud = ai?.cloud
+  $('ac-web-wrap').hidden = !ai || !!cloud
+  $('ac-web').disabled = !!chat.current
   let text = ''
   let status = 'off'
   if (ai) {
@@ -256,7 +307,7 @@ function renderModel () {
       text = 'entladen – lädt beim Senden'
     }
   }
-  $('ac-model-status').textContent = text
+  $('ac-model-status').textContent = webOn() && text ? `${text} · Suche über Brave` : text
   $('ac-dot').className = `ac-dot ${status}`
   $('ac-unload').hidden = !ai?.loaded || ai.busy || !!cloud
   $('ac-model-status').title = cloud ? 'Was du hier schreibst, geht an diesen Anbieter. Lokal bleibt es nur mit einem lokalen Modell.' : ''
@@ -363,6 +414,8 @@ function stored (m) {
   if (m.thinking) out.thinking = m.thinking
   if (m.stats) out.stats = m.stats
   if (m.error) out.error = m.error
+  if (m.webSteps?.length) out.webSteps = m.webSteps
+  if (m.sources?.length) out.sources = m.sources
   return out
 }
 
@@ -380,6 +433,7 @@ async function saveChat () {
       created: chat.created,
       updated: now,
       model: chat.ai?.cloud?.label || chat.ai?.model?.name || '',
+      web: $('ac-web').checked,
       messages: chat.messages.map(stored)
     })
     if (res?.ok === false) throw new Error(res.error)
@@ -406,6 +460,8 @@ async function openChat (id) {
     chat.id = res.chat.id
     chat.created = res.chat.created
     chat.messages = (res.chat.messages || []).map((m) => ({ ...m, content: m.content || '', thinking: m.thinking || '' }))
+    $('ac-web').checked = !!res.chat.web
+    renderModel()
     try { localStorage.setItem(LAST_KEY, chat.id) } catch { /* nur Komfort */ }
   } catch (err) {
     api.log(`ki-chat öffnen FEHLER: ${err.message}`)
@@ -424,7 +480,11 @@ function renderLog () {
   const log = $('ac-log')
   if (!chat.messages.length) {
     const cloud = chat.ai?.cloud
-    log.replaceChildren(el('div', 'ac-empty', cloud ? `Neue Unterhaltung – über ${cloud.label}. Was du schreibst, geht an ${cloud.host}.` : 'Neue Unterhaltung – läuft lokal auf diesem PC.'))
+    log.replaceChildren(el('div', 'ac-empty', cloud
+      ? `Neue Unterhaltung – über ${cloud.label}. Was du schreibst, geht an ${cloud.host}.`
+      : webOn()
+        ? 'Neue Unterhaltung – das Modell läuft lokal, Suchanfragen gehen an Brave, und gelesene Webseiten sehen deine Adresse. Vertrauliches gehört nicht in diesen Chat.'
+        : 'Neue Unterhaltung – läuft lokal auf diesem PC.'))
     return
   }
   log.replaceChildren(...chat.messages.map(messageNode))
@@ -455,9 +515,21 @@ on('ai.chat', (e) => {
   const live = msg.live
   if (e.type === 'loading') {
     live.loading = true
+  } else if (e.type === 'web') {
+    live.loading = false
+    msg.content = '' // Text vor einem Werkzeug-Aufruf ist noch nicht die Antwort
+    msg.webSteps ??= []
+    if (e.running) {
+      msg.webSteps.push(e.step)
+      live.step = e.step
+    } else {
+      if (e.index >= 0) msg.webSteps[e.index] = e.step
+      live.step = null
+    }
   } else if (e.type === 'delta') {
     const now = Date.now()
     live.loading = false
+    live.step = null
     live.started = true
     live.firstAt ??= now
     if (e.think) {
@@ -531,8 +603,10 @@ async function answer (text) {
   renderSide()
 
   try {
-    const res = await api.aiChat(msg.id, historyFor(msg), $('ac-think').checked)
+    const res = await api.aiChat(msg.id, historyFor(msg), $('ac-think').checked, webOn())
     if (!res.ok) throw new Error(res.error)
+    if (res.webSteps) msg.webSteps = res.webSteps
+    msg.sources = res.sources || []
     // Der Server hat das letzte Wort (Stücke könnten fehlen, wenn ein Ereignis verloren ging).
     if (res.text || !msg.content) msg.content = res.text || ''
     if (res.thinking || !msg.thinking) msg.thinking = res.thinking || ''
@@ -541,6 +615,8 @@ async function answer (text) {
     delete stats.ok
     delete stats.text
     delete stats.thinking
+    delete stats.webSteps
+    delete stats.sources
     msg.stats = stats
     if (res.stopped && !msg.content) msg.error = 'Abgebrochen, bevor eine Antwort kam.'
   } catch (err) {
@@ -572,6 +648,8 @@ async function newChat () {
   chat.id = null
   chat.created = null
   chat.messages = []
+  $('ac-web').checked = false // gilt je Chat, ein neuer beginnt ohne Internet
+  renderModel()
   try { localStorage.removeItem(LAST_KEY) } catch { /* nur Komfort */ }
   renderLog()
   renderSide()
@@ -615,6 +693,21 @@ export function initAiChat () {
   })
   $('ac-new').addEventListener('click', newChat)
   $('ac-unload').addEventListener('click', () => api.aiUnload().catch(() => {}))
+  $('ac-web').addEventListener('change', (e) => {
+    // Ohne Schlüssel geht es nicht – direkt dorthin, wo man ihn einträgt.
+    if (e.target.checked && !chat.ai?.web?.configured) {
+      e.target.checked = false
+      openSettings('ai')
+      setTimeout(() => {
+        const key = document.querySelector('[data-keep="webkey"]')
+        key?.scrollIntoView({ block: 'center' })
+        key?.focus()
+      }, 300)
+      return
+    }
+    renderModel()
+    if (!chat.messages.length) renderLog()
+  })
   document.addEventListener('keydown', onKey)
   buildOptions()
 

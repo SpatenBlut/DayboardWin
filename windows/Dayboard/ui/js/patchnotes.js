@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.1',
+    date: '04.11.2026',
+    items: [
+      ['Websuche für lokale Modelle', 'Im KI-Chat gibt es den Schalter „Web“: Das lokale Modell darf dann im Web suchen und Seiten lesen, und du siehst jede Suchanfrage und die Quellen. Der Schalter gilt pro Chat und ist in einem neuen Chat aus. Bei Cloud-Modellen und in der Ticket-KI gibt es ihn nicht.'],
+      ['Einrichten', 'Unter Einstellungen → KI trägst du einen Schlüssel der Brave Search API ein. Das ist ein Webdienst, dein Brave-Browser bleibt unberührt. Klickst du auf eine Quelle, öffnet sie sich in Firefox, ohne Firefox im Standardbrowser.'],
+      ['Was den PC verlässt', 'Suchanfragen gehen an Brave, und gelesene Webseiten sehen deine Adresse. Vertrauliches gehört deshalb nicht in einen Chat mit eingeschaltetem Web. Interne Adressen öffnet der HUB nie.'],
+      ['Denken aufgeräumt', 'Der Strich hinter dem Pfeil bei „Denkt nach“ ist weg. Er steht jetzt nur noch neben dem Text.']
+    ]
+  },
+  {
     version: '3.12.0',
     date: '04.11.2026',
     items: [

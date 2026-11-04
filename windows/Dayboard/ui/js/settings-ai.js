@@ -101,6 +101,7 @@ function render (ai) {
       el('div', 'look-label', 'Stand'), strataStatusCard(ai),
       el('div', 'look-label', 'Strata'), strataCard(ai),
       el('div', 'look-label', 'Speicher'), memoryCard(ai),
+      el('div', 'look-label', 'Websuche für lokale Modelle'), webCard(ai),
       el('div', 'look-label', 'Cloud-Anbieter'), providersCard(ai),
       hint('Eigene GGUF-Modelle laufen mit llama.cpp – Engine oben umstellen.'))
   } else {
@@ -110,10 +111,11 @@ function render (ai) {
       el('div', 'look-label', 'Speicher'), memoryCard(ai),
       el('div', 'look-label', 'Kontext'), contextCard(ai, typedCtx),
       el('div', 'look-label', 'Modell von Hugging Face'), searchCard(ai),
+      el('div', 'look-label', 'Websuche für lokale Modelle'), webCard(ai),
       el('div', 'look-label', 'Cloud-Anbieter'), providersCard(ai))
   }
   box.replaceChildren(...parts,
-    hint(`Lokale Modelle laufen vollständig auf diesem PC – Texte verlassen den Rechner nicht. Das Modell wird bei der ersten Nutzung geladen${ai.idleMinutes ? ` und nach ${ai.idleMinutes} Minuten ohne Nutzung wieder aus dem Speicher entfernt` : ' und bleibt geladen, bis du es entlädst oder den HUB beendest'}.`))
+    hint(`Lokale Modelle laufen vollständig auf diesem PC – Texte verlassen den Rechner nicht, ausser du schaltest im KI-Chat „Web“ ein. Das Modell wird bei der ersten Nutzung geladen${ai.idleMinutes ? ` und nach ${ai.idleMinutes} Minuten ohne Nutzung wieder aus dem Speicher entfernt` : ' und bleibt geladen, bis du es entlädst oder den HUB beendest'}.`))
   restore()
   if (ctxFocused) box.querySelector('.ai-ctx')?.focus()
 }
@@ -594,6 +596,44 @@ const KEY_PAGES = {
 
 let providerKind = ''
 let saving = false
+
+let webSaving = false
+
+/** Schlüssel für die Brave Search API – ein Webdienst, der Brave-Browser hat damit nichts zu tun. */
+function webCard (ai) {
+  const web = ai.web || {}
+  const key = textInput('webkey', web.configured ? `Neuer Schlüssel (bisher ${web.keyHint || 'gesetzt'})` : 'API-Schlüssel der Brave Search API', 'password')
+  const save = button(webSaving ? 'Prüfe …' : web.configured ? 'Schlüssel ändern' : 'Speichern', 'btn-primary', async () => {
+    const value = key.querySelector('input').value.trim()
+    if (!value) return key.querySelector('input').focus()
+    webSaving = true
+    redraw()
+    await act(() => api.aiWebKeySave(value), 'Schlüssel gespeichert – im KI-Chat „Web“ einschalten.')
+    webSaving = false
+    if (!message?.problem) {
+      const input = box.querySelector('[data-keep="webkey"]')
+      if (input) input.value = ''
+    }
+    redraw()
+  })
+  save.disabled = webSaving
+  key.querySelector('input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save.click() } })
+  const row = el('div', 'ai-link-row')
+  row.append(key, save)
+  if (web.configured || web.keyLost) {
+    const remove = button('Entfernen', 'btn-ghost ai-remove', () => act(() => api.aiWebKeyRemove(), 'Schlüssel entfernt.'))
+    row.appendChild(remove)
+  }
+  const parts = []
+  if (web.keyLost) parts.push(el('p', 'ai-message problem', 'Schlüssel nicht lesbar (anderes Windows-Konto oder anderer PC) – bitte neu eingeben.'))
+  parts.push(row)
+  const link = el('button', 'ai-link-btn', 'Schlüssel bei Brave holen ↗')
+  link.type = 'button'
+  link.addEventListener('click', () => api.aiWebOpen('https://api-dashboard.search.brave.com/'))
+  parts.push(link,
+    hint('Damit können lokale Modelle im KI-Chat im Web suchen und Seiten lesen; pro Chat mit dem Schalter „Web“. Der HUB fragt den Suchdienst direkt ab, dein Brave-Browser bleibt unberührt. Cloud-Modelle und die Ticket-KI nutzen das nie. Suchanfragen gehen an Brave, und gelesene Webseiten sehen deine Adresse. Links aus der Suche öffnen sich in Firefox, ohne Firefox im Standardbrowser. Der Schlüssel wird mit Windows verschlüsselt gespeichert.'))
+  return card(...parts)
+}
 
 function providersCard (ai) {
   const parts = (ai.providers || []).map((p) => providerNode(p))

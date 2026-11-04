@@ -14,7 +14,8 @@ internal interface IAiEngine
     int LoadedContext { get; }
     JsonObject? Memory { get; }
     Task<string> Chat(string system, string user, int maxTokens, bool think = false);
-    Task<JsonObject> ChatStream(JsonArray messages, bool think, double temperature, Action<JsonObject> onEvent, CancellationToken ct);
+    /// <param name="tools">Werkzeuge fürs Modell – nur die Websuche des KI-Chats setzt sie (siehe <see cref="WebSession"/>).</param>
+    Task<JsonObject> ChatStream(JsonArray messages, bool think, double temperature, Action<JsonObject> onEvent, CancellationToken ct, JsonArray? tools = null);
     void Stop(string reason);
 }
 
@@ -30,8 +31,8 @@ internal sealed class LlamaEngine(Func<string> exe, Func<string> model, Func<int
     public Task<string> Chat(string system, string user, int maxTokens, bool think) =>
         LlamaServer.Chat(exe(), model(), ctx(), system, user, maxTokens, think);
 
-    public Task<JsonObject> ChatStream(JsonArray messages, bool think, double temperature, Action<JsonObject> onEvent, CancellationToken ct) =>
-        LlamaServer.ChatStream(exe(), model(), ctx(), messages, think, temperature, onEvent, ct);
+    public Task<JsonObject> ChatStream(JsonArray messages, bool think, double temperature, Action<JsonObject> onEvent, CancellationToken ct, JsonArray? tools = null) =>
+        LlamaServer.ChatStream(exe(), model(), ctx(), messages, think, temperature, onEvent, ct, tools);
 
     public void Stop(string reason) => LlamaServer.Stop(reason);
 }

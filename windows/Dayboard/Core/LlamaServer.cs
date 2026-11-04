@@ -127,7 +127,7 @@ internal static class LlamaServer
     /// das Modell vorher, falls nötig – das meldet {type:"loading"} und zählt als loadMs.
     /// </summary>
     public static async Task<JsonObject> ChatStream(string exe, string model, int ctx, JsonArray messages, bool think, double temperature,
-        Action<JsonObject> onEvent, CancellationToken ct)
+        Action<JsonObject> onEvent, CancellationToken ct, JsonArray? tools = null)
     {
         await Gate.WaitAsync(ct);
         _busy = true;
@@ -154,6 +154,7 @@ internal static class LlamaServer
                 ["cache_prompt"] = true,
                 ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = think }
             };
+            if (tools is not null) body["tools"] = tools.DeepClone();
             using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{_port}/v1/chat/completions")
             {
                 Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json")
@@ -196,7 +197,7 @@ internal static class LlamaServer
         };
         lock (MemoryGate) _memory = new MemoryInfo();
         // -lv 4: dann meldet llama-server, was auf der Grafikkarte und was im Arbeitsspeicher liegt.
-        foreach (var arg in new[] { "-m", model, "--host", "127.0.0.1", "--port", _port.ToString(), "-np", "1", "-lv", "4" })
+        foreach (var arg in new[] { "-m", model, "--host", "127.0.0.1", "--port", _port.ToString(), "-np", "1", "-lv", "4", "--jinja" })
             info.ArgumentList.Add(arg);
         if (ctx > 0)
         {

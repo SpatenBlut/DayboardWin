@@ -34,6 +34,7 @@ internal static class ChatReply
         var inThinkTag = false; // Modelle ohne reasoning_content schreiben <think>…</think> in den Text
         JsonObject? timings = null, usage = null;
         var finish = "";
+        var toolCalls = new SortedDictionary<int, (string Id, string Name, StringBuilder Arguments)>();
 
         void Add(string piece, bool isThink, int predicted)
         {
@@ -92,6 +93,7 @@ internal static class ChatReply
                 // Denkspur: reasoning_content (llama-server, DeepSeek) oder reasoning (OpenRouter).
                 Add(choice.Str("delta", "reasoning_content"), true, predicted);
                 Add(choice.Str("delta", "reasoning"), true, predicted);
+                CollectToolCalls(choice?["delta"]?["tool_calls"] as JsonArray, toolCalls);
                 var content = choice.Str("delta", "content");
                 if (!inThinkTag && content.Contains("<think>") && text.ToString().Trim().Length == 0)
                 {
@@ -160,7 +162,31 @@ internal static class ChatReply
         stats["ctxUsed"] = promptAll + completion;
         stats["text"] = text.ToString().Trim();
         stats["thinking"] = thinking.ToString().Trim();
+        if (toolCalls.Count > 0)
+        {
+            stats["toolCalls"] = new JsonArray(toolCalls.Values.Select(c => (JsonNode?)new JsonObject
+            {
+                ["id"] = c.Id,
+                ["name"] = c.Name,
+                ["arguments"] = c.Arguments.ToString()
+            }).ToArray());
+        }
         return stats;
+    }
+
+    /// <summary>Werkzeug-Aufrufe kommen in Stücken: Name und Id zuerst, die Argumente nach und nach.</summary>
+    private static void CollectToolCalls(JsonArray? pieces, SortedDictionary<int, (string Id, string Name, StringBuilder Arguments)> calls)
+    {
+        if (pieces is null) return;
+        foreach (var piece in pieces)
+        {
+            var index = piece.Int(0, "index");
+            var call = calls.TryGetValue(index, out var known) ? known : ("", "", new StringBuilder());
+            if (piece.Str("id") is { Length: > 0 } id) call.Item1 = id;
+            if (piece.Str("function", "name") is { Length: > 0 } name) call.Item2 = name;
+            call.Item3.Append(piece.Str("function", "arguments"));
+            calls[index] = call;
+        }
     }
 
     /// <summary>Fehlermeldung aus { error: { message } }, { error: "…" } oder { message }.</summary>

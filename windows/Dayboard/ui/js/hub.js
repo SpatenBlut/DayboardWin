@@ -120,7 +120,7 @@ function ticketsStats () {
 
 function chatStats () {
   const { answers, tps, cloud } = state.chat
-  if (!answers) return cloud ? [['Cloud', cloud]] : [['lokal', 'nichts verlässt den PC']]
+  if (!answers) return cloud ? [['Cloud', cloud]] : [['lokal', 'Websuche nur auf Wunsch']]
   return [[tps.toLocaleString('de-CH', { maximumFractionDigits: 1 }), 'Tokens/s im Schnitt'], [String(answers), answers === 1 ? 'Antwort' : 'Antworten']]
 }
 

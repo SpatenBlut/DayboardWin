@@ -65,7 +65,7 @@ internal static class AiModule
                 case "ai.chat":
                 {
                     var history = (args.Count > 1 ? args[1] as JsonArray : null)?.DeepClone() as JsonArray ?? new JsonArray();
-                    var result = await LocalAi.Chat(Arg(0), history, args.Count > 2 && args[2].Bool(false));
+                    var result = await LocalAi.Chat(Arg(0), history, args.Count > 2 && args[2].Bool(false), args.Count > 3 && args[3].Bool(false));
                     result["ok"] = true;
                     return result;
                 }
@@ -100,6 +100,16 @@ internal static class AiModule
                     break;
                 case "ai.strataTest":
                     return new JsonObject { ["ok"] = true, ["text"] = await StrataTest() };
+                case "ai.webKeySave":
+                    await WebSearch.SaveKey(Arg(0));
+                    break;
+                case "ai.webKeyRemove":
+                    WebSearch.RemoveKey();
+                    break;
+                // Links aus der Websuche: in Firefox, nicht im Browser für Tickets.
+                case "ai.webOpen":
+                    Browser.OpenWeb(Arg(0));
+                    break;
                 case "ai.chatList":
                     return new JsonObject { ["ok"] = true, ["chats"] = ChatStore.List() };
                 case "ai.chatGet":

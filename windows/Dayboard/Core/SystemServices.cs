@@ -82,6 +82,43 @@ public static class Browser
         Process.Start(new ProcessStartInfo(url!) { UseShellExecute = true });
     }
 
+    /// <summary>
+    /// Links aus der Websuche: in Firefox, damit der Browser für Tickets (oft Brave) unberührt bleibt.
+    /// Ohne Firefox im Standardbrowser von Windows.
+    /// </summary>
+    public static void OpenWeb(string? url)
+    {
+        if (!IsWebUrl(url)) return;
+        if (FindFirefox() is { } firefox)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(firefox) { ArgumentList = { url! }, UseShellExecute = false });
+                return;
+            }
+            catch (Exception err)
+            {
+                Log.Line($"firefox konnte nicht gestartet werden: {err.Message} – Standardbrowser");
+            }
+        }
+        Process.Start(new ProcessStartInfo(url!) { UseShellExecute = true });
+    }
+
+    private static string? FindFirefox()
+    {
+        const string AppPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\firefox.exe";
+        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+        {
+            using var key = hive.OpenSubKey(AppPath);
+            if (key?.GetValue(null) is string path && File.Exists(path)) return path;
+        }
+        return new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
+        }.Select(root => Path.Combine(root, "Mozilla Firefox", "firefox.exe")).FirstOrDefault(File.Exists);
+    }
+
     public static void OpenFolder(string path) =>
         Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false });
 }

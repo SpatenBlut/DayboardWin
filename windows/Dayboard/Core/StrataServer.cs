@@ -1114,8 +1114,14 @@ internal static class StrataServer
         }
     }
 
-    public static async Task<JsonObject> ChatStream(JsonArray messages, bool think, double temperature, Action<JsonObject> onEvent, CancellationToken ct)
+    public static async Task<JsonObject> ChatStream(JsonArray messages, bool think, double temperature, Action<JsonObject> onEvent, CancellationToken ct, JsonArray? tools = null)
     {
+        JsonObject WithTools(JsonObject body)
+        {
+            if (tools is not null) body["tools"] = tools.DeepClone();
+            return body;
+        }
+
         await Gate.WaitAsync(ct);
         _busy = true;
         Changed?.Invoke();
@@ -1138,13 +1144,13 @@ internal static class StrataServer
             {
                 try
                 {
-                    using var request = Request(Body(messages, temperature, true, think, 0, false));
+                    using var request = Request(WithTools(Body(messages, temperature, true, think, 0, false)));
                     stats = await ChatReply.Read(Http, request, "Strata-Fehler", onEvent, ct);
                 }
                 catch (ChatHttpException err) when (err.Status is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity)
                 {
                     // Der Server lehnt Zusatzfelder ab (chat_template_kwargs, stream_options): einmal minimal.
-                    using var request = Request(Body(messages, temperature, true, think, 0, true));
+                    using var request = Request(WithTools(Body(messages, temperature, true, think, 0, true)));
                     stats = await ChatReply.Read(Http, request, "Strata-Fehler", onEvent, ct);
                 }
             }
@@ -1236,8 +1242,8 @@ internal sealed class StrataEngine : IAiEngine
     public Task<string> Chat(string system, string user, int maxTokens, bool think) =>
         StrataServer.Chat(system, user, maxTokens, think);
 
-    public Task<JsonObject> ChatStream(JsonArray messages, bool think, double temperature, Action<JsonObject> onEvent, CancellationToken ct) =>
-        StrataServer.ChatStream(messages, think, temperature, onEvent, ct);
+    public Task<JsonObject> ChatStream(JsonArray messages, bool think, double temperature, Action<JsonObject> onEvent, CancellationToken ct, JsonArray? tools = null) =>
+        StrataServer.ChatStream(messages, think, temperature, onEvent, ct, tools);
 
     public void Stop(string reason) => StrataServer.Stop(reason);
 }

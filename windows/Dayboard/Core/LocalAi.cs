@@ -374,7 +374,8 @@ public static class LocalAi
             ["memory"] = engine.Memory,
             ["cloud"] = CloudAi.Target(settings),
             ["providers"] = CloudAi.State(settings),
-            ["presets"] = CloudAi.PresetList()
+            ["presets"] = CloudAi.PresetList(),
+            ["web"] = WebSearch.State(settings)
         };
     }
 
@@ -966,7 +967,7 @@ public static class LocalAi
     /// den Ereignissen. Liefert Text, Denkspur und Messwerte. Ist ein Cloud-Modell
     /// gewählt (ai.json „chatModel“), läuft er über <see cref="CloudAi"/>.
     /// </summary>
-    public static async Task<JsonObject> Chat(string id, JsonArray history, bool think)
+    public static async Task<JsonObject> Chat(string id, JsonArray history, bool think, bool web = false)
     {
         var settings = Settings();
         var cloud = CloudAi.Target(settings);
@@ -999,7 +1000,10 @@ public static class LocalAi
                 return answer;
             }
             var strata = UsesStrata(settings);
-            var result = await Engine.ChatStream(messages, think, Temperature(settings), Progress, cancel.Token);
+            // Websuche nur hier, im lokalen Zweig: Cloud-Modelle und die Ticket-KI kommen nie an diese Stelle.
+            var result = web
+                ? await ChatWithWeb(messages, think, Temperature(settings), Progress, cancel.Token)
+                : await Engine.ChatStream(messages, think, Temperature(settings), Progress, cancel.Token);
             result["model"] = strata ? StrataName(settings) : Path.GetFileNameWithoutExtension(ActiveModel);
             return result;
         }
@@ -1012,6 +1016,76 @@ public static class LocalAi
         {
             Interlocked.CompareExchange(ref _chatCancel, null, cancel);
             cancel.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Antwort mit Recherche: Das Modell ruft web_search und read_page auf, der HUB führt
+    /// sie aus und gibt die Ergebnisse als Daten zurück, bis eine Antwort ohne Aufruf kommt.
+    /// Kann das Modell keine Werkzeuge, sucht der HUB einmal vorab mit der letzten Frage.
+    /// </summary>
+    private static async Task<JsonObject> ChatWithWeb(JsonArray messages, bool think, double temperature, Action<JsonObject> progress, CancellationToken ct)
+    {
+        if (!WebSearch.Configured) throw new Exception("Für die Websuche fehlt der Brave-Schlüssel – Einstellungen → KI.");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var userTexts = messages.Where(m => m.Str("role") == "user").Select(m => m.Str("content")).ToList();
+        var session = new WebSession(LocalContextTokens, progress, userTexts);
+        var system = messages[0]!.AsObject();
+        system["content"] = system.Str("content") + WebSession.Instructions();
+
+        var thinking = new List<string>();
+        double genMs = 0, thinkMs = 0, loadMs = 0;
+        int genTokens = 0, thinkTokens = 0;
+        var useTools = true;
+        for (var round = 0; ; round++)
+        {
+            var tools = useTools && round < WebSession.MaxRounds && !session.Exhausted ? WebSession.Tools() : null;
+            JsonObject stats;
+            try
+            {
+                stats = await Engine.ChatStream(messages.DeepClone().AsArray(), think, temperature, progress, ct, tools);
+            }
+            catch (ChatHttpException err) when (round == 0 && err.Status is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity or HttpStatusCode.InternalServerError or HttpStatusCode.NotImplemented)
+            {
+                // Modell oder Vorlage kennen keine Werkzeuge: einmal vorab suchen.
+                Log.Line($"web: Werkzeuge abgelehnt, suche vorab: {err.Message}");
+                useTools = false;
+                var found = await session.SearchOnce(userTexts[^1], ct);
+                system["content"] = system.Str("content") + "\n\nWeb search results for the user's last message:\n" + found;
+                continue;
+            }
+            if (stats.Str("thinking") is { Length: > 0 } thought) thinking.Add(thought);
+            genMs += stats["genMs"]?.GetValue<double>() ?? 0;
+            genTokens += stats.Int(0, "genTokens");
+            thinkMs += stats["thinkMs"]?.GetValue<double>() ?? 0;
+            thinkTokens += stats.Int(0, "thinkTokens");
+            loadMs += stats["loadMs"]?.GetValue<double>() ?? 0;
+
+            if (stats["toolCalls"] is JsonArray { Count: > 0 } calls && !stats.Bool(false, "stopped"))
+            {
+                await session.Run(calls, stats.Str("text"), messages, ct);
+                continue;
+            }
+
+            stats.Remove("toolCalls");
+            stats["thinking"] = string.Join("\n\n", thinking);
+            stats["totalMs"] = clock.Elapsed.TotalMilliseconds;
+            if (genMs > 0)
+            {
+                stats["genMs"] = genMs;
+                stats["genTokens"] = genTokens;
+                stats["genTps"] = genTokens / (genMs / 1000);
+            }
+            if (thinkMs > 0)
+            {
+                stats["thinkMs"] = thinkMs;
+                stats["thinkTokens"] = thinkTokens;
+            }
+            if (loadMs > 0) stats["loadMs"] = loadMs;
+            stats["web"] = true;
+            stats["webSteps"] = session.Steps.DeepClone();
+            stats["sources"] = session.SourcesFor(stats.Str("text"));
+            return stats;
         }
     }
 

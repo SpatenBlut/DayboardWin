@@ -112,6 +112,14 @@ Schreibrechten oder Zugriff auf andere Repos einbauen.
 Grösse und Position des Fensters (`window.json`) und des Ticket-Fensters bleiben
 über Neustarts erhalten.
 
+## Websuche im KI-Chat
+
+Mit dem Schalter „Web“ darf ein lokales Modell im Web suchen und Seiten lesen; er gilt
+je Chat. Dafür unter *Einstellungen → KI* einen Schlüssel der Brave Search API eintragen.
+Das ist ein Webdienst, dein Brave-Browser bleibt unberührt. Cloud-Modelle und die
+Ticket-KI nutzen die Suche nie. Suchanfragen gehen an Brave, und gelesene Seiten sehen
+deine Adresse; Vertrauliches gehört also nicht in einen Chat mit Web.
+
 ## Ticket-KI
 
 Beantwortet Fragen zu Tickets und zur Firmendokumentation, ausschliesslich mit der
@@ -153,7 +161,8 @@ Dayboard/
                    LocalAi/LlamaServer/StrataServer (lokale KI, Engine
                    llama.cpp oder Strata), CloudAi (Anbieter mit
                    API-Schlüssel), ChatReply (gestreamte Antworten), ChatStore,
-                   TicketAi, Knowledge, Confluence, ReadOnlyHttp (Ticket-KI)
+                   TicketAi, Knowledge, Confluence, ReadOnlyHttp (Ticket-KI),
+                   WebSearch (Websuche im KI-Chat)
   ui/              index.html, css/ und js/ (je eine Datei pro Bereich,
                    z. B. tickets-tool.js, ticket-ai.js, settings-lists.js)
 release.ps1        Bauen, verpacken, auf GitHub veröffentlichen

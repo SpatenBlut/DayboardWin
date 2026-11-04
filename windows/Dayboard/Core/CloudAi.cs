@@ -268,10 +268,10 @@ public static class CloudAi
         if (key.Length > 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
     }
 
-    private static string Protect(string key) =>
+    internal static string Protect(string key) =>
         Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Entropy, DataProtectionScope.CurrentUser));
 
-    private static string? Unprotect(string stored)
+    internal static string? Unprotect(string stored)
     {
         if (stored.Length == 0) return "";
         try

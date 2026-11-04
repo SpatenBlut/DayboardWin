@@ -80,7 +80,10 @@ export const api = {
   aiReply: (ticket) => callAi('ai.reply', ticket),
   aiStatus: (key, hints) => callAi('ai.status', key, hints || {}),
   // Lange Antworten (mit Denken, auf der CPU) dürfen dauern – abbrechen geht über aiChatStop.
-  aiChat: (id, messages, think) => send(30 * 60_000, 'ai.chat', [id, messages, !!think]),
+  aiChat: (id, messages, think, web) => send(30 * 60_000, 'ai.chat', [id, messages, !!think, !!web]),
+  aiWebKeySave: (key) => call('ai.webKeySave', key),
+  aiWebKeyRemove: () => call('ai.webKeyRemove'),
+  aiWebOpen: (url) => call('ai.webOpen', url),
   aiChatStop: () => call('ai.chatStop'),
   aiSetContext: (tokens) => call('ai.setContext', tokens),
   aiSetOptions: (options) => call('ai.setOptions', options),
