@@ -164,6 +164,8 @@ async function loadDetail (key) {
   renderDetail()
 }
 
+let detailRefreshing = false
+
 /**
  * Das Detail ist frischer als die Liste: zeigt es ein gelöstes Ticket, gehört es
  * nicht mehr in Queue/Alle offenen. Das offene Detail bleibt stehen.
@@ -177,11 +179,40 @@ function dropIfResolved (ticket) {
   renderList()
 }
 
+/**
+ * Offenes Ticket hat sich in Jira geändert: Status, Angaben und Verlauf ersetzen.
+ * Nicht das ganze Detail neu aufbauen – Kommentar- und Notizentwürfe bleiben stehen.
+ */
+async function refreshDetail (key) {
+  if (detailRefreshing) return
+  detailRefreshing = true
+  try {
+    const res = await api.ticketDetail(key)
+    if (res.ok && view.selected === key && view.detail?.key === key) {
+      view.detail = res.ticket
+      dropIfResolved(res.ticket)
+      const pane = $('tt-detail')
+      pane.querySelector('.tt-pills')?.replaceWith(detailPills(res.ticket))
+      pane.querySelector('.tt-meta')?.replaceWith(metaSection(res.ticket))
+      pane.querySelector('.tt-history')?.replaceWith(historySection(res.ticket))
+    }
+  } catch (err) {
+    api.log(`ticket ${key} nachladen FEHLER: ${err.message}`)
+  }
+  detailRefreshing = false
+}
+
 /** Die Queue lädt main.js ohnehin regelmässig – dieselbe Liste auch hier zeigen, sofort. */
 let syncedIssues = null
 function syncQueue () {
   if (state.issues === syncedIssues) return
+  const before = syncedIssues
   syncedIssues = state.issues
+  const open = state.issues.find((i) => i.key === view.selected)
+  const leftQueue = !open && before?.some((i) => i.key === view.selected)
+  if (view.detail?.key === view.selected && (leftQueue || Date.parse(open?.updated) > Date.parse(view.detail.updated))) {
+    refreshDetail(view.selected)
+  }
   if (view.mode !== 'queue' || view.query || !view.loadedAt) return
   view.items = state.issues
   view.total = state.issues.length
@@ -689,7 +720,8 @@ function composer (t) {
     const doing = generate ? 'schreibt einen Entwurf' : 'verbessert den Text'
     showStatus(ai?.loaded ? `KI ${doing} …` : `KI wird geladen und ${doing} …`, 'info')
     try {
-      const res = generate ? await api.aiReply(replyInput(t)) : await api.aiImprove(draft)
+      // view.detail: im Hintergrund nachgeladene Kommentare zählen mit.
+      const res = generate ? await api.aiReply(replyInput(view.detail?.key === t.key ? view.detail : t)) : await api.aiImprove(draft)
       if (!res.ok) throw new Error(res.error)
       // Inzwischen anderes Ticket geöffnet? Dann gibt es dieses Feld nicht mehr.
       if (!text.isConnected) return
@@ -787,6 +819,42 @@ function summarySection (key) {
   return section
 }
 
+function detailPills (issue) {
+  const pills = el('div', 'tt-pills')
+  if (issue.type) pills.appendChild(el('span', 'tt-pill', issue.type))
+  if (issue.status) pills.appendChild(el('span', 'tt-pill status', issue.status))
+  if (issue.priority) pills.appendChild(el('span', `prio ${prioClass(issue.priority)}`, issue.priority))
+  if (issue.url) pills.appendChild(statusChip(issue, render))
+  return pills
+}
+
+function metaSection (t) {
+  const reporter = el('span', null, t.reporter || '–')
+  if (t.reporterEmail) {
+    const mail = el('button', 'link-btn', t.reporterEmail)
+    mail.type = 'button'
+    mail.title = 'Adresse kopieren'
+    mail.addEventListener('click', () => { api.copy(t.reporterEmail); mail.textContent = 'kopiert ✓' })
+    reporter.append(document.createTextNode(' · '), mail)
+  }
+  const meta = el('div', 'tt-meta')
+  meta.append(
+    metaRow('Melder', reporter),
+    metaRow('Bearbeiter', t.assignee),
+    metaRow('Erstellt', fmtDateTime(t.created)),
+    metaRow('Aktivität', t.updated ? `${relativeTime(new Date(t.updated))} · ${fmtDateTime(t.updated)}` : ''),
+    metaRow('Fällig', t.due ? fmtShortDate(new Date(t.due)) : ''),
+    metaRow('Lösung', t.resolution ? `${t.resolution} · ${fmtDateTime(t.resolved)}` : ''))
+  if (t.labels?.length) meta.appendChild(metaRow('Labels', t.labels.join(', ')))
+  return meta
+}
+
+function historySection (t) {
+  const history = el('section', 'tt-section tt-history')
+  history.append(el('h3', null, `Verlauf (${t.comments.length} Kommentare)`), timeline(t))
+  return history
+}
+
 function renderDetail () {
   const pane = $('tt-detail')
   const open = !!view.selected
@@ -810,11 +878,7 @@ function renderDetail () {
   close.setAttribute('aria-label', 'Schliessen')
   close.appendChild(icon(ICONS.x))
   close.addEventListener('click', closeDetail)
-  const pills = el('div', 'tt-pills')
-  if (issue.type) pills.appendChild(el('span', 'tt-pill', issue.type))
-  if (issue.status) pills.appendChild(el('span', 'tt-pill status', issue.status))
-  if (issue.priority) pills.appendChild(el('span', `prio ${prioClass(issue.priority)}`, issue.priority))
-  if (issue.url) pills.appendChild(statusChip(issue, render))
+  const pills = detailPills(issue)
   const askAi = el('button', 'btn btn-ghost tt-ai-btn')
   askAi.type = 'button'
   askAi.title = 'Mit diesem Ticket in der Ticket-KI weiterfragen (nur lokal)'
@@ -830,23 +894,7 @@ function renderDetail () {
     body.appendChild(el('p', 'tt-muted', 'Lädt Ticket …'))
   } else {
     const t = view.detail
-    const reporter = el('span', null, t.reporter || '–')
-    if (t.reporterEmail) {
-      const mail = el('button', 'link-btn', t.reporterEmail)
-      mail.type = 'button'
-      mail.title = 'Adresse kopieren'
-      mail.addEventListener('click', () => { api.copy(t.reporterEmail); mail.textContent = 'kopiert ✓' })
-      reporter.append(document.createTextNode(' · '), mail)
-    }
-    const meta = el('div', 'tt-meta')
-    meta.append(
-      metaRow('Melder', reporter),
-      metaRow('Bearbeiter', t.assignee),
-      metaRow('Erstellt', fmtDateTime(t.created)),
-      metaRow('Aktivität', t.updated ? `${relativeTime(new Date(t.updated))} · ${fmtDateTime(t.updated)}` : ''),
-      metaRow('Fällig', t.due ? fmtShortDate(new Date(t.due)) : ''),
-      metaRow('Lösung', t.resolution ? `${t.resolution} · ${fmtDateTime(t.resolved)}` : ''))
-    if (t.labels?.length) meta.appendChild(metaRow('Labels', t.labels.join(', ')))
+    const meta = metaSection(t)
 
     const desc = el('section', 'tt-section')
     desc.append(el('h3', null, 'Beschreibung'), richText(t.description || 'Keine Beschreibung.'))
@@ -880,9 +928,7 @@ function renderDetail () {
       body.appendChild(files)
     }
 
-    const history = el('section', 'tt-section')
-    history.append(el('h3', null, `Verlauf (${t.comments.length} Kommentare)`), timeline(t))
-    body.appendChild(history)
+    body.appendChild(historySection(t))
   }
 
   pane.replaceChildren(head, body)

@@ -1,10 +1,9 @@
 // Glocke: neue Tickets und neue Kommentare anderer Personen.
 
 import { api } from './api.js'
-import { state } from './state.js'
 import { $, el, relativeTime } from './util.js'
-import { openPopover, isPopoverOpen } from './popover.js'
-import { openTicket } from './tickets.js'
+import { openPopover, closePopover, isPopoverOpen } from './popover.js'
+import { showTicketInTool } from './tickets-tool.js'
 
 let notifications = []
 
@@ -34,8 +33,8 @@ function renderList (list) {
       notifications = await api.markNotificationsRead(n.id)
       renderBadge()
       renderList(list)
-      const issue = state.issues.find((i) => i.key === n.key)
-      if (issue) openTicket(issue)
+      closePopover()
+      showTicketInTool(n.key)
     })
     list.appendChild(item)
   }
