@@ -45,7 +45,7 @@ const desktop = {
   loaded: false
 }
 
-const mounted = new Map() // id → { node, body, widget }
+const mounted = new Map() // id → { node, widget }
 
 /* ------------------------------------------------------------ sichern */
 
@@ -281,7 +281,7 @@ function mount (win) {
   close.appendChild(icon(ICONS.x))
   close.addEventListener('click', () => closeWindow(win))
   tools.append(snapBtn, close)
-  head.append(title, el('div', 'dw-head-extra'), tools)
+  head.append(title, tools)
 
   const body = el('div', 'dw-body')
   node.append(head, body)
@@ -305,8 +305,8 @@ function mount (win) {
   })
 
   area().appendChild(node)
-  const widget = def.create(body, head.querySelector('.dw-head-extra'))
-  mounted.set(win.id, { node, body, widget })
+  const widget = def.create(body)
+  mounted.set(win.id, { node, widget })
   place(win)
   renderEmpty()
 }

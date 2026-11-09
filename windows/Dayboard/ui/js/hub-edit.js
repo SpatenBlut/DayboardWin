@@ -117,7 +117,7 @@ function fieldsMenu (anchor, id, title, fields, redraw) {
   openPopover(box, { anchor, align: 'right' })
 }
 
-/** Knöpfe auf einer Kachel. entry: Eintrag der Anordnung, def: { title, fields, fixedSize }. */
+/** Knöpfe auf einer Kachel. entry: Eintrag der Anordnung, def: { title, fields }. */
 export function editControls (entry, def, redraw) {
   const box = el('div', 'tile-edit')
   const hide = el('button', 'tile-hide')

@@ -37,7 +37,7 @@ export const ICONS = {
   maximize: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1"/></svg>'
 }
 
-export const HEX_COLOR = /^#[0-9a-f]{6}$/i
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
 export const validColor = (value, fallback = '#8b909b') => (HEX_COLOR.test(value || '') ? value : fallback)
 
 export const fmtTime = (d) => d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })
@@ -47,6 +47,20 @@ export function startOfDay (d) {
   const x = new Date(d)
   x.setHours(0, 0, 0, 0)
   return x
+}
+
+/** Gleiche Uhrzeit n Tage später. Nicht mit 24 h rechnen: Bei der Zeitumstellung hat ein Tag 23 oder 25 Stunden. */
+export function addDays (date, days) {
+  const d = new Date(date)
+  d.setDate(d.getDate() + days)
+  return d
+}
+
+/** Montag 00:00 der Woche, in der date liegt. */
+export function mondayOf (date) {
+  const d = startOfDay(date)
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  return d
 }
 
 export function dayLabel (date) {

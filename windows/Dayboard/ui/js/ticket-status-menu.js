@@ -22,7 +22,7 @@ export function flushPendingNote () {
  * meist zu einer Notiz gehört (ab 2 Tickets, mind. 60 %), und deine Wahl bei
  * den anderen offenen Tickets – das Ticket selbst nie, sonst würde sie nur abschreiben.
  */
-export function aiStatusHints (key) {
+function aiStatusHints (key) {
   const byNote = new Map()
   for (const [k, e] of Object.entries(state.ticketStatus)) {
     if (k === key || !e?.status || !e.note) continue

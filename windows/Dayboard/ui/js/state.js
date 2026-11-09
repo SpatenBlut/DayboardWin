@@ -17,7 +17,7 @@ export const state = {
 }
 
 /** Meldet einen fehlgeschlagenen Schreibvorgang sichtbar in der Titelleiste. */
-export function reportSaveResult (result, what) {
+function reportSaveResult (result, what) {
   const info = $('synced')
   if (result && result.ok === false) {
     info.textContent = `${what} NICHT gespeichert`
@@ -229,6 +229,9 @@ export const saveTodos = () => {
   return guarded('Todos', () => api.setTodos(state.todos))
 }
 
+/** Ein neues Todo, vorne in state.todos einzufügen. */
+export const newTodo = (text) => ({ id: `${Date.now()}-${Math.floor(Math.random() * 1000)}`, text, done: false, priority: 'low', created: new Date().toISOString() })
+
 /* ------------------------------------------------------------------ stati */
 
 export const ownStatuses = () => (Array.isArray(state.config?.ownStatuses) ? state.config.ownStatuses : [])
@@ -262,7 +265,7 @@ export function ensureDefaults (cfg) {
  */
 export const statusByRole = (role) => ownStatuses().find((s) => s.role === role) || null
 
-export const STATUS_MODEL = 2
+const STATUS_MODEL = 2
 
 /**
  * Einmalige Umstellung auf den Ablauf „Need to do → Working on → Waiting on
@@ -310,7 +313,5 @@ export function migrateStatusModel (cfg) {
   cfg.statusModel = STATUS_MODEL
   // Kommentare von vor der Umstellung lösen nichts aus.
   if (!cfg.autoStatus) cfg.autoStatus = { enabled: true, since: new Date().toISOString() }
-  if (cfg.ticketGroup === undefined) cfg.ticketGroup = true
-  if (!Array.isArray(cfg.ticketCollapsed)) cfg.ticketCollapsed = ['done']
   return true
 }

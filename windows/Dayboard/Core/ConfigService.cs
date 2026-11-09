@@ -189,24 +189,25 @@ public static class ConfigService
 }
 
 /// <summary>
-/// Jira-Token mit DPAPI verschlüsseln (Windows-Konto des Benutzers). Nur dieses
+/// Token mit DPAPI verschlüsseln (Windows-Konto des Benutzers). Nur dieses
 /// Konto auf diesem Rechner kann ihn wieder lesen – eine kopierte config.json
 /// verrät ihn nicht. Auf einem anderen Konto muss er neu eingetragen werden.
+/// Ohne eigene Entropie gilt die der Jira- und Confluence-Tokens; CloudAi hat eine eigene.
 /// </summary>
 internal static class TokenProtection
 {
-    private static readonly byte[] Entropy = System.Text.Encoding.UTF8.GetBytes("hub.jira-token");
+    private static readonly byte[] JiraEntropy = System.Text.Encoding.UTF8.GetBytes("hub.jira-token");
 
-    public static string Protect(string token) =>
+    public static string Protect(string token, byte[]? entropy = null) =>
         Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(
-            System.Text.Encoding.UTF8.GetBytes(token), Entropy, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+            System.Text.Encoding.UTF8.GetBytes(token), entropy ?? JiraEntropy, System.Security.Cryptography.DataProtectionScope.CurrentUser));
 
-    public static string? Unprotect(string protectedToken)
+    public static string? Unprotect(string protectedToken, byte[]? entropy = null)
     {
         try
         {
             return System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(
-                Convert.FromBase64String(protectedToken), Entropy, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+                Convert.FromBase64String(protectedToken), entropy ?? JiraEntropy, System.Security.Cryptography.DataProtectionScope.CurrentUser));
         }
         catch
         {
@@ -257,4 +258,7 @@ public static class JsonExt
         if (value is JsonValue v && v.TryGetValue<bool>(out var b)) return b;
         return fallback;
     }
+
+    public static JsonArray ToJsonArray(this IEnumerable<string> values) =>
+        new(values.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray());
 }

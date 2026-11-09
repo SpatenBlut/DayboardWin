@@ -60,8 +60,7 @@
 .dw.dragging .dw-head { cursor: grabbing; }
 .dw-title { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 13px; white-space: nowrap; }
 .dw-title svg { color: var(--accent); }
-.dw-head-extra { flex: 1; min-width: 0; }
-.dw-tools { display: flex; gap: 2px; }
+.dw-tools { display: flex; gap: 2px; margin-left: auto; }
 .dw-btn {
   display: grid;
   place-items: center;

@@ -137,7 +137,7 @@ function codeBlock (code, lang) {
   return pre
 }
 
-export function copyButton (text, label = 'Kopieren') {
+function copyButton (text, label = 'Kopieren') {
   const btn = el('button', 'ac-copy', label)
   btn.type = 'button'
   btn.addEventListener('click', async () => {

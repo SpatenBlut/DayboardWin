@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -268,21 +267,9 @@ public static class CloudAi
         if (key.Length > 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
     }
 
-    internal static string Protect(string key) =>
-        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Entropy, DataProtectionScope.CurrentUser));
+    internal static string Protect(string key) => TokenProtection.Protect(key, Entropy);
 
-    internal static string? Unprotect(string stored)
-    {
-        if (stored.Length == 0) return "";
-        try
-        {
-            return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored), Entropy, DataProtectionScope.CurrentUser));
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    internal static string? Unprotect(string stored) => stored.Length == 0 ? "" : TokenProtection.Unprotect(stored, Entropy);
 
     /* ------------------------------------------------------------------ chat */
 

@@ -26,8 +26,8 @@ const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="
 
 /**
  * Die Werkzeuge im HUB. Grösse und Reihenfolge stehen in hub-layout.js (large = 2×2,
- * wide = 2×1, small = 1×1). Neue Werkzeuge hier und dort eintragen; soon = noch nicht
- * verfügbar, nur angekündigt. fields: was sich auf der Kachel ein- und ausblenden lässt.
+ * wide = 2×1, small = 1×1). Neue Werkzeuge hier und dort eintragen.
+ * fields: was sich auf der Kachel ein- und ausblenden lässt.
  */
 const TOOLS = [
   { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf, Kommentaren und Notizen.', icon: TICKETS_ICON, stats: ticketsStats, fields: [['desc', 'Beschreibung'], ['queue', 'In der Queue'], ['fresh', 'Neue Tickets']] },
@@ -50,8 +50,8 @@ const TABS = ['tools', 'desktop', 'settings']
 let tab = 'tools'
 let returnTo = null // Ansicht, aus der die Einstellungen geöffnet wurden (Esc führt dorthin zurück)
 
-/** Ansichten, die es gibt: der HUB selbst und jedes verfügbare Werkzeug. */
-export const VIEWS = ['hub', ...TOOLS.filter((t) => !t.soon).map((t) => t.id)]
+/** Ansichten, die es gibt: der HUB selbst und jedes Werkzeug. */
+export const VIEWS = ['hub', ...TOOLS.map((t) => t.id)]
 
 export const currentView = () => (VIEWS.includes(document.documentElement.dataset.view) ? document.documentElement.dataset.view : 'hub')
 export const isSettingsOpen = () => currentView() === 'hub' && tab === 'settings'
@@ -82,7 +82,7 @@ const tabListeners = []
 export const onTab = (fn) => tabListeners.push(fn)
 export const currentTab = () => tab
 
-export function showTab (next) {
+function showTab (next) {
   if (!TABS.includes(next)) next = 'tools'
   if (next !== 'settings') returnTo = null
   if (next !== 'tools') setEditing(false)
@@ -151,16 +151,15 @@ function ticketAiStats () {
 
 function tile (tool, index, size) {
   // Im Bearbeitungsmodus kein Knopf: Knöpfe in Knöpfen klicken unzuverlässig, und öffnen soll sie dort nichts.
-  const node = el(tool.soon || editing ? 'div' : 'button', `hub-tile size-${size}${tool.soon ? ' soon' : ''}`)
+  const node = el(editing ? 'div' : 'button', `hub-tile size-${size}`)
   node.style.setProperty('--i', String(index))
-  if (!tool.soon && !editing) {
+  if (!editing) {
     node.type = 'button'
     node.addEventListener('click', () => showView(tool.id))
   }
 
   const head = el('div', 'hub-tile-head')
   head.appendChild(icon(tool.icon))
-  if (tool.soon) head.appendChild(el('span', 'hub-badge', 'Bald'))
   node.appendChild(head)
 
   const text = el('div', 'hub-tile-text')
@@ -178,7 +177,7 @@ function tile (tool, index, size) {
     }
     node.appendChild(row)
   }
-  if (!tool.soon && !editing) node.appendChild(el('span', 'hub-open', 'Öffnen →'))
+  if (!editing) node.appendChild(el('span', 'hub-open', 'Öffnen →'))
   return node
 }
 

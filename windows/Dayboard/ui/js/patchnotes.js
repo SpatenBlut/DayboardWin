@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.12.12',
+    date: '09.11.2026',
+    items: [
+      ['Angaben im Antrag', 'Im Ticket steht neu alles, was im Formular ausgefüllt wurde – beim Notebook-Antrag etwa Modell, Grösse, Tastatur und Lieferung. Die Ticket-KI liest diese Angaben mit.']
+    ]
+  },
+  {
     version: '3.12.11',
     date: '04.11.2026',
     items: [
@@ -600,10 +607,12 @@ function present () {
     overlay.hidden = true
     overlay.replaceChildren()
     document.removeEventListener('keydown', onKey, true)
+    overlay.removeEventListener('pointerdown', onDown)
   }
   const onKey = (e) => {
     if (e.key === 'Escape' || e.key === 'Enter') { e.stopPropagation(); close() }
   }
+  const onDown = (e) => { if (e.target === overlay) close() }
 
   const body = el('div', 'patchnotes-body')
   let i = 0
@@ -634,7 +643,7 @@ function present () {
   modal.append(headBar, body, foot)
   overlay.replaceChildren(modal)
 
-  overlay.addEventListener('pointerdown', (e) => { if (e.target === overlay) close() }, { once: true })
+  overlay.addEventListener('pointerdown', onDown)
   document.addEventListener('keydown', onKey, true)
   overlay.hidden = false
   ok.focus()

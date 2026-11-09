@@ -73,7 +73,6 @@ async function load ({ quiet = false } = {}) {
   }
   view.loading = true
   if (!quiet) renderList()
-  $('tt-refresh').classList.add('spinning')
   try {
     const res = await api.ticketsList(view.query ? 'search' : view.mode, view.query)
     if (res.ok) {
@@ -88,7 +87,6 @@ async function load ({ quiet = false } = {}) {
     view.error = err.message
   }
   view.loading = false
-  $('tt-refresh').classList.remove('spinning')
   render()
   loadApprovals()
 }
@@ -362,14 +360,6 @@ function renderList () {
   const list = $('tt-list')
   list.classList.toggle('no-jira-status', view.mode === 'queue' && !view.query)
   const items = sortedItems()
-  const count = $('tt-count')
-  const all = view.total > view.items.length
-    ? `${view.items.length} von ${view.total.toLocaleString('de-CH')} (neueste)`
-    : `${view.items.length} Tickets`
-  count.textContent = view.items.length
-    ? (items.length === view.items.length ? all : `${items.length} gefiltert · ${all}`)
-    : ''
-  count.title = view.total > view.items.length ? 'Es werden die 200 neuesten geladen – ältere über die Suche (Enter) finden.' : ''
 
   if (view.loading && !view.items.length) {
     list.replaceChildren(el('div', 'tt-empty', 'Lädt …'))
@@ -870,6 +860,20 @@ function metaSection (t) {
   return meta
 }
 
+/** Was im Antragsformular ausgefüllt wurde (Notebook-Modell, Tastatur, Lieferung …). */
+function requestFieldsSection (fields) {
+  const box = el('section', 'tt-section')
+  box.appendChild(el('h3', null, 'Angaben im Antrag'))
+  const grid = el('div', 'tt-meta tt-fields')
+  for (const f of fields) {
+    const value = richText(f.value, 'tt-field-value')
+    value.title = f.value.replace(/[-]/g, '')
+    grid.appendChild(metaRow(f.label, value))
+  }
+  box.appendChild(grid)
+  return box
+}
+
 function historySection (t) {
   const history = el('section', 'tt-section tt-history')
   history.append(el('h3', null, `Verlauf (${t.comments.length} Kommentare)`), timeline(t))
@@ -925,6 +929,7 @@ function renderDetail () {
       view.approvals.set(t.key, t.approvals) // Liste gleich mitaktualisieren
       body.appendChild(approvalSection(t.approvals))
     }
+    if (t.fields?.length) body.appendChild(requestFieldsSection(t.fields))
     body.appendChild(desc)
 
     if (t.attachments?.length) {
@@ -1031,7 +1036,6 @@ export function initTicketsTool () {
     renderModes()
     load()
   })
-  $('tt-refresh').addEventListener('click', () => load())
   document.addEventListener('keydown', onKey)
 
   // Beim Öffnen laden – höchstens jede Minute neu, sonst die geladene Liste zeigen.

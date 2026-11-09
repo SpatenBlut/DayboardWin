@@ -49,15 +49,18 @@ public sealed partial class JiraClient
         return (items, Math.Max(items.Count, result.Int(items.Count, "total")));
     }
 
-    /// <summary>Schlüssel der Tickets, die mir zugewiesen sind und seit since gelöst wurden – älteste zuerst (für TicketMemory).</summary>
+    /// <summary>
+    /// Die zuletzt gelösten Tickets, die mir zugewiesen sind (seit since, höchstens 100), älteste zuerst (für TicketMemory).
+    /// Jira sortiert neueste zuerst: Bei aufsteigender Sortierung kämen nach 100 Tickets immer dieselben ältesten, und Neues fiele weg.
+    /// </summary>
     public async Task<List<string>> ResolvedByMe(DateTimeOffset since)
     {
         if (_baseUrl.Length == 0 || _token.Length == 0) return [];
         // Unveränderlich: mit de-CH würde „/“ zum Punkt, und Jira lehnt das Datum ab.
         var from = since.ToLocalTime().ToString("yyyy/MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        var jql = $"project = \"{ProjectKey}\" AND assignee = currentUser() AND resolved >= \"{from}\" ORDER BY resolved ASC";
+        var jql = $"project = \"{ProjectKey}\" AND assignee = currentUser() AND resolved >= \"{from}\" ORDER BY resolved DESC";
         var result = await GetJson($"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults=100&fields=key");
-        return (result["issues"] as JsonArray ?? new JsonArray()).Select(i => i.Str("key")).Where(IsIssueKey).ToList();
+        return (result["issues"] as JsonArray ?? new JsonArray()).Select(i => i.Str("key")).Where(IsIssueKey).Reverse().ToList();
     }
 
     /// <summary>
@@ -106,8 +109,7 @@ public sealed partial class JiraClient
         detail["reporterEmail"] = NullIfEmpty(f.Str("reporter", "emailAddress"));
         detail["resolution"] = NullIfEmpty(f.Str("resolution", "name"));
         detail["resolved"] = NullIfEmpty(f.Str("resolutiondate"));
-        detail["labels"] = new JsonArray((f.At("labels") as JsonArray ?? new JsonArray())
-            .Select(l => (JsonNode?)JsonValue.Create(l.Str())).ToArray());
+        detail["labels"] = (f.At("labels") as JsonArray ?? new JsonArray()).Select(l => l.Str()).ToJsonArray();
 
         detail["attachments"] = new JsonArray((f.At("attachment") as JsonArray ?? new JsonArray())
             .Where(a => a is not null)
@@ -123,6 +125,7 @@ public sealed partial class JiraClient
             }).ToArray());
 
         detail["approvals"] = await Approvals(key);
+        detail["fields"] = await RequestFields(key, users);
         var me = await CurrentUser();
         detail["comments"] = await Comments(key, f, me, users);
         detail["history"] = History(issue);
@@ -247,6 +250,63 @@ public sealed partial class JiraClient
         var bytes = await response.Content.ReadAsByteArrayAsync();
         if (bytes.Length > MaxImageBytes) throw new Exception("Bild zu gross");
         return $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+    }
+
+    /* ------------------------------------------------------ antragsfelder */
+
+    /// <summary>Felder, die schon anderswo stehen (Titel, Beschreibung, Anhänge).</summary>
+    private static readonly HashSet<string> SkippedRequestFields = new(StringComparer.OrdinalIgnoreCase) { "summary", "description", "attachment" };
+
+    /// <summary>
+    /// Was im Service-Desk-Formular ausgefüllt wurde (z. B. beim Notebook-Antrag Modell,
+    /// Grösse, Tastatur, Lieferadresse) – mit der Beschriftung aus dem Formular.
+    /// Leere Felder fallen weg. Kein Service-Desk-Ticket: leere Liste.
+    /// </summary>
+    public async Task<JsonArray> RequestFields(string key, IReadOnlyDictionary<string, string>? users = null)
+    {
+        if (!IsIssueKey(key)) return new JsonArray();
+        try
+        {
+            var data = await GetJson($"{_baseUrl}/rest/servicedeskapi/request/{key}");
+            var list = new JsonArray();
+            foreach (var f in data["requestFieldValues"] as JsonArray ?? new JsonArray())
+            {
+                if (f is null || SkippedRequestFields.Contains(f.Str("fieldId"))) continue;
+                var value = FieldText(f["value"]).Trim();
+                if (value.Length == 0) continue;
+                var label = f.Str("label") is { Length: > 0 } l ? l : f.Str("fieldId");
+                list.Add(new JsonObject { ["label"] = label, ["value"] = JiraText.Clean(value, users) });
+            }
+            return list;
+        }
+        catch (Exception err)
+        {
+            Log.Line($"tickets: Antragsfelder für {key} nicht lesbar: {err.Message}");
+            return new JsonArray();
+        }
+    }
+
+    /// <summary>Feldwert als Text: Auswahl (value, auch mit Unterauswahl), Benutzer, Listen, Zahlen, Ja/Nein.</summary>
+    private static string FieldText(JsonNode? node)
+    {
+        switch (node)
+        {
+            case null: return "";
+            case JsonArray items: return string.Join(", ", items.Select(FieldText).Where(t => t.Length > 0));
+            case JsonValue v:
+                if (v.TryGetValue<bool>(out var b)) return b ? "Ja" : "Nein";
+                return v.ToString();
+            case JsonObject o:
+                var main = o.Str("value") is { Length: > 0 } val ? val
+                    : o.Str("displayName") is { Length: > 0 } dn ? dn
+                    : o.Str("name") is { Length: > 0 } n ? n
+                    : o.Str("label") is { Length: > 0 } lb ? lb
+                    : o.Str("text") is { Length: > 0 } tx ? tx
+                    : o.Str("key");
+                var child = FieldText(o["child"]);
+                return child.Length > 0 ? $"{main} – {child}" : main;
+            default: return "";
+        }
     }
 
     /* ---------------------------------------------------------- freigaben */

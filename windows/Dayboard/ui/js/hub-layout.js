@@ -35,7 +35,7 @@ function save (changes) {
   return saveConfig({ hubLayout: { ...state.config?.hubLayout, ...changes } })
 }
 
-export const saveTiles = (tiles) => save({ tiles })
+const saveTiles = (tiles) => save({ tiles })
 
 export function changeTile (id, changes) {
   return saveTiles(layoutTiles().map((t) => (t.id === id ? { ...t, ...changes } : t)))

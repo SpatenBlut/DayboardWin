@@ -7,13 +7,13 @@
 // direkt über applyAction, alles andere (proposals) erst nach einem Klick in der Karte.
 
 import { api, on } from './api.js'
-import { state, setEntry, addNote, saveTodos, statusDef, dataChanged, ensureDefaults, configSaved } from './state.js'
+import { state, setEntry, addNote, saveTodos, newTodo, statusDef, dataChanged, ensureDefaults, configSaved } from './state.js'
 import { applyAppearance } from './appearance.js'
 import { $, el, relativeTime } from './util.js'
 import { select } from './settings-parts.js'
 import { onView, currentView, showView, renderTiles, openSettings } from './hub.js'
 import { num, markdown, metaRow, stat, card, chip } from './chat-render.js'
-import { thinkPicker, renderUsage, sideToggle } from './chat-composer.js'
+import { thinkPicker, renderUsage, sideToggle, readLocal, writeLocal, fitChatInput, nearBottom, newChatId, chatTitle, renderChatList } from './chat-composer.js'
 
 const chat = {
   id: null, // gespeicherter Chat (ticket-ai\chats\<id>.json), null = noch nicht gespeichert
@@ -61,7 +61,7 @@ function applyAction (action) {
       return `Status „${action.label || statusDef(action.status)?.label || action.status}“ bei ${action.ticket}`
     }
     case 'todo':
-      state.todos.unshift({ id: `${Date.now()}-${Math.floor(Math.random() * 1000)}`, text: action.text, done: false, priority: 'low', created: now })
+      state.todos.unshift(newTodo(action.text))
       saveTodos()
       return `Todo „${action.text.length > 40 ? `${action.text.slice(0, 38)}…` : action.text}“`
     default:
@@ -497,45 +497,18 @@ async function loadList () {
 }
 
 function renderList () {
-  const list = $('ta-chats')
-  if (!chats.length) {
-    list.replaceChildren(el('div', 'ac-chats-empty', 'Noch keine gespeicherten Chats.'))
-    return
-  }
-  list.replaceChildren(...chats.map((c) => {
-    const row = el('div', `ac-chat${c.id === chat.id ? ' active' : ''}`)
-    row.tabIndex = 0
-    const text = el('div', 'ac-chat-text')
-    const when = Date.parse(c.updated)
-    text.append(el('span', 'ac-chat-title', c.title || 'Ohne Titel'), el('span', 'ac-chat-meta', when ? relativeTime(new Date(when)) : ''))
-    const remove = el('button', 'ac-chat-remove', '×')
-    remove.type = 'button'
-    remove.title = 'Chat löschen'
-    remove.addEventListener('click', async (e) => {
-      e.stopPropagation()
-      if (!remove.classList.contains('confirm')) {
-        remove.classList.add('confirm')
-        remove.textContent = 'Löschen?'
-        return
-      }
+  renderChatList('ta-chats', chats, chat.id, {
+    open: openChat,
+    remove: async (id) => {
       try {
-        await api.ticketAiChatDelete(c.id)
+        await api.ticketAiChatDelete(id)
       } catch (err) {
         api.log(`ticket-ki löschen FEHLER: ${err.message}`)
       }
-      if (c.id === chat.id) await newChat()
+      if (id === chat.id) await newChat()
       loadList()
-    })
-    remove.addEventListener('blur', () => {
-      remove.classList.remove('confirm')
-      remove.textContent = '×'
-    })
-    row.append(text, remove)
-    const open = () => openChat(c.id)
-    row.addEventListener('click', open)
-    row.addEventListener('keydown', (e) => { if (e.key === 'Enter') open() })
-    return row
-  }))
+    }
+  })
 }
 
 function stored (m) {
@@ -554,20 +527,19 @@ function stored (m) {
 async function saveChat () {
   if (!chat.messages.length) return
   const now = new Date().toISOString()
-  chat.id ??= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  chat.id ??= newChatId()
   chat.created ??= now
-  const title = (chat.messages.find((m) => m.role === 'user')?.content || '').replace(/\s+/g, ' ').trim()
   try {
     const res = await api.ticketAiChatSave({
       id: chat.id,
-      title: title.length > 70 ? `${title.slice(0, 68)}…` : title,
+      title: chatTitle(chat.messages),
       created: chat.created,
       updated: now,
       ticket: chat.ticket,
       messages: chat.messages.map(stored)
     })
     if (res?.ok === false) throw new Error(res.error)
-    try { localStorage.setItem(LAST_KEY, chat.id) } catch { /* nur Komfort */ }
+    writeLocal(LAST_KEY, chat.id)
   } catch (err) {
     api.log(`ticket-ki speichern FEHLER: ${err.message}`)
   }
@@ -590,11 +562,11 @@ async function openChat (id) {
     chat.id = res.chat.id
     chat.created = res.chat.created
     chat.ticket = res.chat.ticket || ''
-    chat.messages =(res.chat.messages || []).map((m) => ({ ...m, content: m.content || '', thinking: m.thinking || '' }))
-    try { localStorage.setItem(LAST_KEY, chat.id) } catch { /* nur Komfort */ }
+    chat.messages = (res.chat.messages || []).map((m) => ({ ...m, content: m.content || '', thinking: m.thinking || '' }))
+    writeLocal(LAST_KEY, chat.id)
   } catch (err) {
     api.log(`ticket-ki öffnen FEHLER: ${err.message}`)
-    try { localStorage.removeItem(LAST_KEY) } catch { /* nur Komfort */ }
+    writeLocal(LAST_KEY, null)
     return
   }
   renderLog()
@@ -619,8 +591,6 @@ function renderLog () {
   log.replaceChildren(...chat.messages.map(messageNode))
   log.scrollTop = log.scrollHeight
 }
-
-const nearBottom = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 80
 
 function schedulePaint () {
   if (painting) return
@@ -920,7 +890,7 @@ async function newChat () {
   chat.created = null
   chat.messages = []
   chat.ticket = ''
-  try { localStorage.removeItem(LAST_KEY) } catch { /* nur Komfort */ }
+  writeLocal(LAST_KEY, null)
   renderLog()
   renderSide()
   renderList()
@@ -928,11 +898,7 @@ async function newChat () {
   if (currentView() === 'ticket-ai') $('ta-input').focus()
 }
 
-function autosize () {
-  const input = $('ta-input')
-  input.style.height = 'auto'
-  input.style.height = `${Math.min(input.scrollHeight, 220)}px`
-}
+const autosize = () => fitChatInput($('ta-input'))
 
 function onKey (e) {
   if (currentView() !== 'ticket-ai') return
@@ -990,8 +956,7 @@ export function initTicketAi () {
   renderSide()
   renderModel()
   refreshKnowledge()
-  let last = null
-  try { last = localStorage.getItem(LAST_KEY) } catch { /* nur Komfort */ }
+  const last = readLocal(LAST_KEY)
   if (last) openChat(last).catch(() => {})
   if (currentView() === 'ticket-ai') activate()
 }

@@ -1,4 +1,3 @@
-using System.Net.Http;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
@@ -219,8 +218,7 @@ public sealed partial class JiraClient
 
         if (_jira.Str("mode") != "jql")
         {
-            var project = _jira.Str("projectKey") is { Length: > 0 } p ? p : "SUP";
-            var sdId = await ResolveServiceDeskId(project);
+            var sdId = await ResolveServiceDeskId(ProjectKey);
             var url = $"{_baseUrl}/rest/servicedeskapi/servicedesk/{sdId}/queue/{Uri.EscapeDataString(_jira.Str("queueId"))}/issue?limit={limit}";
             var data = await GetJson(url);
             var issues = (data["values"] as JsonArray ?? new JsonArray()).Where(i => i is not null).Select(i => MapIssue(i!)).ToList();
@@ -245,7 +243,7 @@ public sealed partial class JiraClient
     public async Task<JsonObject> WeeklyReport()
     {
         if (_baseUrl.Length == 0 || _token.Length == 0) throw new Exception("Jira nicht verbunden");
-        var project = _jira.Str("projectKey") is { Length: > 0 } p ? p : "SUP";
+        var project = ProjectKey;
         var today = DateTime.Today;
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         var lastMonday = monday.AddDays(-7);

@@ -24,9 +24,7 @@ internal static class TicketAiModule
             {
                 case "ticketai.chat":
                 {
-                    var history = (args.Count > 1 ? args[1] as JsonArray : null)?.DeepClone() as JsonArray ?? new JsonArray();
-                    var options = args.Count > 2 && args[2] is JsonObject o ? (JsonObject)o.DeepClone() : new JsonObject();
-                    var result = await TicketAi.Chat(Arg(0), history, options);
+                    var result = await TicketAi.Chat(Arg(0), Bridge.ArgArray(args, 1), Bridge.ArgObject(args, 2));
                     result["ok"] = true;
                     return result;
                 }
@@ -35,8 +33,7 @@ internal static class TicketAiModule
                     break;
                 case "ticketai.confirm":
                 {
-                    var edits = args.Count > 1 && args[1] is JsonObject e ? (JsonObject)e.DeepClone() : new JsonObject();
-                    var result = await TicketAi.Confirm(Arg(0), edits);
+                    var result = await TicketAi.Confirm(Arg(0), Bridge.ArgObject(args, 1));
                     result["ok"] = true;
                     return result;
                 }
@@ -49,23 +46,17 @@ internal static class TicketAiModule
                     return new JsonObject { ["ok"] = true, ["text"] = await TicketAi.WriteNote(Arg(0)) };
 
                 case "ticketai.tasks":
-                {
-                    var input = args.Count > 0 && args[0] is JsonObject o ? (JsonObject)o.DeepClone() : new JsonObject();
-                    return new JsonObject { ["ok"] = true, ["tasks"] = await TicketAi.DailyTasks(input) };
-                }
+                    return new JsonObject { ["ok"] = true, ["tasks"] = await TicketAi.DailyTasks(Bridge.ArgObject(args, 0)) };
 
                 case "ticketai.bridgePrompt":
                 {
-                    var history = (args.Count > 0 ? args[0] as JsonArray : null)?.DeepClone() as JsonArray ?? new JsonArray();
-                    var options = args.Count > 1 && args[1] is JsonObject o ? (JsonObject)o.DeepClone() : new JsonObject();
-                    var result = await TicketAi.BridgePrompt(history, options);
+                    var result = await TicketAi.BridgePrompt(Bridge.ArgArray(args, 0), Bridge.ArgObject(args, 1));
                     result["ok"] = true;
                     return result;
                 }
                 case "ticketai.bridgeAnswer":
                 {
-                    var options = args.Count > 2 && args[2] is JsonObject o ? (JsonObject)o.DeepClone() : new JsonObject();
-                    var result = TicketAi.BridgeAnswer(Arg(0), Arg(1), options);
+                    var result = TicketAi.BridgeAnswer(Arg(0), Arg(1), Bridge.ArgObject(args, 2));
                     result["ok"] = true;
                     return result;
                 }

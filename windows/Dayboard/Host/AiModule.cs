@@ -56,15 +56,13 @@ internal static class AiModule
                     var config = ConfigService.Load();
                     var ticket = await new JiraClient(config).TicketDetail(Arg(0));
                     var statuses = config["ownStatuses"] as JsonArray ?? new JsonArray();
-                    var hints = args.Count > 1 && args[1] is JsonObject h ? (JsonObject)h.DeepClone() : new JsonObject();
-                    var result = await LocalAi.SuggestStatus(ticket, statuses, hints);
+                    var result = await LocalAi.SuggestStatus(ticket, statuses, Bridge.ArgObject(args, 1));
                     result["ok"] = true;
                     return result;
                 }
                 case "ai.chat":
                 {
-                    var history = (args.Count > 1 ? args[1] as JsonArray : null)?.DeepClone() as JsonArray ?? new JsonArray();
-                    var result = await LocalAi.Chat(Arg(0), history, args.Count > 2 && args[2].Bool(false), args.Count > 3 && args[3].Bool(false), Arg(4));
+                    var result = await LocalAi.Chat(Arg(0), Bridge.ArgArray(args, 1), args.Count > 2 && args[2].Bool(false), args.Count > 3 && args[3].Bool(false), Arg(4));
                     result["ok"] = true;
                     return result;
                 }
@@ -77,7 +75,7 @@ internal static class AiModule
                     LocalAi.SetContext(args.Count > 0 ? args[0].Int(0) : 0);
                     break;
                 case "ai.setOptions":
-                    LocalAi.SetOptions(args.Count > 0 && args[0] is JsonObject options ? (JsonObject)options.DeepClone() : new JsonObject());
+                    LocalAi.SetOptions(Bridge.ArgObject(args, 0));
                     break;
                 case "ai.unload":
                     // Strata beendet seinen Server über die CLI (bis zu 20 s) – nicht auf dem UI-Thread.
@@ -87,7 +85,7 @@ internal static class AiModule
                     LocalAi.SetEngine(Arg(0));
                     break;
                 case "ai.strataOptions":
-                    LocalAi.SetStrataOptions(args.Count > 0 && args[0] is JsonObject strata ? (JsonObject)strata.DeepClone() : new JsonObject());
+                    LocalAi.SetStrataOptions(Bridge.ArgObject(args, 0));
                     break;
                 case "ai.strataStart":
                     StrataServer.BeginSetup();
@@ -140,7 +138,7 @@ internal static class AiModule
                     return files;
                 }
                 case "ai.providerSave":
-                    await CloudAi.Save(args.Count > 0 && args[0] is JsonObject provider ? (JsonObject)provider.DeepClone() : new JsonObject());
+                    await CloudAi.Save(Bridge.ArgObject(args, 0));
                     break;
                 case "ai.providerRefresh":
                     await CloudAi.Refresh(Arg(0));

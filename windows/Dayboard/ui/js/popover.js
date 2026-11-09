@@ -171,5 +171,4 @@ export function menuItem (label, onClick, { mark = '', color = null, hint = '', 
   return item
 }
 
-export const menuSep = () => el('div', 'menu-sep')
 export const menuHead = (text) => el('div', 'menu-head', text)

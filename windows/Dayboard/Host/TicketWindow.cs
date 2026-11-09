@@ -24,6 +24,7 @@ public sealed class TicketWindow : Window
     private readonly WebView2 _web = new();
     private readonly DispatcherTimer _boundsTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private string _key;
+    private string _url; // Das zuletzt verlangte Ticket: Init navigiert erst, wenn WebView2 bereit ist.
 
     public static void Open(string url, string key)
     {
@@ -49,8 +50,9 @@ public sealed class TicketWindow : Window
     private TicketWindow(string url, string key)
     {
         _key = key;
+        _url = url;
         Title = key;
-        Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/assets/dayboard.ico"));
+        Icon =System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/assets/dayboard.ico"));
         MinWidth = 480;
         MinHeight = 360;
         Background = Bg;
@@ -71,7 +73,7 @@ public sealed class TicketWindow : Window
         _web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x11, 0x12, 0x15);
 
         SourceInitialized += (_, _) => Native.StyleWindow(this);
-        Loaded += async (_, _) => await Init(url);
+        Loaded += async (_, _) => await Init();
         SizeChanged += (_, _) => RememberBounds();
         LocationChanged += (_, _) => RememberBounds();
         StateChanged += (_, _) => RememberBounds();
@@ -116,11 +118,12 @@ public sealed class TicketWindow : Window
 
     private void Navigate(string url)
     {
-        if (_web.CoreWebView2 is not null) _web.CoreWebView2.Navigate(url);
-        else _web.Source = new Uri(url);
+        _url = url;
+        // Noch nicht bereit: nicht über Source gehen, das startet WebView2 ohne das Profil „jira“.
+        _web.CoreWebView2?.Navigate(url);
     }
 
-    private async Task Init(string url)
+    private async Task Init()
     {
         try
         {
@@ -132,7 +135,7 @@ public sealed class TicketWindow : Window
         catch (Exception err)
         {
             Log.Line($"ticket-fenster FEHLER: {err.Message}");
-            Browser.Open(url);
+            Browser.Open(_url);
             Close();
             return;
         }
@@ -155,7 +158,7 @@ public sealed class TicketWindow : Window
             e.MenuItems.Insert(1, core.Environment.CreateContextMenuItem("", null, CoreWebView2ContextMenuItemKind.Separator));
         };
 
-        core.Navigate(url);
+        core.Navigate(_url);
     }
 
     /// <summary>

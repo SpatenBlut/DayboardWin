@@ -9,7 +9,7 @@ import { editRow, colorInput, textInput, smallButton, fixedLabel } from './setti
 const ROLE_HINTS = {
   support: 'Wird automatisch gesetzt, wenn jemand anderes im Ticket schreibt',
   customer: 'Wird automatisch gesetzt, wenn du nach „Waiting for support“ selbst antwortest',
-  done: 'Erledigt – Gruppe ist anfangs zugeklappt, Karten sind abgedunkelt'
+  done: 'Erledigt – wartet nur noch aufs Schliessen in Jira'
 }
 
 export function renderStatusEditor (draft) {

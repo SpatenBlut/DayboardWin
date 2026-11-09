@@ -40,7 +40,6 @@
 .menu-item .mark { width: 14px; flex: 0 0 14px; color: var(--accent); text-align: center; font-size: 11px; }
 .menu-item .hint { margin-left: auto; color: var(--faint); font-size: 11px; }
 .menu-head { padding: 7px 9px 3px; font-size: 10.5px; font-weight: 650; letter-spacing: 0.6px; text-transform: uppercase; color: var(--faint); }
-.menu-note { padding: 2px 9px 6px 32px; font-size: 11px; color: var(--faint); line-height: 1.4; }
 .menu-sep { height: 1px; margin: 5px 4px; background: var(--line); }
 
 .swatch { --st-color: var(--faint); width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--st-color); }
@@ -124,10 +123,6 @@
 
 .status-note:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
 .status-note::placeholder { color: var(--faint); }
-
-/* Ansicht-Menü: kleine Vorschau der Aufteilung */
-.split-preview { display: flex; gap: 2px; width: 30px; height: 13px; }
-.split-preview i { border: 1.3px solid currentColor; border-radius: 3px; opacity: 0.8; }
 
 /* -------------------------------------------------------- benachrichtigungen */
 

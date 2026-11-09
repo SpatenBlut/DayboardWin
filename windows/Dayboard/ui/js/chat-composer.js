@@ -1,19 +1,23 @@
-// Zeile unter dem Textfeld der KI-Chats: Denkstufe, belegter Kontext und Verbrauch.
-// Dazu der Knopf, der die Seitenleiste ein- und ausklappt.
+// Gemeinsame Teile der beiden KI-Chats: Zeile unter dem Textfeld (Denkstufe, belegter
+// Kontext, Verbrauch), Knopf für die Seitenleiste, Textfeld und Liste der gespeicherten Chats.
 
-import { $, el } from './util.js'
+import { $, el, relativeTime } from './util.js'
 import { select } from './settings-parts.js'
 import { num } from './chat-render.js'
 
 export const CLAUDE_LEVELS = [['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch'], ['xhigh', 'Sehr hoch'], ['max', 'Max']]
 const OTHER_LEVELS = [['1', 'An'], ['0', 'Aus']]
 
-function read (key) {
+export function readLocal (key) {
   try { return localStorage.getItem(key) } catch { return null }
 }
 
-function write (key, value) {
-  try { localStorage.setItem(key, value) } catch { /* nur Komfort */ }
+/** Merkt sich einen Wert im Browser; null entfernt ihn. */
+export function writeLocal (key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch { /* nur Komfort */ }
 }
 
 /**
@@ -21,8 +25,8 @@ function write (key, value) {
  * an oder aus. Beides bleibt je Chat-Werkzeug gespeichert (storeKey).
  */
 export function thinkPicker (hostId, storeKey, defaultOn) {
-  let on = (read(storeKey) ?? (defaultOn ? '1' : '0')) === '1'
-  const savedEffort = read(`${storeKey}.effort`)
+  let on = (readLocal(storeKey) ?? (defaultOn ? '1' : '0')) === '1'
+  const savedEffort = readLocal(`${storeKey}.effort`)
   let effort = CLAUDE_LEVELS.some(([v]) => v === savedEffort) ? savedEffort : 'medium'
   let shape = ''
 
@@ -37,10 +41,10 @@ export function thinkPicker (hostId, storeKey, defaultOn) {
         pick.querySelector('select').addEventListener('change', (e) => {
           if (claude) {
             effort = e.target.value
-            write(`${storeKey}.effort`, effort)
+            writeLocal(`${storeKey}.effort`, effort)
           } else {
             on = e.target.value === '1'
-            write(storeKey, on ? '1' : '0')
+            writeLocal(storeKey, on ? '1' : '0')
           }
         })
         const field = el('div', 'field ac-under-field')
@@ -109,10 +113,63 @@ export function sideToggle (buttonId, side, storeKey) {
     button.setAttribute('aria-expanded', String(!collapsed))
     button.title = collapsed ? 'Seitenleiste einblenden' : 'Seitenleiste ausblenden'
   }
-  apply(read(storeKey) === '1')
+  apply(readLocal(storeKey) === '1')
   button.addEventListener('click', () => {
     const collapsed = !side.hidden
     apply(collapsed)
-    write(storeKey, collapsed ? '1' : '0')
+    writeLocal(storeKey, collapsed ? '1' : '0')
   })
+}
+
+/** Das Textfeld wächst mit dem Text bis 220 px, danach scrollt es. */
+export function fitChatInput (input) {
+  input.style.height = 'auto'
+  input.style.height = `${Math.min(input.scrollHeight, 220)}px`
+}
+
+/** Liest man gerade unten im Verlauf? Dann folgt die Anzeige neuen Tokens. */
+export const nearBottom = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 80
+
+export const newChatId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+
+/** Titel eines Chats: die erste Frage auf einer Zeile, höchstens 70 Zeichen. */
+export function chatTitle (messages) {
+  const title = (messages.find((m) => m.role === 'user')?.content || '').replace(/\s+/g, ' ').trim()
+  return title.length > 70 ? `${title.slice(0, 68)}…` : title
+}
+
+/** Liste der gespeicherten Chats. Löschen fragt mit einem zweiten Klick nach. */
+export function renderChatList (hostId, chats, activeId, { open, remove }) {
+  const list = $(hostId)
+  if (!chats.length) {
+    list.replaceChildren(el('div', 'ac-chats-empty', 'Noch keine gespeicherten Chats.'))
+    return
+  }
+  list.replaceChildren(...chats.map((c) => {
+    const row = el('div', `ac-chat${c.id === activeId ? ' active' : ''}`)
+    row.tabIndex = 0
+    const text = el('div', 'ac-chat-text')
+    const when = Date.parse(c.updated)
+    text.append(el('span', 'ac-chat-title', c.title || 'Ohne Titel'), el('span', 'ac-chat-meta', when ? relativeTime(new Date(when)) : ''))
+    const del = el('button', 'ac-chat-remove', '×')
+    del.type = 'button'
+    del.title = 'Chat löschen'
+    del.addEventListener('click', (e) => {
+      e.stopPropagation()
+      if (!del.classList.contains('confirm')) {
+        del.classList.add('confirm')
+        del.textContent = 'Löschen?'
+        return
+      }
+      remove(c.id)
+    })
+    del.addEventListener('blur', () => {
+      del.classList.remove('confirm')
+      del.textContent = '×'
+    })
+    row.append(text, del)
+    row.addEventListener('click', () => open(c.id))
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(c.id) })
+    return row
+  }))
 }

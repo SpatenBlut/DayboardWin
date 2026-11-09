@@ -67,7 +67,6 @@
 .tt-search input::placeholder { color: var(--faint); }
 .tt-search input::-webkit-search-cancel-button { display: none; }
 
-.tt-count { margin-left: auto; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---- Bereich: Liste und Detail nebeneinander */
 
@@ -236,6 +235,8 @@ button.tt-th:hover,
 .tt-meta-row { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 12.5px; }
 .tt-meta-row > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .tt-meta-label { color: var(--faint); font-size: 10.5px; font-weight: 650; letter-spacing: 0.5px; text-transform: uppercase; }
+/* Antragsfelder: Werte dürfen umbrechen (Adressen, Bemerkungen), kein Abschneiden. */
+.tt-fields .tt-meta-row > .tt-field-value { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .tt-ai { padding: 12px 14px; border-radius: 12px; background: linear-gradient(135deg, color-mix(in srgb, #c79bff 14%, transparent), color-mix(in srgb, var(--accent) 8%, transparent)); border: 1px solid color-mix(in srgb, #c79bff 30%, transparent); }
 .tt-ai.empty { background: none; border-style: dashed; }

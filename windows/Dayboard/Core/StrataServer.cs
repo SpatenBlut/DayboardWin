@@ -55,7 +55,6 @@ internal static class StrataServer
     private static volatile bool _running;
     private static bool _startedByHub; // nur dann beendet der HUB den Server (nie eine fremde Instanz)
     private static string _baseUrl = "";
-    private static string _rootUrl = "";
     private static string? _modelId;
     private static string _runningModel = "";
     private static int _runningCtx;
@@ -72,7 +71,6 @@ internal static class StrataServer
 
     public static bool Busy => _busy;
     public static bool Running => _running;
-    public static bool Starting => _starting;
     /// <summary>Die erste Einrichtung (von Hand ausgelöst) läuft – anders als ein normaler Start, auf den Anfragen warten.</summary>
     public static bool SettingUp => _setupTask is { IsCompleted: false };
     public static string Phase => _phase;
@@ -704,7 +702,6 @@ internal static class StrataServer
             }
 
             _baseUrl = baseUrl;
-            _rootUrl = rootUrl;
             _runningModel = v.Id;
             _runningCtx = ctx;
             _startedByHub = true;
@@ -957,7 +954,6 @@ internal static class StrataServer
         if (!ok) return false;
         var settings = LocalAi.Settings();
         _baseUrl = baseUrl;
-        _rootUrl = rootUrl;
         // Läuft dort eine andere Grösse (im Terminal gestartet), soll die nächste Anfrage neu starten.
         var wanted = Selected(settings).Id;
         _runningModel = MatchesVariant(_modelId, Selected(settings), false) ? wanted : "";
@@ -1185,7 +1181,7 @@ internal static class StrataServer
         var variants = new JsonArray();
         foreach (var v in Variants)
         {
-            var (fit, text) = Hardware.StrataFit(v.NeedGB, v.MinRamGiB);
+            var (fit, text) = Hardware.StrataFit(v.MinRamGiB);
             variants.Add(new JsonObject
             {
                 ["id"] = v.Id, ["label"] = v.Label, ["needGB"] = v.NeedGB, ["minRamGiB"] = v.MinRamGiB, ["tps"] = v.Tps,
@@ -1218,7 +1214,7 @@ internal static class StrataServer
             ["label"] = selected.Label,
             ["ctx"] = ContextSetting(settings),
             ["port"] = PortSetting(),
-            ["ready"] = new JsonArray((cfg["ready"] as JsonArray ?? new JsonArray()).Select(r => (JsonNode?)JsonValue.Create(r.Str())).ToArray()),
+            ["ready"] = (cfg["ready"] as JsonArray ?? new JsonArray()).Select(r => r.Str()).ToJsonArray(),
             ["variants"] = variants,
             ["contextChoices"] = new JsonArray(ContextChoices.Select(c => (JsonNode?)JsonValue.Create(c)).ToArray()),
             ["hardware"] = hardware,

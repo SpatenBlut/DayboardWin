@@ -154,11 +154,7 @@ public static partial class TicketAi
                 var comments = (await jira.Conversation(key, me)).OrderBy(c => c.Str("created")).TakeLast(MaxConversationComments).ToList();
                 var text = new StringBuilder();
                 foreach (var c in comments)
-                {
-                    var who = c.Bool(false, "mine") ? "Agent" : c.Str("author");
-                    var when = c.Str("created") is { Length: > 9 } at ? at[..10] + " " : "";
-                    text.AppendLine($"  {when}[{who}{(c.Bool(true, "public") ? "" : ", internal")}] {TicketMemory.Cut(TicketMemory.Plain(c.Str("body")), 500)}");
-                }
+                    text.Append("  ").AppendLine(TicketMemory.CommentLine(c, 500));
                 return (Key: key, Text: (string?)text.ToString());
             }
             catch (Exception err)
@@ -177,7 +173,7 @@ public static partial class TicketAi
     /// <summary>Nur Einträge mit Text; ein Ticket zählt nur, wenn es wirklich in der Liste stand.</summary>
     private static JsonArray ParseTasks(string answer, HashSet<string> tickets)
     {
-        var json = JsonListRx().Match(Regex.Replace(answer, @"<think>.*?</think>", "", RegexOptions.Singleline));
+        var json = JsonListRx().Match(LocalAi.StripThink(answer));
         JsonArray list;
         try
         {

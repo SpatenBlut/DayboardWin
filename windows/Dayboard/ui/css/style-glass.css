@@ -25,11 +25,8 @@
   --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
   --raised: rgba(255, 255, 255, 0.06);
   --radius: 26px;
-  --radius-sm: 14px;
-  --radius-card: 14px; /* konzentrisch: Panel 26 − Abstand 12 */
   --shadow: 0 12px 34px rgba(0, 0, 0, 0.22);
   --shadow-lift: 0 26px 60px rgba(0, 0, 0, 0.45);
-  --head-h: 44px;
   /* Feiner Rand und ein schmales Glanzlicht oben – keine dicke weisse Linie */
   --lg-edge:
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),

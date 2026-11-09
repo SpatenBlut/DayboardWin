@@ -106,6 +106,14 @@ public static partial class TicketMemory
         };
     }
 
+    /// <summary>Ein Kommentar als Zeile für die Prompts: „2026-01-31 [Autor, internal] Text“.</summary>
+    public static string CommentLine(JsonNode? c, int maxLength, bool withDate = true)
+    {
+        var who = c.Bool(false, "mine") ? "Agent" : c.Str("author");
+        var when = withDate && c.Str("created") is { Length: > 9 } at ? at[..10] + " " : "";
+        return $"{when}[{who}{(c.Bool(true, "public") ? "" : ", internal")}] {Cut(Plain(c.Str("body")), maxLength)}";
+    }
+
     /// <summary>Die ähnlichsten gelernten Tickets (Wörter in Titel und Beschreibung, gleicher Typ zählt mit), aufgefüllt mit den neuesten.</summary>
     public static List<JsonObject> Examples(string type, string summary, string description, int count)
     {

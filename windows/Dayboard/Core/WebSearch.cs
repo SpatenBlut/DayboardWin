@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -221,7 +220,8 @@ internal static class WebSearch
             if (!IsPublic(address)) throw new Exception("Interne Adressen werden nicht geöffnet.");
             return;
         }
-        if (!host.Contains('.') || host.EndsWith(".local") || host.EndsWith(".internal") || host.EndsWith(".intranet") || host.EndsWith(".corp") || host.EndsWith(".lan") || host.EndsWith(".home") || host.EndsWith(".localhost"))
+        string[] internalEndings = [".local", ".internal", ".intranet", ".corp", ".lan", ".home", ".localhost"];
+        if (!host.Contains('.') || internalEndings.Any(ending => host.EndsWith(ending, StringComparison.Ordinal)))
             throw new Exception("Interne Adressen werden nicht geöffnet.");
     }
 

@@ -315,7 +315,7 @@ public static class LocalAi
             paths.AddRange(System.IO.Directory.GetFiles(ModelsDir, "*.gguf")
                 .Where(p => !Path.GetFileName(p).StartsWith("mmproj", StringComparison.OrdinalIgnoreCase)));
         }
-        foreach (var custom in Settings()["custom"] as JsonArray ?? new JsonArray())
+        foreach (var custom in settings["custom"] as JsonArray ?? new JsonArray())
         {
             if (custom.Str() is { Length: > 0 } p && !paths.Any(x => SamePath(x, p))) paths.Add(p);
         }
@@ -638,7 +638,7 @@ public static class LocalAi
             .ToList();
         if (files.Count == 0) throw new Exception("In diesem Repo gibt es keine .gguf-Datei – bitte ein GGUF-Repo wählen.");
 
-        var single = files.Where(f => !Regex.IsMatch(f.Path, @"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase)).ToList();
+        var single = files.Where(f => !IsModelPart(f.Path)).ToList();
         if (single.Count == 0) throw new Exception("Nur mehrteilige Modelle in diesem Repo – die werden nicht unterstützt.");
 
         bool Has(string path, string q) => Path.GetFileName(path).Contains(q, StringComparison.OrdinalIgnoreCase);
@@ -698,8 +698,8 @@ public static class LocalAi
             .Where(f => f.Str("type") == "file" && f.Str("path").EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
                         && !Regex.IsMatch(Path.GetFileName(f.Str("path")), "^(mmproj|mtp-)|imatrix", RegexOptions.IgnoreCase))
             .ToList();
-        var split = all.Count(f => Regex.IsMatch(f.Str("path"), @"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase));
-        var files = all.Where(f => !Regex.IsMatch(f.Str("path"), @"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase))
+        var split = all.Count(f => IsModelPart(f.Str("path")));
+        var files = all.Where(f => !IsModelPart(f.Str("path")))
             .Select(f =>
             {
                 var path = f.Str("path");
@@ -756,7 +756,7 @@ public static class LocalAi
     internal const string ImprovePrompt =
         "You edit comments for IT service desk tickets. " +
         "Fix spelling, grammar and punctuation and make the text clear, friendly and professional. " +
-        "Keep content, facts, names, numbers, ticket keys, links and mentions (like @First Last or [~name]) unchanged." +
+        "Keep content, facts, names, numbers, ticket keys, links and mentions (like @First Last or [~name]) unchanged. " +
         "Keep the form of address (informal stays informal, formal stays formal). " +
         "Do not add anything and do not leave out anything important; keep roughly the same length. " +
         "LANGUAGE: " + AiPrompts.Language + " Never translate. " +
@@ -829,7 +829,7 @@ public static class LocalAi
         {
             prompt.AppendLine("Conversation so far (oldest first):");
             foreach (var c in comments)
-                prompt.AppendLine($"[{(c.Bool(false, "mine") ? "Agent" : c.Str("author"))}{(c.Bool(true, "public") ? "" : ", internal")}] {TicketMemory.Cut(TicketMemory.Plain(c.Str("body")), 800)}");
+                prompt.AppendLine(TicketMemory.CommentLine(c, 800, withDate: false));
         }
         prompt.AppendLine().Append("Write the agent's next reply to this ticket.");
 
@@ -922,10 +922,7 @@ public static class LocalAi
         {
             prompt.AppendLine("Conversation (oldest first):");
             foreach (var c in comments)
-            {
-                var when = c.Str("created") is { Length: > 9 } at ? at[..10] + " " : "";
-                prompt.AppendLine($"{when}[{Who(c)}{(c.Bool(true, "public") ? "" : ", internal")}] {TicketMemory.Cut(TicketMemory.Plain(c.Str("body")), 600)}");
-            }
+                prompt.AppendLine(TicketMemory.CommentLine(c, 600));
             // Das Wichtigste ausdrücklich – kleine Modelle übersehen sonst, wer zuletzt schrieb.
             var last = comments[^1];
             var lastPublic = comments.LastOrDefault(c => c.Bool(true, "public"));
@@ -935,7 +932,7 @@ public static class LocalAi
         else prompt.AppendLine("Conversation: (no comments yet)");
 
         var answer = await TicketAnswer(AiPrompts.Text("status"), prompt.ToString(), 3000, think: true);
-        var json = Regex.Match(Regex.Replace(answer, @"<think>.*?</think>", "", RegexOptions.Singleline), @"\{.*\}", RegexOptions.Singleline);
+        var json = Regex.Match(StripThink(answer), @"\{.*\}", RegexOptions.Singleline);
         JsonNode? parsed = null;
         try
         {
@@ -1213,16 +1210,22 @@ public static class LocalAi
         throw new Exception("Die KI wird gerade heruntergeladen – Fortschritt unter Einstellungen → KI.");
     }
 
+    /// <summary>Ein Teil eines mehrteiligen Modells („…-00001-of-00003.gguf“)?</summary>
+    private static bool IsModelPart(string path) => Regex.IsMatch(path, @"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase);
+
+    /// <summary>Die Denkspur, die manche Modelle in den Antworttext schreiben, entfernen.</summary>
+    internal static string StripThink(string answer) => Regex.Replace(answer, @"<think>.*?</think>", "", RegexOptions.Singleline);
+
     /// <summary>Was kleine Modelle gern dazuschreiben: Codeblock, Anführungszeichen, Denkspuren.</summary>
     private static string CleanAnswer(string answer, string original)
     {
-        var text = Regex.Replace(answer, @"<think>.*?</think>", "", RegexOptions.Singleline).Trim();
+        var text = StripThink(answer).Trim();
         var fence = Regex.Match(text, @"^```[a-zA-Z]*\s*\n(.*?)\n?```$", RegexOptions.Singleline);
         if (fence.Success) text = fence.Groups[1].Value.Trim();
         var trimmed = original.Trim();
         foreach (var (open, close) in new[] { ("\"", "\""), ("„", "“"), ("«", "»"), ("“", "”") })
         {
-            if (text.Length > 1 && text.StartsWith(open) && text.EndsWith(close) && !trimmed.StartsWith(open))
+            if (text.Length > 1 && text.StartsWith(open, StringComparison.Ordinal) && text.EndsWith(close, StringComparison.Ordinal) && !trimmed.StartsWith(open, StringComparison.Ordinal))
             {
                 text = text[open.Length..^close.Length].Trim();
                 break;

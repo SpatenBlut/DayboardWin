@@ -81,7 +81,10 @@ public static partial class IcsParser
             Freq = parts.GetValueOrDefault("FREQ", "").ToUpperInvariant(),
             Interval = Math.Max(1, int.TryParse(parts.GetValueOrDefault("INTERVAL"), out var i) ? i : 1),
             Count = int.TryParse(parts.GetValueOrDefault("COUNT"), out var c) ? c : null,
-            Until = parts.TryGetValue("UNTIL", out var u) ? ParseDate(u)?.Date : null
+            // Reines Datum: Der ganze Tag zählt noch dazu, sonst fiele dessen Termin weg.
+            Until = parts.TryGetValue("UNTIL", out var u) && ParseDate(u) is { } end
+                ? (end.AllDay ? end.Date.AddDays(1).AddTicks(-1) : end.Date)
+                : null
         };
         if (parts.TryGetValue("BYDAY", out var byDay))
         {
@@ -95,23 +98,36 @@ public static partial class IcsParser
 
     private static string DayKey(DateTime d) => d.ToString("yyyy-M-d", CultureInfo.InvariantCulture);
 
-    /// <summary>Alle Starttermine einer Serie, die in [from, to] fallen.</summary>
+    /// <summary>
+    /// Alle Starttermine einer Serie, die in [from, to] fallen. Höchstens MaxOccurrences davon –
+    /// gezählt werden nur Treffer: Eine tägliche Serie, die vor Jahren begann, läuft bis heute weiter.
+    /// </summary>
     private static List<DateTime> Expand(DateTime start, RRule rule, DateTime from, DateTime to)
     {
         var result = new List<DateTime>();
         var limit = rule.Until is { } until && until < to ? until : to;
-        var cursor = start;
+        var byWeekday = rule.Freq == "WEEKLY" && rule.ByDay.Count > 0;
         var emitted = 0;
 
-        for (var i = 0; i < MaxOccurrences; i++)
+        for (var step = 0; result.Count < MaxOccurrences; step++)
         {
-            if (cursor > limit) break;
+            // Immer vom Ersttermin aus: Der 31. bleibt so der 31., auch nach einem kürzeren Monat.
+            var cursor = rule.Freq switch
+            {
+                "DAILY" => start.AddDays(step * rule.Interval),
+                "WEEKLY" => start.AddDays(7 * step * rule.Interval),
+                "MONTHLY" => start.AddMonths(step * rule.Interval),
+                "YEARLY" => start.AddYears(step * rule.Interval),
+                _ => start
+            };
+            var weekStart = cursor.Date.AddDays(-(int)cursor.DayOfWeek);
+            // Bei Wochentagen zählt die ganze Woche: Der Montag kann noch vor dem Ende liegen, der Mittwoch danach.
+            if ((byWeekday ? weekStart : cursor) > limit) break;
             if (rule.Count is { } count && emitted >= count) break;
 
-            if (rule.Freq == "WEEKLY" && rule.ByDay.Count > 0)
+            if (byWeekday)
             {
                 // Innerhalb der Woche des Cursors alle gewünschten Wochentage.
-                var weekStart = cursor.Date.AddDays(-(int)cursor.DayOfWeek);
                 foreach (var day in rule.ByDay)
                 {
                     var occurrence = weekStart.AddDays((int)day).Add(start.TimeOfDay);
@@ -120,24 +136,17 @@ public static partial class IcsParser
                     emitted++;
                     if (occurrence >= from) result.Add(occurrence);
                 }
-                cursor = cursor.AddDays(7 * rule.Interval);
                 continue;
             }
 
             emitted++;
             if (cursor >= from) result.Add(cursor);
-
-            switch (rule.Freq)
-            {
-                case "DAILY": cursor = cursor.AddDays(rule.Interval); break;
-                case "WEEKLY": cursor = cursor.AddDays(7 * rule.Interval); break;
-                case "MONTHLY": cursor = cursor.AddMonths(rule.Interval); break;
-                case "YEARLY": cursor = cursor.AddYears(rule.Interval); break;
-                default: return result; // unbekannte FREQ: nur der Ersttermin
-            }
+            if (rule.Freq is not ("DAILY" or "WEEKLY" or "MONTHLY" or "YEARLY")) break; // unbekannte FREQ: nur der Ersttermin
         }
         return result;
     }
+
+    private static bool Overlaps(DateTime start, DateTime end, DateTime from) => start >= from || end > from;
 
     public static List<CalendarEvent> Parse(string text, DateTime from, DateTime to)
     {
@@ -196,19 +205,22 @@ public static partial class IcsParser
             if (ev.Start is null || ev.Status == "CANCELLED" || ev.RecurrenceId is not null) continue;
 
             var duration = ev.End is not null ? ev.End.Date - ev.Start.Date : (ev.Start.AllDay ? TimeSpan.FromDays(1) : TimeSpan.FromHours(1));
+            // Ein Termin, der vor „from“ beginnt und noch läuft, gehört dazu – wie im Outlook-Modus.
             var starts = ev.Rule is not null
-                ? Expand(ev.Start.Date, ev.Rule, from, to)
-                : (ev.Start.Date >= from && ev.Start.Date <= to ? new List<DateTime> { ev.Start.Date } : new List<DateTime>());
+                ? Expand(ev.Start.Date, ev.Rule, from - duration.Duration(), to)
+                : (ev.Start.Date <= to ? new List<DateTime> { ev.Start.Date } : new List<DateTime>());
 
             foreach (var start in starts)
             {
+                if (!Overlaps(start, start + duration, from)) continue;
                 if (ev.ExDates.Any(ex => DayKey(ex) == DayKey(start) && ex.Hour == start.Hour)) continue;
 
                 if (ev.Uid is not null && overrides.TryGetValue($"{ev.Uid}|{DayKey(start)}", out var o))
                 {
                     if (o.Status == "CANCELLED" || o.Start is null) continue;
                     var oStart = o.Start.Date;
-                    if (oStart < from || oStart > to) continue;
+                    var oEnd = o.End?.Date ?? oStart + duration;
+                    if (oStart > to || !Overlaps(oStart, oEnd, from)) continue;
                     events.Add(new CalendarEvent(
                         ev.Uid,
                         o.Summary ?? ev.Summary ?? "(ohne Titel)",
@@ -216,7 +228,7 @@ public static partial class IcsParser
                         o.Organizer ?? ev.Organizer ?? "",
                         o.Start.AllDay,
                         oStart,
-                        o.End?.Date ?? oStart + duration));
+                        oEnd));
                     continue;
                 }
 

@@ -4,8 +4,6 @@
   --shadow: none;
   --shadow-lift: 0 0 0 1px var(--accent);
   --radius: 10px;
-  --radius-sm: 8px;
-  --radius-card: 8px;
 }
 
 [data-style="flat"] body { background: var(--bg); }
@@ -20,5 +18,4 @@
 
 :root[data-style="compact"] {
   --gap: 10px;
-  --radius-card: 9px;
 }

@@ -70,8 +70,6 @@ public static class Store
 
     public static string PathOf(string name) => Path.Combine(Directory, name);
 
-    public static bool Exists(string name) => File.Exists(PathOf(name));
-
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
         WriteIndented = true,

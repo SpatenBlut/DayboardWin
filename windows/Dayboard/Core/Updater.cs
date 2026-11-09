@@ -7,7 +7,7 @@ namespace Dayboard.Core;
 /// <summary>
 /// Updates über GitHub Releases (Velopack).
 ///
-/// Ablauf: beim Start und danach alle paar Stunden nachsehen. Ist eine neue
+/// Ablauf: beim Start und danach alle 30 Sekunden nachsehen (MainWindow). Ist eine neue
 /// Version da, wird sie im Hintergrund geladen und die Oberfläche zeigt einen
 /// Hinweis. Installiert wird erst nach dem Klick darauf.
 ///

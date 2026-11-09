@@ -30,8 +30,6 @@
   --key: color-mix(in srgb, var(--accent) 70%, var(--muted));
 
   --radius: 14px;
-  --radius-sm: 10px;
-  --radius-card: 12px;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.03) inset;
   --shadow-lift: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
   --spring: cubic-bezier(0.22, 1.2, 0.36, 1);
@@ -106,8 +104,6 @@ input, textarea, select { font: inherit; user-select: text; }
   display: block;
   filter: drop-shadow(0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent));
 }
-
-/* Zahnrad dreht sich beim Darüberfahren eine Achtel-Umdrehung */
 
 .titlebar-actions {
   app-region: no-drag;

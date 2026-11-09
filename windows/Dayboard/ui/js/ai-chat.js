@@ -2,15 +2,15 @@
 // (Core/ClaudeCli.cs) oder einem Cloud-Anbieter mit eigenem API-Schlüssel (Core/CloudAi.cs) chatten. Die Antwort kommt live als Stream (Ereignis „ai.chat“); unter jeder
 // Antwort und rechts in der Leiste stehen die Messwerte: Tempo, Tokens,
 // Denkzeit, Zeit bis zum ersten Token, Laden des Modells, belegter Kontext.
-// Der Verlauf lebt nur im Speicher – nach einem Neustart beginnt ein neuer Chat.
+// Chats liegen als Dateien bei den Daten (chats\<id>.json), der zuletzt offene kommt nach einem Neustart wieder.
 
 import { api, on } from './api.js'
 import { state } from './state.js'
-import { $, el, relativeTime } from './util.js'
+import { $, el } from './util.js'
 import { select } from './settings-parts.js'
 import { num, tps, ms, markdown, metaRow, liveTps, stat, card } from './chat-render.js'
 import { onView, currentView, renderTiles, openSettings } from './hub.js'
-import { thinkPicker, renderUsage, sideToggle } from './chat-composer.js'
+import { thinkPicker, renderUsage, sideToggle, readLocal, writeLocal, fitChatInput, nearBottom, newChatId, chatTitle, renderChatList } from './chat-composer.js'
 
 const chat = {
   id: null, // gespeicherter Chat (chats\<id>.json), null = noch nicht gespeichert
@@ -243,11 +243,16 @@ function buildOptions () {
 
   box.append(el('h3', null, 'Einstellungen'), tempRow, temp, systemHead, systemWrap)
 
+  // Alles Geänderte zusammen senden: Sonst ginge eine Anweisung verloren, wenn gleich danach die Temperatur wechselt.
+  let pending = {}
   const save = (options, delay) => {
+    Object.assign(pending, options)
     clearTimeout(optionsTimer)
     optionsTimer = setTimeout(() => {
       optionsTimer = null
-      api.aiSetOptions(options).then((res) => { if (res?.ok === false) throw new Error(res.error) })
+      const changes = pending
+      pending = {}
+      api.aiSetOptions(changes).then((res) => { if (res?.ok === false) throw new Error(res.error) })
         .catch((err) => api.log(`ki-chat optionen FEHLER: ${err.message}`))
     }, delay)
   }
@@ -380,45 +385,18 @@ async function loadList () {
 }
 
 function renderList () {
-  const list = $('ac-chats')
-  if (!chats.length) {
-    list.replaceChildren(el('div', 'ac-chats-empty', 'Noch keine gespeicherten Chats.'))
-    return
-  }
-  list.replaceChildren(...chats.map((c) => {
-    const row = el('div', `ac-chat${c.id === chat.id ? ' active' : ''}`)
-    row.tabIndex = 0
-    const text = el('div', 'ac-chat-text')
-    const when = Date.parse(c.updated)
-    text.append(el('span', 'ac-chat-title', c.title || 'Ohne Titel'), el('span', 'ac-chat-meta', when ? relativeTime(new Date(when)) : ''))
-    const remove = el('button', 'ac-chat-remove', '×')
-    remove.type = 'button'
-    remove.title = 'Chat löschen'
-    remove.addEventListener('click', async (e) => {
-      e.stopPropagation()
-      if (!remove.classList.contains('confirm')) {
-        remove.classList.add('confirm')
-        remove.textContent = 'Löschen?'
-        return
-      }
+  renderChatList('ac-chats', chats, chat.id, {
+    open: openChat,
+    remove: async (id) => {
       try {
-        await api.aiChatDelete(c.id)
+        await api.aiChatDelete(id)
       } catch (err) {
         api.log(`ki-chat löschen FEHLER: ${err.message}`)
       }
-      if (c.id === chat.id) await newChat()
+      if (id === chat.id) await newChat()
       loadList()
-    })
-    remove.addEventListener('blur', () => {
-      remove.classList.remove('confirm')
-      remove.textContent = '×'
-    })
-    row.append(text, remove)
-    const open = () => openChat(c.id)
-    row.addEventListener('click', open)
-    row.addEventListener('keydown', (e) => { if (e.key === 'Enter') open() })
-    return row
-  }))
+    }
+  })
 }
 
 /** Für die Datei: nur das Nötige, ohne DOM und Live-Werte. */
@@ -435,14 +413,12 @@ function stored (m) {
 async function saveChat () {
   if (!chat.messages.length) return
   const now = new Date().toISOString()
-  chat.id ??= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  chat.id ??= newChatId()
   chat.created ??= now
-  const first = chat.messages.find((m) => m.role === 'user')?.content || ''
-  const title = first.replace(/\s+/g, ' ').trim()
   try {
     const res = await api.aiChatSave({
       id: chat.id,
-      title: title.length > 70 ? `${title.slice(0, 68)}…` : title,
+      title: chatTitle(chat.messages),
       created: chat.created,
       updated: now,
       model: chat.ai?.cloud?.label || chat.ai?.model?.name || '',
@@ -450,7 +426,7 @@ async function saveChat () {
       messages: chat.messages.map(stored)
     })
     if (res?.ok === false) throw new Error(res.error)
-    try { localStorage.setItem(LAST_KEY, chat.id) } catch { /* nur Komfort */ }
+    writeLocal(LAST_KEY, chat.id)
   } catch (err) {
     api.log(`ki-chat speichern FEHLER: ${err.message}`)
   }
@@ -475,10 +451,10 @@ async function openChat (id) {
     chat.messages = (res.chat.messages || []).map((m) => ({ ...m, content: m.content || '', thinking: m.thinking || '' }))
     $('ac-web').checked = !!res.chat.web
     renderModel()
-    try { localStorage.setItem(LAST_KEY, chat.id) } catch { /* nur Komfort */ }
+    writeLocal(LAST_KEY, chat.id)
   } catch (err) {
     api.log(`ki-chat öffnen FEHLER: ${err.message}`)
-    try { localStorage.removeItem(LAST_KEY) } catch { /* nur Komfort */ }
+    writeLocal(LAST_KEY, null)
     return
   }
   renderLog()
@@ -503,8 +479,6 @@ function renderLog () {
   log.replaceChildren(...chat.messages.map(messageNode))
   log.scrollTop = log.scrollHeight
 }
-
-const nearBottom = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 80
 
 /** Höchstens einmal pro Bild neu zeichnen – Tokens kommen schneller als Bilder. */
 function schedulePaint () {
@@ -663,18 +637,14 @@ async function newChat () {
   chat.messages = []
   $('ac-web').checked = false // gilt je Chat, ein neuer beginnt ohne Internet
   renderModel()
-  try { localStorage.removeItem(LAST_KEY) } catch { /* nur Komfort */ }
+  writeLocal(LAST_KEY, null)
   renderLog()
   renderSide()
   renderList()
   $('ac-input').focus()
 }
 
-function autosize () {
-  const input = $('ac-input')
-  input.style.height = 'auto'
-  input.style.height = `${Math.min(input.scrollHeight, 220)}px`
-}
+const autosize = () => fitChatInput($('ac-input'))
 
 function onKey (e) {
   if (currentView() !== 'chat') return
@@ -743,8 +713,7 @@ export function initAiChat () {
   renderModel()
   refresh()
   // Zuletzt offenen Chat wieder öffnen.
-  let last = null
-  try { last = localStorage.getItem(LAST_KEY) } catch { /* nur Komfort */ }
+  const last = readLocal(LAST_KEY)
   if (last) openChat(last).catch(() => {})
   if (currentView() === 'chat') activate()
 }

@@ -292,7 +292,7 @@ public static partial class TicketAi
             ["version"] = AppVersion(),
             ["config"] = Masked(ConfigService.Load()),
             ["ai"] = ai,
-            ["locked"] = new JsonArray(LockedPaths.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray())
+            ["locked"] = LockedPaths.ToJsonArray()
         };
     }
 

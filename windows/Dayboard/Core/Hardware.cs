@@ -53,7 +53,7 @@ internal static class Hardware
     /// Strata legt die Experten des Modells in den Arbeitsspeicher, den Rest auf die Grafikkarte;
     /// 2 GiB Toleranz beim Arbeitsspeicher, Warnungen sperren nichts.
     /// </summary>
-    public static (string Fit, string Text) StrataFit(double needGB, int minRamGiB)
+    public static (string Fit, string Text) StrataFit(int minRamGiB)
     {
         const double GiB = 1024.0 * 1024 * 1024;
         var vram = Gpu.Value.Bytes / GiB;

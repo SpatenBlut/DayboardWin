@@ -69,6 +69,13 @@ public static class Program
         }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        // Fehler im UI-Thread (z. B. Zwischenablage gerade gesperrt) sollen im Log stehen und den HUB nicht beenden.
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            Log.Line($"FEHLER im UI-Thread: {e.Exception}");
+            e.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Line($"FEHLER, der HUB wird beendet: {e.ExceptionObject}");
         var window = new MainWindow(updater);
 
         var listener = new Thread(() =>

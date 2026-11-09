@@ -4,8 +4,8 @@
 // Liste wie das Todo-Fenster. Die KI läuft nur auf Knopfdruck oder, wenn eingeschaltet, einmal täglich.
 
 import { api } from './api.js'
-import { state, saveConfig, saveTodos, dataChanged, onData } from './state.js'
-import { $, el, icon, fmtTime, startOfDay } from './util.js'
+import { state, saveConfig, saveTodos, newTodo, normNote, dataChanged, onData } from './state.js'
+import { $, el, icon, fmtTime, startOfDay, addDays } from './util.js'
 import { switchRow } from './settings-parts.js'
 
 const TASKS_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-ts" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9d8cff"/><stop offset="1" stop-color="#ff7ac6"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-ts)"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M60 84l14 14 24-28"/><path d="M60 158l14 14 24-28"/><path d="M128 88h68M128 162h68"/></g></svg>'
@@ -14,14 +14,14 @@ const CLOSE_ICON = '<svg width="11" height="11" viewBox="0 0 10 10" aria-hidden=
 const run = { busy: false, error: '' }
 
 const dayKey = (date = new Date()) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
-const norm = (text) => (text || '').trim().toLocaleLowerCase('de-CH')
 const sameDay = (iso) => dayKey(new Date(iso || 0)) === dayKey()
 
 const sorted = () => [...state.todos].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0))
 
 function todayMeetings () {
-  const start = startOfDay(new Date()).getTime()
-  const end = start + 86_400_000
+  const today = startOfDay(new Date())
+  const start = today.getTime()
+  const end = addDays(today, 1).getTime()
   return state.events
     .filter((ev) => Date.parse(ev.start) < end && Date.parse(ev.end) > start)
     .map((ev) => ({ time: ev.allDay ? 'all day' : fmtTime(new Date(ev.start)), summary: ev.summary || '' }))
@@ -31,7 +31,7 @@ function todayMeetings () {
  * Neue KI-Liste: ersetzt offene KI-Einträge. Eigene Einträge bleiben, und was du heute
  * schon abgehakt hast, kommt nicht wieder. Gesendet wird nur ans gewählte Ticket-Modell.
  */
-export async function generateTasks () {
+async function generateTasks () {
   if (run.busy) return
   run.busy = true
   run.error = ''
@@ -40,12 +40,12 @@ export async function generateTasks () {
     const issues = state.issues.map(({ key, summary, status, assignee, priority, created, due, lastComment }) => ({ key, summary, status, assignee, priority, created, due, lastComment }))
     const res = await api.ticketAiTasks({ issues, meetings: todayMeetings() })
     if (!res.ok) throw new Error(res.error)
-    const doneToday = new Set(state.todos.filter((t) => t.ai && t.done && sameDay(t.created)).map((t) => norm(t.text)))
+    const doneToday = new Set(state.todos.filter((t) => t.ai && t.done && sameDay(t.created)).map((t) => normNote(t.text)))
     const kept = state.todos.filter((t) => !t.ai || (t.done && sameDay(t.created)))
-    const taken = new Set(kept.filter((t) => !t.done).map((t) => norm(t.text)))
+    const taken = new Set(kept.filter((t) => !t.done).map((t) => normNote(t.text)))
     const stamp = Date.now()
     const fresh = res.tasks
-      .filter((t) => !doneToday.has(norm(t.text)) && !taken.has(norm(t.text)))
+      .filter((t) => !doneToday.has(normNote(t.text)) && !taken.has(normNote(t.text)))
       .map((t, i) => ({ id: `${stamp}-ai${i}`, text: t.text, done: false, priority: 'low', created: new Date().toISOString(), ai: true, ...(t.ticket ? { ticket: t.ticket } : {}) }))
     state.todos = [...fresh, ...kept]
     saveTodos()
@@ -69,7 +69,8 @@ function setDone (todo, done) {
   saveTodos()
 }
 
-function check (todo) {
+/** Abhaken eines Todos – auch im Todo-Fenster des Desktops. */
+export function todoCheck (todo) {
   const btn = el('button', 'dw-check')
   btn.type = 'button'
   btn.setAttribute('role', 'checkbox')
@@ -130,7 +131,7 @@ export function tasksPanel (body) {
     e.preventDefault()
     const text = input.value.trim()
     if (!text) return
-    state.todos.unshift({ id: `${Date.now()}-${Math.floor(Math.random() * 1000)}`, text, done: false, priority: 'low', created: new Date().toISOString() })
+    state.todos.unshift(newTodo(text))
     input.value = ''
     saveTodos()
   })
@@ -152,7 +153,7 @@ export function tasksPanel (body) {
         text.appendChild(mark)
       }
       text.appendChild(document.createTextNode(todo.text))
-      row.append(check(todo), text)
+      row.append(todoCheck(todo), text)
       if (todo.ticket) row.appendChild(ticketLink(todo.ticket))
       const del = el('button', 'dw-btn dw-del')
       del.type = 'button'
@@ -176,7 +177,7 @@ export function tasksPanel (body) {
 
 let dialog = null
 
-export function closeTasksDialog () {
+function closeTasksDialog () {
   if (!dialog) return
   const { overlay, panel, onKey, onClick } = dialog
   dialog = null
@@ -187,7 +188,7 @@ export function closeTasksDialog () {
   overlay.replaceChildren()
 }
 
-export function openTasksDialog () {
+function openTasksDialog () {
   if (dialog) return
   const overlay = $('dialog')
   const box = el('div', 'modal tasks-dialog')
@@ -246,7 +247,7 @@ export function tasksTile (index, size = 'wide', { editing = false } = {}) {
     const list = el('div', 'tasks-preview')
     for (const todo of open.slice(0, PREVIEW[size])) {
       const row = el('div', 'tasks-preview-row')
-      row.append(check(todo), el('span', null, `${todo.ai ? '✦ ' : ''}${todo.text}`))
+      row.append(todoCheck(todo), el('span', null, `${todo.ai ? '✦ ' : ''}${todo.text}`))
       if (todo.ticket) row.appendChild(ticketLink(todo.ticket, editing))
       list.appendChild(row)
     }

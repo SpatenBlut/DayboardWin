@@ -72,6 +72,14 @@ public sealed class Bridge
     private static JsonNode? Arg(JsonArray args, int index) => index < args.Count ? args[index]?.DeepClone() : null;
     private static string ArgStr(JsonArray args, int index) => index < args.Count ? args[index].Str() : "";
 
+    /// <summary>Objekt-Argument als eigene Kopie, fehlt es: ein leeres (die Argumente hängen noch an der Nachricht).</summary>
+    internal static JsonObject ArgObject(JsonArray args, int index) =>
+        index < args.Count && args[index] is JsonObject value ? (JsonObject)value.DeepClone() : new JsonObject();
+
+    /// <summary>Listen-Argument als eigene Kopie, fehlt es: eine leere.</summary>
+    internal static JsonArray ArgArray(JsonArray args, int index) =>
+        index < args.Count && args[index] is JsonArray value ? (JsonArray)value.DeepClone() : new JsonArray();
+
     private async Task<JsonNode?> Dispatch(string method, JsonArray args)
     {
         switch (method)
@@ -160,9 +168,6 @@ public sealed class Bridge
                 return null;
             case "ticket.openInBrowser":
                 Browser.Open(ArgStr(args, 0));
-                return null;
-            case "ticket.openInWindow":
-                TicketWindow.Open(ArgStr(args, 0), ArgStr(args, 1));
                 return null;
 
             case "clipboard.write":

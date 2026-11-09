@@ -118,22 +118,9 @@ button.hub-tile:focus-visible { outline: 2px solid var(--accent); outline-offset
 .hub-tile-head svg { flex: 0 0 auto; filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--accent) 35%, transparent)); }
 .size-large .hub-tile-head svg { width: 56px; height: 56px; }
 
-.hub-badge {
-  margin-left: auto;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 600;
-}
-
 .hub-tile-text h3 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.1px; }
 .size-large .hub-tile-text h3 { font-size: 24px; letter-spacing: -0.4px; }
 .hub-tile-text p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
-
-.hub-tile.soon { opacity: 0.7; }
-.hub-tile.soon .hub-tile-head svg { filter: grayscale(0.35); }
 
 /* Live-Zahlen auf den Kacheln */
 .hub-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; width: 100%; }

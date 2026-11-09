@@ -181,8 +181,7 @@ function build () {
       switchRow('cfg-auto-update', 'Updates automatisch installieren', 'Beim Start nach Updates suchen und sie gleich installieren. Ohne Schalter erscheint nur ein Hinweis.', cfg.autoUpdate !== false)),
     card(
       switchRow('cfg-open-browser', 'Tickets im Browser öffnen', 'Ohne Schalter öffnen Tickets im eigenen App-Fenster mit dauerhafter Anmeldung.', cfg.openTicketsInBrowser !== false),
-      field('Browser', select('cfg-browser', [['brave', 'Brave'], ['', 'Standardbrowser']], cfg.browser === 'brave' ? 'brave' : ''))),
-    hint('Beide Wege stehen auch im Rechtsklick-Menü jeder Karte.'))
+      field('Browser', select('cfg-browser', [['brave', 'Brave'], ['', 'Standardbrowser']], cfg.browser === 'brave' ? 'brave' : ''))))
 
   // Info
   const about = el('div', 'about')
@@ -418,7 +417,7 @@ function dirtyPages () {
   return Object.entries(pageForms()).filter(([page, value]) => before[page] !== value).map(([page]) => page)
 }
 
-export const isSettingsDirty = () => dirtyPages().length > 0
+const isSettingsDirty = () => dirtyPages().length > 0
 
 /** Ctrl+S: speichern, wenn es etwas zu speichern gibt. */
 export function saveShortcut () {

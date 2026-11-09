@@ -172,18 +172,10 @@ const mb = (mib) => mib >= 1024 ? `${(mib / 1024).toFixed(1)} GB` : `${Math.roun
 /** Wann das Modell den Speicher wieder freigibt, und wo es gerade liegt. */
 function memoryCard (ai) {
   const choices = IDLE_CHOICES.some(([v]) => v === ai.idleMinutes) ? IDLE_CHOICES : [...IDLE_CHOICES, [ai.idleMinutes, `nach ${ai.idleMinutes} Minuten`]]
-  const pick = select('ai-idle', choices, ai.idleMinutes)
-  // Wirkt sofort – ohne id zählt es nicht als ungespeicherte Änderung der Seite.
-  const native = pick.querySelector('select')
-  native.removeAttribute('id')
-  native.addEventListener('change', () => {
-    const minutes = Number(native.value)
+  const row = instantRow('ai-idle', 'Entladen ohne Nutzung', choices, ai.idleMinutes, (value) => {
+    const minutes = Number(value)
     act(() => api.aiSetOptions({ idle: minutes }), minutes ? `Wird nach ${minutes} Min. ohne Nutzung entladen.` : 'Bleibt geladen, bis du es entlädst.')
   })
-  const field = el('div', 'field ai-link-field')
-  field.appendChild(pick)
-  const row = el('div', 'ai-link-row')
-  row.append(el('span', 'ai-muted ai-idle-label', 'Entladen ohne Nutzung'), field)
   if (ai.loaded) row.appendChild(button('Jetzt entladen', 'btn-ghost', () => act(api.aiUnload, 'Entladen – Speicher ist wieder frei.')))
 
   const node = card(row)
@@ -276,7 +268,7 @@ function updateProgress (d) {
 }
 
 /** Auswahl, die sofort wirkt – ohne id zählt sie nicht als ungespeicherte Änderung der Seite. */
-function thinkRow (id, label, choices, value, apply) {
+function instantRow (id, label, choices, value, apply) {
   const pick = select(id, choices, value)
   const native = pick.querySelector('select')
   native.removeAttribute('id')
@@ -348,9 +340,9 @@ function modelsCard (ai) {
   actions.append(
     button('Eigene .gguf-Datei wählen …', 'btn-ghost', () => act(api.aiPickFile)),
     button('Ordner öffnen', 'btn-ghost', () => api.aiOpenFolder()))
-  const localThink = thinkRow('ai-ticket-think', 'Denken bei Ticket-Funktionen', [['auto', 'Automatisch'], ['on', 'An'], ['off', 'Aus']], ai.ticketThink,
+  const localThink = instantRow('ai-ticket-think', 'Denken bei Ticket-Funktionen', [['auto', 'Automatisch'], ['on', 'An'], ['off', 'Aus']], ai.ticketThink,
     (value) => act(() => api.aiSetOptions({ ticketThink: value }), 'Gilt ab der nächsten Ticket-Funktion mit einem lokalen Modell.'))
-  const claudeThink = thinkRow('ai-ticket-effort', 'Denkstufe bei Ticket-Funktionen', CLAUDE_LEVELS, ai.ticketEffort,
+  const claudeThink = instantRow('ai-ticket-effort', 'Denkstufe bei Ticket-Funktionen', CLAUDE_LEVELS, ai.ticketEffort,
     (value) => act(() => api.aiSetOptions({ ticketEffort: value }), 'Gilt ab der nächsten Ticket-Funktion mit Claude. Höhere Stufen dauern länger und verbrauchen mehr.'))
   return card(el('div', 'ai-sub', 'Lokale Modelle'), list, localThink, actions, el('div', 'ai-sub', 'Claude'), claudeModelList(ai), claudeThink)
 }
@@ -361,17 +353,8 @@ let strataTest = null // { busy, text, problem } – Ergebnis von „Verbindung 
 
 /** Welche lokale Engine antwortet: llama.cpp (Standard) oder Strata. Wirkt sofort. */
 function engineCard (ai) {
-  const pick = select('ai-engine', [['llama', 'llama.cpp (Standard)'], ['strata', 'Strata (grosse MoE-Modelle)']], ai.engine || 'llama')
-  const native = pick.querySelector('select')
-  native.removeAttribute('id')
-  native.addEventListener('change', () => {
-    const id = native.value
-    act(() => api.aiSetEngine(id), id === 'strata' ? 'Strata ist die aktive Engine.' : 'llama.cpp ist die aktive Engine.')
-  })
-  const field = el('div', 'field ai-link-field')
-  field.appendChild(pick)
-  const row = el('div', 'ai-link-row ai-engine-row')
-  row.append(el('span', 'ai-muted ai-idle-label', 'Lokale Engine'), field)
+  const row = instantRow('ai-engine', 'Lokale Engine', [['llama', 'llama.cpp (Standard)'], ['strata', 'Strata (grosse MoE-Modelle)']], ai.engine || 'llama',
+    (id) => act(() => api.aiSetEngine(id), id === 'strata' ? 'Strata ist die aktive Engine.' : 'llama.cpp ist die aktive Engine.'))
   return card(row, hint('Strata ist ein eigenes Programm für sehr grosse Modelle (Qwen3.8-Flash-Next) auf Grafikkarten mit 12 GB. Es braucht viel Arbeitsspeicher und rund 70 GB Platz. Es läuft immer nur eine Engine.'))
 }
 
@@ -462,14 +445,8 @@ function strataCard (ai) {
 
   const isReady = ai.model.exists
   const ctxChoices = s.contextChoices.map((c) => [c, c ? `${c / 1024} k Tokens` : 'Automatisch'])
-  const pick = select('ai-strata-ctx', ctxChoices, s.ctx)
-  const native = pick.querySelector('select')
-  native.removeAttribute('id')
-  native.addEventListener('change', () => act(() => api.aiStrataOptions({ ctx: Number(native.value) }), 'Kontext gespeichert – gilt ab dem nächsten Start.'))
-  const ctxField = el('div', 'field ai-link-field')
-  ctxField.appendChild(pick)
-  const ctxRow = el('div', 'ai-link-row ai-engine-row')
-  ctxRow.append(el('span', 'ai-muted ai-idle-label', 'Kontext'), ctxField)
+  const ctxRow = instantRow('ai-strata-ctx', 'Kontext', ctxChoices, s.ctx,
+    (value) => act(() => api.aiStrataOptions({ ctx: Number(value) }), 'Kontext gespeichert – gilt ab dem nächsten Start.'))
 
   const actions = el('div', 'ai-actions')
   if (!s.running) {
@@ -502,7 +479,6 @@ function strataCard (ai) {
     node.appendChild(hint(`Beim ersten Mal lädt Strata die Engine und das Modell herunter (${s.downloadHint}). Das dauert je nach Leitung lange und läuft in diesem Fenster weiter.`))
     if (s.freeDiskGB && s.freeDiskGB < 85) node.appendChild(el('p', 'ai-message problem', `Nur noch ${s.freeDiskGB} GB frei – für die Einrichtung werden rund 85 GB gebraucht.`))
   }
-  if (s.error && !s.starting) node.appendChild(el('p', 'ai-message problem', s.error))
   node.appendChild(hint('Die gemessenen Werte (tok/s) gelten für eine RTX 5070 mit 12 GB und 64 GB Arbeitsspeicher; kürzere Chats sind schneller. Der Kontext gilt ab dem nächsten Start.'))
   return node
 }

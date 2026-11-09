@@ -5,7 +5,7 @@
 
 import { api } from './api.js'
 import { state, entryOf, statusByRole } from './state.js'
-import { el, icon, fmtTime, startOfDay } from './util.js'
+import { el, icon, fmtTime, startOfDay, mondayOf } from './util.js'
 import { fieldOn } from './hub-layout.js'
 
 const CHART_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-wr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ee0b0"/><stop offset="1" stop-color="#2b9fd9"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-wr)"/><rect x="62" y="132" width="32" height="62" rx="10" fill="#fff" opacity=".75"/><rect x="112" y="96" width="32" height="98" rx="10" fill="#fff"/><rect x="162" y="62" width="32" height="132" rx="10" fill="#fff" opacity=".9"/></svg>'
@@ -45,12 +45,6 @@ function isoWeek (date) {
 const ageDays = (issue) => {
   const since = Date.parse(issue.created || issue.updated || '')
   return Number.isFinite(since) ? Math.max(0, Math.floor((Date.now() - since) / DAY)) : null
-}
-
-function mondayStart () {
-  const d = startOfDay(new Date())
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
-  return d.getTime()
 }
 
 /** Wartet auf den Kunden: dein eigener Status mit dieser Rolle („Waiting on customer“), sonst der Jira-Status. */
@@ -100,7 +94,7 @@ export function reportTile (index, size = 'wide') {
   const issues = state.issues
   const weekly = state.weekly?.ok ? state.weekly : null
   const ages = issues.map(ageDays).filter((a) => a !== null)
-  const monday = mondayStart()
+  const monday = mondayOf(new Date()).getTime()
   const { node, head, on } = shell('report', index, size, CHART_ICON, 'Wochenbericht', `KW ${isoWeek(new Date())} · seit Montag`, REPORT_FIELDS, [
     ['done', () => stat(weekly ? String(weekly.resolvedThisWeek) : '–', 'erledigt', weekly ? `letzte Woche ${weekly.resolvedLastWeek}` : null)],
     ['open', () => stat(String(issues.length), 'offen')],

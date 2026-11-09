@@ -145,7 +145,6 @@ export const api = {
   aiOpenFolder: () => call('ai.openFolder'),
   openTicket: (url, key) => call('ticket.open', url, key),
   openInBrowser: (url) => call('ticket.openInBrowser', url),
-  openInWindow: (url, key) => call('ticket.openInWindow', url, key),
   copy: (text) => call('clipboard.write', text),
   openDataFolder: () => call('data.openFolder'),
   getDataDir: () => call('data.dir'),

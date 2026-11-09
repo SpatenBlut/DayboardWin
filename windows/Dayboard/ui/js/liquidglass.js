@@ -21,7 +21,7 @@ const SELECTOR = KINDS.map((k) => k.sel).join(', ')
 
 let enabled = false
 let seq = 0
-const glass = new Map() // Element → { kind, filter, image, displace, key, timer }
+const glass = new Map() // Element → { kind, filter, image, key, timer }
 const maps = new Map() // „w×h×r×bezel“ → data-URL der Verschiebungskarte
 let sizes = null
 let added = null

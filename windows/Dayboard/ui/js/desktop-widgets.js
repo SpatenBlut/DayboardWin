@@ -5,29 +5,24 @@
 // sofort sichtbar und umgekehrt.
 
 import { api } from './api.js'
-import { state, entryOf, saveTodos, onData, isUnread } from './state.js'
-import { el, icon, fmtTime, dayLabel, startOfDay, validColor } from './util.js'
+import { state, entryOf, saveTodos, newTodo, onData, isUnread } from './state.js'
+import { el, icon, fmtTime, dayLabel, startOfDay, mondayOf, addDays } from './util.js'
 import { openPopover } from './popover.js'
 import { statusChip } from './tickets.js'
 import { showTicketInTool } from './tickets-tool.js'
-import { tasksPanel } from './tasks.js'
+import { tasksPanel, todoCheck } from './tasks.js'
 
 const svg = (paths) => `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
-
-const DAY = 86_400_000
 
 /* ============================================================ kalender */
 
 const HOUR_H = 46 // Höhe einer Stunde im Raster (px)
 const DAYS_KEY = 'desktop.calendarDays'
 
-function mondayOf (date) {
-  const d = startOfDay(date)
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
-  return d
-}
-
 const sameDay = (a, b) => startOfDay(a).getTime() === startOfDay(b).getTime()
+
+/** Stunde auf der Uhr (10:30 → 10.5), danach richtet sich die Höhe im Raster – auch am Tag der Zeitumstellung. */
+const hourOf = (date) => date.getHours() + date.getMinutes() / 60
 
 /**
  * Überlappende Termine eines Tages nebeneinander: Gruppen, die sich zeitlich
@@ -59,10 +54,10 @@ function layoutDay (events) {
 }
 
 function fmtRange (start, days) {
-  const end = new Date(start.getTime() + (days - 1) * DAY)
-  const left = start.toLocaleDateString('de-CH', { day: 'numeric', month: start.getMonth() === end.getMonth() ? undefined : 'long' })
+  const end = addDays(start, days - 1)
+  const left = start.getMonth() === end.getMonth() ? `${start.getDate()}.` : start.toLocaleDateString('de-CH', { day: 'numeric', month: 'long' })
   const right = end.toLocaleDateString('de-CH', { day: 'numeric', month: 'long', year: 'numeric' })
-  return `${left}. – ${right}`
+  return `${left} – ${right}`
 }
 
 function eventPopover (ev, anchor) {
@@ -116,7 +111,7 @@ function calendarWidget (body) {
     render()
     try {
       // Immer die ganze Woche holen – 5/7 Tage ist nur die Ansicht.
-      const res = await api.fetchCalendarRange(weekStart, new Date(weekStart.getTime() + 7 * DAY))
+      const res = await api.fetchCalendarRange(weekStart, addDays(weekStart, 7))
       if (res.ok) cache.set(k, { items: res.items, at: Date.now() })
       else error = res.error
     } catch (err) {
@@ -131,7 +126,7 @@ function calendarWidget (body) {
     seven.classList.toggle('active', days === 7)
     title.textContent = fmtRange(weekStart, days)
     const items = cache.get(key())?.items || []
-    const dates = Array.from({ length: days }, (_, i) => new Date(weekStart.getTime() + i * DAY))
+    const dates = Array.from({ length: days }, (_, i) => addDays(weekStart, i))
     const now = new Date()
     const cols = `46px repeat(${days}, minmax(0, 1fr))`
 
@@ -151,7 +146,7 @@ function calendarWidget (body) {
     allDay.appendChild(el('span', 'cal-gutter-label', 'ganzt.'))
     for (const d of dates) {
       const cell = el('div', 'cal-allday-cell')
-      const dayEnd = new Date(d.getTime() + DAY)
+      const dayEnd = addDays(d, 1)
       for (const ev of items.filter((x) => x.allDay && new Date(x.start) < dayEnd && new Date(x.end) > d)) {
         const chip = el('button', 'cal-chip', ev.summary || '(ohne Titel)')
         chip.type = 'button'
@@ -178,13 +173,13 @@ function calendarWidget (body) {
       const col = el('div', `cal-col${sameDay(d, now) ? ' today' : ''}`)
       col.style.backgroundSize = `100% ${HOUR_H}px`
       const dayStart = d.getTime()
-      const dayEnd = dayStart + DAY
+      const dayEnd = addDays(d, 1).getTime()
       const timed = items
         .filter((x) => !x.allDay)
         .map((x) => ({ ev: x, s: Math.max(Date.parse(x.start), dayStart), e: Math.min(Date.parse(x.end), dayEnd) }))
         .filter((x) => x.e > dayStart && x.s < dayEnd && x.e > x.s)
       for (const x of layoutDay(timed)) {
-        const top = ((x.s - dayStart) / 3_600_000) * HOUR_H
+        const top = hourOf(new Date(x.s)) * HOUR_H
         const height = Math.max(20, ((x.e - x.s) / 3_600_000) * HOUR_H - 2)
         const block = el('button', `cal-event${x.e < now.getTime() ? ' past' : ''}`)
         block.type = 'button'
@@ -202,7 +197,7 @@ function calendarWidget (body) {
       }
       if (sameDay(d, now)) {
         const line = el('div', 'cal-now')
-        line.style.top = `${((now - startOfDay(now)) / 3_600_000) * HOUR_H}px`
+        line.style.top = `${hourOf(now) * HOUR_H}px`
         col.appendChild(line)
       }
       hours.appendChild(col)
@@ -232,7 +227,7 @@ function calendarWidget (body) {
 
   const go = (deltaWeeks) => {
     userScrolled = false
-    weekStart = deltaWeeks === 0 ? mondayOf(new Date()) : new Date(weekStart.getTime() + deltaWeeks * 7 * DAY)
+    weekStart = deltaWeeks === 0 ? mondayOf(new Date()) : addDays(weekStart, deltaWeeks * 7)
     render()
     fetchWeek()
   }
@@ -307,7 +302,7 @@ function todosWidget (body) {
     e.preventDefault()
     const text = input.value.trim()
     if (!text) return
-    state.todos.unshift({ id: `${Date.now()}-${Math.floor(Math.random() * 1000)}`, text, done: false, priority: 'low', created: new Date().toISOString() })
+    state.todos.unshift(newTodo(text))
     input.value = ''
     changed()
   })
@@ -320,12 +315,6 @@ function todosWidget (body) {
     }
     list.replaceChildren(...todos.map((todo) => {
       const row = el('div', `dw-todo${todo.done ? ' done' : ''} prio-${todo.priority || 'low'}`)
-      const check = el('button', 'dw-check')
-      check.type = 'button'
-      check.setAttribute('role', 'checkbox')
-      check.setAttribute('aria-checked', String(!!todo.done))
-      check.title = todo.done ? 'Wieder öffnen' : 'Erledigt'
-      check.addEventListener('click', () => { todo.done = !todo.done; changed() })
       const del = el('button', 'dw-btn dw-del')
       del.type = 'button'
       del.title = 'Löschen'
@@ -335,7 +324,7 @@ function todosWidget (body) {
         state.todos = state.todos.filter((t) => t.id !== todo.id)
         changed()
       })
-      row.append(check, el('span', 'dw-todo-text', todo.text), del)
+      row.append(todoCheck(todo), el('span', 'dw-todo-text', todo.text), del)
       return row
     }))
   }
