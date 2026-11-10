@@ -125,6 +125,7 @@ function build () {
     hint('Nur lesend. Die Seiten liegen als Kopie auf diesem PC; ist Claude gewählt, gehen passende Stellen an Anthropic.'),
     el('div', 'look-label', 'Obsidian-Vault (für die Ticket-KI)'),
     card(
+      field('Ordner des Vaults (leer = Dokumente/Obsidian Vault, falls vorhanden)', input('cfg-ticket-vault-path', cfg.ticketVaultPath || '', { placeholder: 'z. B. C:/Users/name/Documents/Obsidian Vault' })),
       switchRow('cfg-ticket-vault', 'Eigenen Vault nutzen', 'Die Ticket-KI durchsucht die Notizen darin. Deine Ordner liest sie nur; im Ordner AI schreibt sie selbst, und der HUB legt dort die Verläufe deiner Tickets ab. Ist Claude gewählt, gehen passende Notizen und Verläufe an Anthropic.', cfg.ticketVault !== false),
       vaultRow()),
     hint('In Obsidian öffnest du ihn mit „Ordner als Vault öffnen“.'))
@@ -557,6 +558,7 @@ async function writeSettings () {
     },
     confluence,
     ticketVault: $('cfg-ticket-vault').checked,
+    ticketVaultPath: $('cfg-ticket-vault-path').value.trim(),
     calendar: {
       ...cfg.calendar,
       source: $('cfg-cal-source').value,

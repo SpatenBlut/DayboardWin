@@ -26,7 +26,23 @@ public static partial class TicketVault
     private const int MaxAiNoteChars = 200_000;
     private const int MaxListed = 300;
 
-    public static string Folder => Path.Combine(Store.Directory, "ticket-ai", "vault");
+    /// <summary>Eigener Ordner des HUB, solange kein Vault gewählt ist und kein Obsidian-Vault in Dokumente liegt.</summary>
+    public static string DefaultFolder => Path.Combine(Store.Directory, "ticket-ai", "vault");
+
+    /// <summary>
+    /// Der Vault: der in den Einstellungen gewählte Ordner (config.json „ticketVaultPath“). Ohne Eintrag der
+    /// Obsidian-Vault in Dokumente (Documents\Obsidian Vault, falls er existiert), sonst der Ordner des HUB.
+    /// </summary>
+    public static string Folder
+    {
+        get
+        {
+            var chosen = ConfigService.Load().Str("ticketVaultPath").Trim();
+            if (chosen.Length > 0) return Path.GetFullPath(Environment.ExpandEnvironmentVariables(chosen));
+            var obsidian = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Obsidian Vault");
+            return Directory.Exists(Path.Combine(obsidian, ".obsidian")) ? obsidian : DefaultFolder;
+        }
+    }
 
     public static string AiFolder => Path.Combine(Folder, AiName);
 
@@ -54,10 +70,46 @@ public static partial class TicketVault
     public static void EnsureCreated()
     {
         Directory.CreateDirectory(Path.Combine(Folder, ".obsidian"));
+        MigrateOldVault();
         foreach (var name in new[] { "Work", "Wissen", AiName, Path.Combine(AiName, "tickets") })
             Directory.CreateDirectory(Path.Combine(Folder, name));
         WriteIfMissing(Path.Combine(AiFolder, "README.md"), AiReadme);
         WriteIfMissing(Path.Combine(Folder, MemoryNote), AiMemoryStart);
+    }
+
+    /// <summary>
+    /// Wechselt der Vault vom Ordner des HUB in einen anderen (zum Beispiel deinen Obsidian-Vault), werden die
+    /// bisherigen Notizen der KI einmal dorthin kopiert: Gedächtnis, Ticket-Verläufe, eigene Notizen und alles,
+    /// was im alten Ordner sonst lag. Vorhandene Dateien im neuen Vault bleiben unberührt, im alten wird nichts
+    /// gelöscht. Danach markiert „.migrated“ den alten Ordner, damit nichts erneut kopiert wird.
+    /// </summary>
+    private static void MigrateOldVault()
+    {
+        try
+        {
+            var old = Path.GetFullPath(DefaultFolder);
+            var target = Path.GetFullPath(Folder);
+            var marker = Path.Combine(old, ".migrated");
+            if (string.Equals(old, target, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(old) || File.Exists(marker)) return;
+
+            var copied = 0;
+            foreach (var file in Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(old, file);
+                if (relative.StartsWith(".obsidian", StringComparison.OrdinalIgnoreCase) || relative == ".migrated") continue;
+                var destination = Path.Combine(target, relative);
+                if (File.Exists(destination)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination);
+                copied++;
+            }
+            File.WriteAllText(marker, $"Nach {target} kopiert am {DateTime.Now:yyyy-MM-dd HH:mm}. Dieser Ordner wird nicht mehr benutzt.\n", new UTF8Encoding(false));
+            Log.Line($"ticket-vault: {copied} Datei(en) in {target} übernommen");
+        }
+        catch (Exception err) when (err is IOException or UnauthorizedAccessException)
+        {
+            Log.Line($"ticket-vault: Übernahme in den neuen Vault nicht fertig ({err.Message}), nächster Versuch beim nächsten Start");
+        }
     }
 
     private static void WriteIfMissing(string file, string text)

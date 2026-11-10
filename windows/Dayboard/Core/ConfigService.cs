@@ -22,6 +22,7 @@ public static class ConfigService
         },
         // Nur lesend, für das lokale Wissen der Ticket-KI. spaces: Bereichs-Schlüssel, leer = alle lesbaren.
         ["ticketVault"] = true,
+        ["ticketVaultPath"] = "", // leer = Obsidian-Vault in Dokumente, sonst Ordner des HUB
         ["confluence"] = new JsonObject
         {
             ["baseUrl"] = "",

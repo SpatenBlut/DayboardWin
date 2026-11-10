@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.13.2',
+    date: '10.11.2026',
+    items: [
+      ['Vault wählbar', 'Die Ticket-KI nutzt jetzt deinen Obsidian-Vault in Dokumente (Documents\Obsidian Vault), wenn es ihn gibt. Unter Einstellungen → Verbindungen kannst du einen anderen Ordner eintragen. Ihr Ordner AI liegt dann darin.'],
+      ['Alles wird übernommen', 'Beim ersten Start mit dem neuen Ort kopiert der HUB Gedächtnis, Ticket-Verläufe und eigene Notizen der KI aus dem bisherigen Ordner in den Vault. Vorhandene Dateien dort bleiben unberührt, im alten Ordner wird nichts gelöscht.']
+    ]
+  },
+  {
     version: '3.13.1',
     date: '10.11.2026',
     items: [
