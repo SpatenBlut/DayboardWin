@@ -297,3 +297,20 @@ export function restoreQueued (queue, attach, input) {
   const images = waiting.flatMap((w) => w.images)
   if (images.length) attach.set(images)
 }
+
+/**
+ * /verbessern <Text>: Der Text danach wird sprachlich verbessert (E-Mail, Teams …). Nichts mit Tickets;
+ * es ist eine gewöhnliche Nachricht an das Modell, submit reiht sie wie jede andere ein.
+ */
+export const improveCommand = (submit) => ({
+  name: 'verbessern',
+  arg: '<Text>',
+  hint: 'Den Text danach verbessern (E-Mail, Teams …)',
+  run (rest) {
+    if (!rest) return
+    submit({
+      text: `Verbessere diesen Text: Rechtschreibung, Grammatik, Ausdruck und Ton, ohne den Inhalt zu ändern. Behalte die Sprache und die Anrede des Textes bei. Antworte nur mit dem verbesserten Text, ohne Erklärung.\n\n${rest}`,
+      images: []
+    })
+  }
+})

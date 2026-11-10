@@ -13,16 +13,16 @@ namespace Dayboard.Core;
 public static partial class TicketAi
 {
     private const int MaxTasks = 12;
-    private const int MaxQuestions = 2;
+    private const int MaxQuestionsPerRun = 5;
     private const int MaxLearnCandidates = 8;
 
     // Hängt immer am Prompt, auch an einer eigenen Fassung: Ohne das Format kämen keine Lernfragen an.
-    private const string LearnRule =
+    private static string LearnRule(int limit) =>
         "\nLEARNING QUESTIONS: You also keep an archive of the agent's tickets, so that later answers sound like the agent and repeat what worked. " +
         "If you cannot tell from a ticket's text what the agent actually did or how it was solved, and knowing that would help with similar tickets, ask the agent. " +
         "Candidates are the tickets under CLOSED WITHOUT A WRITTEN SOLUTION and any open ticket whose history leaves that unclear. " +
-        "Add such a question as an extra item with \"ask\":true: {\"text\":\"<one short specific question in German, for example: Wie hast du das VPN-Problem gelöst?>\",\"ticket\":\"<ticket key>\",\"ask\":true}. " +
-        "At most 2 questions, always with a ticket key, never about something the text already answers, and none if nothing is unclear. Questions do not count towards the 12 items.";
+        "Add such a question as an extra item with \"ask\":true: {\"text\":\"<one short specific question in German, for example: Wie hast du das VPN-Problem gelöst?>\",\"detail\":\"<the same question in 2 to 4 sentences in German: what the ticket was about, what exactly is unclear, what you would like to know>\",\"ticket\":\"<ticket key>\",\"ask\":true}. " +
+        $"At most {limit} question{(limit == 1 ? "" : "s")}, always with a ticket key, never about something the text already answers, none about a ticket under QUESTIONS ALREADY ASKED, and none if nothing is unclear. Questions do not count towards the 12 items.";
     private const int MaxTaskTickets = 60;
     private const int MaxReadTickets = 30;
     private const int MaxConversationComments = 6;
@@ -158,9 +158,22 @@ public static partial class TicketAi
             prompt.AppendLine("</data>");
         }
 
-        var answer = await LocalAi.TicketRaw(AiPrompts.Text("tasks") + LearnRule, prompt.ToString(), 1500);
-        var askable = open.Concat(candidates.Select(c => c.Key)).Where(TicketArchive.MayAsk).ToHashSet();
-        return ParseTasks(answer, open, askable);
+        var limit = Math.Clamp(input["askLimit"]?.GetValue<int>() ?? 2, 0, MaxQuestionsPerRun);
+        var pending = (input["openQuestions"] as JsonArray ?? new JsonArray()).Take(10).ToList();
+        if (pending.Count > 0)
+        {
+            // Offene Fragen bleiben stehen und stapeln sich: Die KI fragt nicht doppelt nach.
+            prompt.AppendLine().AppendLine("QUESTIONS ALREADY ASKED (the agent has not answered yet):").AppendLine("<data>");
+            foreach (var q in pending) prompt.AppendLine($"{q.Str("ticket")}: {TicketMemory.Cut(q.Str("text"), 160)}");
+            prompt.AppendLine("</data>");
+        }
+        var asked = pending.Select(q => q.Str("ticket").ToUpperInvariant()).ToHashSet();
+
+        var answer = await LocalAi.TicketRaw(AiPrompts.Text("tasks") + (limit > 0 ? LearnRule(limit) : ""), prompt.ToString(), 1500);
+        var askable = limit > 0
+            ? open.Concat(candidates.Select(c => c.Key)).Where(k => !asked.Contains(k) && TicketArchive.MayAsk(k)).ToHashSet()
+            : new HashSet<string>();
+        return ParseTasks(answer, open, askable, limit);
     }
 
     /// <summary>Die neuesten Kommentare je Ticket als Text, auch die eigenen. Ein Fehler kostet nur dieses Ticket.</summary>
@@ -192,7 +205,7 @@ public static partial class TicketAi
     }
 
     /// <summary>Nur Einträge mit Text; ein Ticket zählt nur, wenn es wirklich in der Liste stand.</summary>
-    private static JsonArray ParseTasks(string answer, HashSet<string> tickets, HashSet<string> askable)
+    private static JsonArray ParseTasks(string answer, HashSet<string> tickets, HashSet<string> askable, int limit)
     {
         var json = JsonListRx().Match(LocalAi.StripThink(answer));
         JsonArray list;
@@ -214,8 +227,8 @@ public static partial class TicketAi
             if (item.Bool(false, "ask"))
             {
                 // Eine Frage ohne Ticket oder zu einem schon erklärten Ticket fällt weg; je Ticket höchstens eine.
-                if (questions.Count < MaxQuestions && askable.Remove(ticket))
-                    questions.Add(new JsonObject { ["text"] = text, ["ticket"] = ticket, ["ask"] = true });
+                if (questions.Count < limit && askable.Remove(ticket))
+                    questions.Add(new JsonObject { ["text"] = text, ["ticket"] = ticket, ["ask"] = true, ["detail"] = Clean(item.Str("detail"), 600) });
             }
             else if (tasks.Count < MaxTasks)
             {

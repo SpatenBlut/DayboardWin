@@ -14,7 +14,7 @@ import { select } from './settings-parts.js'
 import { onView, currentView, showView, renderTiles, openSettings } from './hub.js'
 import { num, markdown, metaRow, stat, card, chip } from './chat-render.js'
 import { thinkPicker, renderUsage, sideToggle, readLocal, writeLocal, fitChatInput, nearBottom, newChatId, chatTitle, renderChatList } from './chat-composer.js'
-import { attachments, userParts, withImages, slashMenu, sendQueue, restoreQueued } from './chat-input.js'
+import { attachments, userParts, withImages, slashMenu, sendQueue, restoreQueued, improveCommand } from './chat-input.js'
 
 const chat = {
   id: null, // gespeicherter Chat (ticket-ai\chats\<id>.json), null = noch nicht gespeichert
@@ -23,7 +23,8 @@ const chat = {
   messages: [], // { role, content, thinking?, stats?, error?, sources?, done?, node? }
   current: null,
   ai: null,
-  ticket: '' // angehängtes Ticket
+  ticket: '', // angehängtes Ticket
+  question: null // Lernfrage der KI, zu der dieser Chat gehört: { todo, ticket, text, answered? }
 }
 let seq = 0
 let ticker = null
@@ -529,6 +530,8 @@ function stored (m) {
   if (m.thinking) out.thinking = m.thinking
   if (m.stats) out.stats = m.stats
   if (m.error) out.error = m.error
+  if (m.local) out.local = true
+  if (m.question) out.question = m.question
   if (m.images?.length) out.images = m.images
   if (m.sources?.length) out.sources = m.sources
   if (m.done?.length) out.done = m.done // schon ausgeführt – beim Öffnen wird nichts wiederholt
@@ -546,7 +549,7 @@ async function saveChat () {
   try {
     const res = await api.ticketAiChatSave({
       id: chat.id,
-      title: chatTitle(chat.messages),
+      title: chatTitle(chat.messages) || (chat.question ? `Frage zu ${chat.question.ticket}` : ''),
       created: chat.created,
       updated: now,
       ticket: chat.ticket,
@@ -579,6 +582,7 @@ async function openChat (id) {
     chat.created = res.chat.created
     chat.ticket = res.chat.ticket || ''
     chat.messages = (res.chat.messages || []).map((m) => ({ ...m, content: m.content || '', thinking: m.thinking || '' }))
+    chat.question = chat.messages[0]?.question || null
     writeLocal(LAST_KEY, chat.id)
   } catch (err) {
     api.log(`ticket-ki öffnen FEHLER: ${err.message}`)
@@ -670,15 +674,21 @@ const proposalOutcome = (m) => (m.proposals || []).map((p) => {
 
 function historyFor (except) {
   const list = []
+  let carry = '' // die Lernfrage am Anfang eines Frage-Chats geht mit der ersten Antwort mit, damit sich die Rollen abwechseln
   for (const m of chat.messages) {
     if (m === except) continue
     const outcome = m.role === 'assistant' ? proposalOutcome(m) : ''
-    if (m.local) continue // Antwort des HUB auf einen Befehl, nicht der KI
+    if (m.local) { // Antwort des HUB auf einen Befehl, nicht der KI
+      if (m.question) carry = `[Earlier you asked me this question about ${m.question.ticket}: ${m.question.text}]\n\n`
+      continue
+    }
     if (m.role === 'assistant' && !m.content && !outcome) {
       if (list.at(-1)?.role === 'user') list.pop()
       continue
     }
-    list.push(withImages(m, [m.content, outcome].filter(Boolean).join('\n\n')))
+    const body = [m.content, outcome].filter(Boolean).join('\n\n')
+    list.push(withImages(m, m.role === 'user' && carry ? carry + body : body))
+    if (m.role === 'user') carry = ''
   }
   return list
 }
@@ -768,10 +778,12 @@ const COMMANDS = [
   },
   { name: 'lernen', hint: 'Aus dem angehängten Ticket lernen und es notieren', run: () => submit({ text: 'Lies das angehängte Ticket und schreibe in deinen Ordner AI, was du daraus für ähnliche Tickets lernst. Ist dir unklar, was ich gemacht habe, frag mich zuerst.', images: [] }) },
   { name: 'aufgaben', hint: 'Was heute bei den offenen Tickets ansteht', run: () => submit({ text: 'Was muss ich heute bei meinen offenen Tickets tun? Das Wichtigste zuerst, je Ticket ein Satz.', images: [] }) },
+  improveCommand(submit),
   { name: 'bild', hint: 'Bild auswählen und anhängen', run: () => attach.pick() }
 ]
 
 async function answer (text, images = []) {
+  recordAnswer(text)
   const user = { role: 'user', content: text, ...(images.length ? { images } : {}) }
   const msg = { role: 'assistant', content: '', thinking: '', id: `t${Date.now()}-${++seq}`, live: { sentAt: Date.now(), tokens: 0 } }
   if (!chat.messages.length) $('ta-log').replaceChildren()
@@ -975,6 +987,60 @@ async function applyBridgeAnswer () {
   }
 }
 
+/** Erste Nachricht in einem Frage-Chat: Sie ist die Antwort auf die Lernfrage und kommt in die Notiz des Tickets. */
+function recordAnswer (text) {
+  const q = chat.question
+  if (!q || q.answered || !text.trim()) return
+  q.answered = true
+  api.ticketAiExplain(q.ticket, q.text, text.trim()).then((res) => {
+    if (res?.ok === false) throw new Error(res.error)
+    const todo = state.todos.find((t) => t.id === q.todo)
+    if (todo) {
+      todo.answer = text.trim()
+      todo.done = true
+      saveTodos()
+    }
+  }).catch((err) => {
+    q.answered = false
+    api.log(`ticket-ki lernfrage antwort FEHLER: ${err.message}`)
+  })
+}
+
+/**
+ * Von „Deine Aufgaben“: Zu jeder Lernfrage gibt es einen eigenen Chat mit dem Ticket angehängt und der
+ * genaueren Frage der KI. Er wird beim ersten Klick angelegt, danach öffnet derselbe Chat wieder.
+ */
+export async function openQuestionChat (todo) {
+  showView('ticket-ai')
+  if (todo.chat) {
+    await openChat(todo.chat)
+    if (chat.id === todo.chat) return
+  }
+  await newChat()
+  const issue = (state.issues || []).find((i) => i.key === todo.ticket)
+  const question = { todo: todo.id, ticket: todo.ticket, text: todo.text }
+  const msg = {
+    role: 'assistant',
+    content: `**Frage zu ${todo.ticket}**${issue?.summary ? ` · ${issue.summary}` : ''}\n\n${todo.detail || todo.text}\n\nSchreib deine Antwort hier. Sie kommt in die Notiz des Tickets, damit ich ähnliche Tickets später so löse wie du.`,
+    thinking: '',
+    local: true,
+    stats: { local: true },
+    question
+  }
+  chat.ticket = todo.ticket
+  chat.question = question
+  chat.messages = [msg]
+  renderLog()
+  renderSide()
+  renderAttached()
+  await saveChat()
+  if (chat.id) {
+    todo.chat = chat.id
+    saveTodos()
+  }
+  if (currentView() === 'ticket-ai') $('ta-input').focus()
+}
+
 async function newChat () {
   closeBridge()
   await settle()
@@ -982,6 +1048,7 @@ async function newChat () {
   chat.created = null
   chat.messages = []
   chat.ticket = ''
+  chat.question = null
   writeLocal(LAST_KEY, null)
   renderLog()
   renderSide()

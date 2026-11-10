@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.13.1',
+    date: '10.11.2026',
+    items: [
+      ['Die KI fragt drei Mal am Tag', 'Ist „Automatisch erstellen“ in „Deine Aufgaben“ eingeschaltet, läuft die KI ab 07:00, ab 12:00 und ab 15:00 einmal, sobald der HUB läuft. Pro Tag stellt sie bis zu 5 Fragen. Offene Fragen bleiben stehen und stapeln sich; sie sieht sie bei jedem Lauf und fragt nicht doppelt.'],
+      ['Frage anklicken öffnet ihren Chat', 'Ein Klick auf eine Frage öffnet in der Ticket-KI einen eigenen Chat dazu: Das Ticket ist angehängt, und die KI hat die Frage genauer formuliert. Deine erste Antwort dort kommt wie bisher in die Notiz des Tickets und hakt die Frage ab. Derselbe Chat öffnet sich beim nächsten Klick wieder.'],
+      ['/verbessern', 'In beiden Chats verbessert „/verbessern“ den Text danach: Rechtschreibung, Grammatik und Ton, etwa für E-Mails oder Teams-Nachrichten. Mit Tickets hat das nichts zu tun. Alles andere im KI-Chat bleibt ein gewöhnlicher Chat.']
+    ]
+  },
+  {
     version: '3.13.0',
     date: '10.11.2026',
     items: [

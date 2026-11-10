@@ -1,7 +1,7 @@
 // „Deine Aufgaben“: kurze Tagesliste, die die KI vorschlägt und du selbst ergänzt.
 // Die Einträge sind normale Todos (todos.json), KI-Einträge tragen ai: true und
 // optional ticket. Kachel im HUB, Fenster auf dem Desktop und Dialog zeigen also dieselbe
-// Liste wie das Todo-Fenster. Die KI läuft nur auf Knopfdruck oder, wenn eingeschaltet, einmal täglich.
+// Liste wie das Todo-Fenster. Die KI läuft auf Knopfdruck oder, wenn eingeschaltet, ab 07:00, 12:00 und 15:00, sobald der HUB läuft.
 // Lernfragen (ask: true): Die KI fragt zu einem Ticket, was du dort gemacht hast. Deine Antwort
 // kommt in die Notiz des Tickets im Vault (AI\tickets), damit sie ähnliche Tickets später so löst wie du.
 
@@ -15,8 +15,18 @@ const CLOSE_ICON = '<svg width="11" height="11" viewBox="0 0 10 10" aria-hidden=
 
 const run = { busy: false, error: '' }
 
+// Automatische Läufe: ab diesen Uhrzeiten, höchstens je einmal. Bis zu 5 neue Lernfragen am Tag.
+const SLOTS = [7, 12, 15]
+const MAX_QUESTIONS_PER_DAY = 5
+
 const dayKey = (date = new Date()) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
 const sameDay = (iso) => dayKey(new Date(iso || 0)) === dayKey()
+
+/** Der letzte Lauf-Zeitpunkt des Tages, der schon vorbei ist, oder null vor 07:00. */
+function currentSlot (now = new Date()) {
+  const hour = [...SLOTS].reverse().find((h) => now.getHours() >= h)
+  return hour === undefined ? null : `${dayKey(now)}@${hour}`
+}
 
 const sorted = () => [...state.todos].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0))
 
@@ -40,7 +50,11 @@ async function generateTasks () {
   dataChanged()
   try {
     const issues = state.issues.map(({ key, summary, status, assignee, priority, created, due, lastComment }) => ({ key, summary, status, assignee, priority, created, due, lastComment }))
-    const res = await api.ticketAiTasks({ issues, meetings: todayMeetings() })
+    // Offene Fragen stapeln sich: Die KI sieht sie und fragt nicht doppelt. Dazu höchstens 5 neue Fragen am Tag.
+    const open = state.todos.filter((t) => t.ask && !t.done && t.ticket)
+    const askedToday = state.todos.filter((t) => t.ask && sameDay(t.created)).length
+    const askLimit = Math.max(0, MAX_QUESTIONS_PER_DAY - askedToday)
+    const res = await api.ticketAiTasks({ issues, meetings: todayMeetings(), askLimit, openQuestions: open.map((t) => ({ ticket: t.ticket, text: t.text })) })
     if (!res.ok) throw new Error(res.error)
     const doneToday = new Set(state.todos.filter((t) => t.ai && t.done && sameDay(t.created)).map((t) => normNote(t.text)))
     // Offene Lernfragen bleiben stehen, bis du sie beantwortest oder löschst: Die KI stellt sie nicht nochmals.
@@ -49,7 +63,7 @@ async function generateTasks () {
     const stamp = Date.now()
     const fresh = res.tasks
       .filter((t) => !doneToday.has(normNote(t.text)) && !taken.has(normNote(t.text)))
-      .map((t, i) => ({ id: `${stamp}-ai${i}`, text: t.text, done: false, priority: 'low', created: new Date().toISOString(), ai: true, ...(t.ticket ? { ticket: t.ticket } : {}), ...(t.ask ? { ask: true } : {}) }))
+      .map((t, i) => ({ id: `${stamp}-ai${i}`, text: t.text, done: false, priority: 'low', created: new Date().toISOString(), ai: true, ...(t.ticket ? { ticket: t.ticket } : {}), ...(t.ask ? { ask: true, ...(t.detail ? { detail: t.detail } : {}) } : {}) }))
     state.todos = [...fresh, ...kept]
     saveTodos()
   } catch (err) {
@@ -57,14 +71,15 @@ async function generateTasks () {
     api.log(`aufgaben FEHLER: ${err.message}`)
   }
   run.busy = false
-  saveConfig({ aiTasks: { ...state.config?.aiTasks, lastRun: dayKey() } })
+  saveConfig({ aiTasks: { ...state.config?.aiTasks, lastRun: dayKey(), lastSlot: currentSlot() } })
   dataChanged()
 }
 
-/** Falls eingeschaltet: beim ersten erfolgreichen Abruf des Tages selbst erstellen. */
+/** Falls eingeschaltet: beim ersten Abruf nach 07:00, 12:00 und 15:00 selbst erstellen (nur, wenn der HUB läuft). */
 export function autoGenerateTasks () {
   const cfg = state.config?.aiTasks
-  if (cfg?.auto && cfg.lastRun !== dayKey()) generateTasks()
+  const slot = currentSlot()
+  if (cfg?.auto && slot && cfg.lastSlot !== slot) generateTasks()
 }
 
 function setDone (todo, done) {
@@ -102,6 +117,23 @@ async function openTicketKey (key) {
   closeTasksDialog()
   const { showTicketInTool } = await import('./tickets-tool.js')
   showTicketInTool(key)
+}
+
+async function openQuestion (todo) {
+  closeTasksDialog()
+  const { openQuestionChat } = await import('./ticket-ai.js')
+  openQuestionChat(todo)
+}
+
+/** Eine offene Lernfrage: Ein Klick öffnet ihren eigenen Chat in der Ticket-KI. */
+function questionOpensChat (node, todo, disabled = false) {
+  node.classList.add('tasks-q')
+  node.title = 'Im Chat der Ticket-KI beantworten'
+  if (disabled) return
+  node.addEventListener('click', (e) => {
+    e.stopPropagation()
+    openQuestion(todo)
+  })
 }
 
 /** Ticketnummer einer Aufgabe; ein Klick öffnet das Ticket und nicht die Kachel darunter. */
@@ -197,6 +229,7 @@ export function tasksPanel (body) {
       const text = el('span', 'dw-todo-text')
       if (todo.ai) text.appendChild(taskMark(todo))
       text.appendChild(document.createTextNode(todo.text))
+      if (asks) questionOpensChat(text, todo)
       if (todo.ask && todo.answer) text.appendChild(el('span', 'tasks-answered', ` – ${todo.answer}`))
       row.append(todoCheck(todo), text)
       if (todo.ticket) row.appendChild(ticketLink(todo.ticket))
@@ -253,7 +286,7 @@ function openTasksDialog () {
   const body = el('div', 'tasks-body')
   const panel = tasksPanel(body)
 
-  const auto = switchRow('tasks-auto', 'Jeden Tag automatisch erstellen', 'Beim ersten Abruf des Tages. Die lokale KI lädt dafür ihr Modell; ist Claude gewählt, gehen Tickets samt Kommentaren, Notizen und Termine an Anthropic.', !!state.config?.aiTasks?.auto)
+  const auto = switchRow('tasks-auto', 'Automatisch erstellen (07:00, 12:00, 15:00)', 'Ab diesen Uhrzeiten, solange der HUB läuft. Die KI darf dabei bis zu 5 Fragen am Tag stellen; ein Klick auf eine Frage öffnet ihren Chat in der Ticket-KI. Die lokale KI lädt dafür ihr Modell; ist Claude gewählt, gehen Tickets samt Kommentaren, Notizen und Termine an Anthropic.', !!state.config?.aiTasks?.auto)
   auto.classList.add('tasks-auto')
   auto.querySelector('input').addEventListener('change', (e) => saveConfig({ aiTasks: { ...state.config?.aiTasks, auto: e.target.checked } }))
 
@@ -294,7 +327,9 @@ export function tasksTile (index, size = 'wide', { editing = false } = {}) {
     const list = el('div', 'tasks-preview')
     for (const todo of open.slice(0, PREVIEW[size])) {
       const row = el('div', 'tasks-preview-row')
-      row.append(todoCheck(todo), el('span', null, `${todo.ask ? '? ' : todo.ai ? '✦ ' : ''}${todo.text}`))
+      const label = el('span', null, `${todo.ask ? '? ' : todo.ai ? '✦ ' : ''}${todo.text}`)
+      if (todo.ask && todo.ticket) questionOpensChat(label, todo, editing)
+      row.append(todoCheck(todo), label)
       if (todo.ticket) row.appendChild(ticketLink(todo.ticket, editing))
       list.appendChild(row)
     }

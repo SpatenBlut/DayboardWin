@@ -11,7 +11,7 @@ import { select } from './settings-parts.js'
 import { num, tps, ms, markdown, metaRow, liveTps, stat, card } from './chat-render.js'
 import { onView, currentView, renderTiles, openSettings } from './hub.js'
 import { thinkPicker, renderUsage, sideToggle, readLocal, writeLocal, fitChatInput, nearBottom, newChatId, chatTitle, renderChatList } from './chat-composer.js'
-import { attachments, userParts, withImages, slashMenu, sendQueue, restoreQueued } from './chat-input.js'
+import { attachments, userParts, withImages, slashMenu, sendQueue, restoreQueued, improveCommand } from './chat-input.js'
 
 const chat = {
   id: null, // gespeicherter Chat (chats\<id>.json), null = noch nicht gespeichert
@@ -603,7 +603,7 @@ function submit (item) {
   })
 }
 
-/** Die Befehle hinter „/“: alle laufen im HUB, an die KI geht dabei nichts. */
+/** Die Befehle hinter „/“. Sie laufen im HUB; nur /verbessern schickt den Text danach wie eine gewöhnliche Frage an das Modell. */
 const COMMANDS = [
   { name: 'neu', hint: 'Neuen Chat beginnen', run: () => newChat() },
   {
@@ -617,6 +617,7 @@ const COMMANDS = [
     }
   },
   { name: 'entladen', hint: 'Lokales Modell aus dem Speicher nehmen', run: () => api.aiUnload().catch(() => {}) },
+  improveCommand(submit),
   { name: 'bild', hint: 'Bild auswählen und anhängen', run: () => attach.pick() }
 ]
 
