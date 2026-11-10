@@ -76,8 +76,9 @@ public static partial class TicketAi
     /// </summary>
     public static async Task<JsonObject> Chat(string id, JsonArray history, JsonObject options)
     {
-        var last = history.LastOrDefault(m => m.Str("role") == "user").Str("content");
-        if (last.Trim().Length == 0) throw new Exception("Keine Frage zum Beantworten.");
+        var lastMessage = history.LastOrDefault(m => m.Str("role") == "user");
+        var last = lastMessage.Str("content");
+        if (last.Trim().Length == 0 && ChatImages.Of(lastMessage).Count == 0) throw new Exception("Keine Frage zum Beantworten.");
 
         var cancel = new CancellationTokenSource();
         Interlocked.Exchange(ref _cancel, cancel)?.Cancel();
@@ -113,7 +114,7 @@ public static partial class TicketAi
             {
                 var contextTokens = LocalAi.LocalContextTokens;
                 var budget = Math.Clamp((int)(contextTokens * 3.5 * 0.35), 2000, 40_000);
-                hits = Fit(Knowledge.Search(SearchQuery(last, tickets), 12), budget);
+                hits = Fit(Docs(SearchQuery(last, tickets), 12, tickets), budget);
                 messages = new JsonArray
                 {
                     new JsonObject { ["role"] = "system", ["content"] = AiPrompts.Text("ticket-ai") + "\n" + ToolRules(true) + "\n\n" + Context(tickets, hits, queue, statuses) + RulesReminder }
@@ -155,6 +156,8 @@ public static partial class TicketAi
             result["thinking"] = string.Join("\n\n", thoughts);
             result["actions"] = parsed.Actions;
             result["proposals"] = parsed.Proposals;
+            // Der Ordner AI gehört der KI: Dort schreibt der HUB sofort. Nach einem Abbruch nicht.
+            result["vault"] = (result.Bool(false, "stopped") ? [] : RunVault(parsed)).ToJsonArray();
             result["reads"] = readLabels.Distinct().ToJsonArray();
             if (parsed.Rejected.Count > 0)
             {
@@ -227,6 +230,22 @@ public static partial class TicketAi
             ["url"] = h.Url
         }).ToArray());
 
+    /// <summary>
+    /// Suche für den Chat: Die abgelegten Ticket-Verläufe (AI\tickets) sollen die Dokumentation
+    /// nicht verdrängen, darum höchstens vier davon, und nie die Tickets, die ohnehin im Kontext stehen.
+    /// </summary>
+    internal static List<KnowledgeHit> Docs(string query, int count, List<JsonObject> tickets)
+    {
+        var prefix = $"vault:{TicketVault.TicketsFolder}/";
+        var own = tickets.Select(t => $"{prefix}{t.Str("key")}.md").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var archived = 0;
+        return Knowledge.Search(query, count * 2)
+            .Where(h => !own.Contains(h.PageId))
+            .Where(h => !h.PageId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || ++archived <= 4)
+            .Take(count)
+            .ToList();
+    }
+
     private static List<KnowledgeHit> Fit(List<KnowledgeHit> hits, int budget)
     {
         var fit = new List<KnowledgeHit>();
@@ -246,16 +265,20 @@ public static partial class TicketAi
         {
             var role = message.Str("role");
             var content = message.Str("content");
-            if (role is not ("user" or "assistant") || content.Trim().Length == 0) continue;
-            content = TicketMemory.Cut(content, 8000);
+            var images = role == "user" ? ChatImages.Of(message) : [];
+            if (role is not ("user" or "assistant") || (content.Trim().Length == 0 && images.Count == 0)) continue;
+            content = content.Trim().Length == 0 ? ChatImages.NoText : TicketMemory.Cut(content, 8000);
             budget -= content.Length;
             if (budget < 0 && picked.Count > 0) break;
-            picked.Add(new JsonObject { ["role"] = role, ["content"] = content });
+            var entry = new JsonObject { ["role"] = role, ["content"] = content };
+            if (images.Count > 0) entry["images"] = images.ToJsonArray();
+            picked.Add(entry);
         }
         // Eine Antwort ohne ihre Frage verwirrt die Vorlagen mancher Modelle.
         while (picked.Count > 0 && picked[^1].Str("role") != "user") picked.RemoveAt(picked.Count - 1);
         picked.Reverse();
         foreach (var message in picked) messages.Add(message);
+        ChatImages.Limit(messages);
     }
 
     private static string Letter(int i) => ((char)('A' + i)).ToString();
@@ -265,6 +288,11 @@ public static partial class TicketAi
         var local = Store.ReadObject(Store.TicketStatusFile);
         var text = new StringBuilder();
         text.AppendLine($"TODAY: {DateTime.Now:yyyy-MM-dd}");
+        if (TicketVault.Memory(6000) is { Length: > 0 } memory)
+        {
+            text.AppendLine().AppendLine($"YOUR MEMORY ({TicketVault.MemoryNote}; lines you and the agent wrote earlier, follow the agent's preferences in it):");
+            text.AppendLine(memory);
+        }
         text.AppendLine();
         text.AppendLine("OWN STATUSES:");
         for (var i = 0; i < statuses.Count; i++)
@@ -321,7 +349,7 @@ public static partial class TicketAi
         text.AppendLine();
         if (hits.Count > 0)
         {
-            text.AppendLine("COMPANY DOCUMENTATION (the passages that match best; there is more):").AppendLine("<data>");
+            text.AppendLine("COMPANY DOCUMENTATION, VAULT NOTES AND EARLIER TICKETS OF THE AGENT (the passages that match best; there is more):").AppendLine("<data>");
             for (var i = 0; i < hits.Count; i++)
             {
                 var h = hits[i];
@@ -427,7 +455,7 @@ public static partial class TicketAi
             foreach (var note in ownNotes) prompt.AppendLine($"- {note}");
             prompt.AppendLine("</data>");
         }
-        var hits = Fit(Knowledge.Search($"{ticket.Str("summary")} {TicketMemory.Cut(TicketMemory.Plain(ticket.Str("description")), 800)}", 3), 3000);
+        var hits = Fit(Docs($"{ticket.Str("summary")} {TicketMemory.Cut(TicketMemory.Plain(ticket.Str("description")), 800)}", 3, [ticket]), 3000);
         if (hits.Count > 0)
         {
             prompt.AppendLine().AppendLine("COMPANY DOCUMENTATION:").AppendLine("<data>");

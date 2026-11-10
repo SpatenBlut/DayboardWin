@@ -45,6 +45,8 @@ async function loadTickets () {
     }).catch(() => {})
     // Gelöste Tickets fürs KI-Gedächtnis nachtragen (lokal, höchstens alle 5 Minuten).
     api.ticketsLearn().catch(() => {})
+    // Verläufe der offenen Tickets im Vault der Ticket-KI nachführen (AI\tickets, nur Geändertes).
+    api.ticketAiArchive(res.items.map((i) => ({ key: i.key, stamp: `${i.status || ''}|${i.lastComment?.id || ''}|${i.assignee || ''}` }))).catch(() => {})
   }
   else {
     api.log(`tickets laden FEHLER: ${res.error}`)

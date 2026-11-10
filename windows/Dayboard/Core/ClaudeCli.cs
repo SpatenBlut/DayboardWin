@@ -289,6 +289,7 @@ public static class ClaudeCli
             ? CloudAi.Unprotect(stored) ?? throw new Exception("Der Claude-Schlüssel ist nicht lesbar (anderes Windows-Konto?) – bitte unter Einstellungen → Verbindungen neu eingeben.")
             : null;
         var input = Transcript(messages);
+        var images = ChatImages.ForClaude(messages);
         var system = messages.FirstOrDefault(m => m.Str("role") == "system").Str("content");
         if (input.Length + system.Length > MaxInputChars) throw new Exception("Dieser Chat ist für Claude zu lang – bitte einen neuen beginnen.");
 
@@ -301,12 +302,27 @@ public static class ClaudeCli
             if (first) ClearRunFolder(); // Reste eines Absturzes: Darin können Ticketdaten stehen.
             systemFile = Path.Combine(RunFolder, $"{Guid.NewGuid():N}.txt");
             await File.WriteAllTextAsync(systemFile, system, new UTF8Encoding(false), ct);
-            var start = Start(cli, key,
+            string[] args =
+            [
                 "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                 "--system-prompt-file", systemFile,
                 "--tools", "", "--strict-mcp-config", "--setting-sources", "",
                 "--disable-slash-commands", "--no-session-persistence",
-                "--model", alias, "--effort", Efforts.Contains(effort) ? effort : DefaultEffort);
+                "--model", alias, "--effort", Efforts.Contains(effort) ? effort : DefaultEffort
+            ];
+            if (images.Count > 0)
+            {
+                // Bilder gehen nicht als Text: eine Nachricht im Stream-Format, Text und Bilder als Teile.
+                var content = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = input } };
+                foreach (var image in images) content.Add(image);
+                input = new JsonObject
+                {
+                    ["type"] = "user",
+                    ["message"] = new JsonObject { ["role"] = "user", ["content"] = content }
+                }.ToJsonString() + "\n";
+                args = [.. args, "--input-format", "stream-json"];
+            }
+            var start = Start(cli, key, args);
             var stats = await Run(start, input, onEvent, ct);
             if (key is not null) stats["costUsd"] = stats["cost"]?.DeepClone(); // bei einer Anmeldung nur eine Schätzung: nicht anzeigen
             stats.Remove("cost");
@@ -482,7 +498,11 @@ public static class ClaudeCli
         if (turns.Count == 1) return last;
         var text = new StringBuilder("The conversation so far:\n<conversation>\n");
         foreach (var turn in turns.SkipLast(1))
-            text.Append(turn.Str("role") == "user" ? "[User] " : "[Assistant] ").Append(turn.Str("content")).Append("\n\n");
+        {
+            text.Append(turn.Str("role") == "user" ? "[User] " : "[Assistant] ").Append(turn.Str("content"));
+            if (ChatImages.Of(turn).Count is > 0 and var count) text.Append($" [attached {count} image(s), included below in order]");
+            text.Append("\n\n");
+        }
         return text.Append("</conversation>\n\nAnswer the user's latest message:\n").Append(last).ToString();
     }
 

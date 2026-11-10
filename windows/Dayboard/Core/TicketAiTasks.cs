@@ -13,6 +13,16 @@ namespace Dayboard.Core;
 public static partial class TicketAi
 {
     private const int MaxTasks = 12;
+    private const int MaxQuestions = 2;
+    private const int MaxLearnCandidates = 8;
+
+    // Hängt immer am Prompt, auch an einer eigenen Fassung: Ohne das Format kämen keine Lernfragen an.
+    private const string LearnRule =
+        "\nLEARNING QUESTIONS: You also keep an archive of the agent's tickets, so that later answers sound like the agent and repeat what worked. " +
+        "If you cannot tell from a ticket's text what the agent actually did or how it was solved, and knowing that would help with similar tickets, ask the agent. " +
+        "Candidates are the tickets under CLOSED WITHOUT A WRITTEN SOLUTION and any open ticket whose history leaves that unclear. " +
+        "Add such a question as an extra item with \"ask\":true: {\"text\":\"<one short specific question in German, for example: Wie hast du das VPN-Problem gelöst?>\",\"ticket\":\"<ticket key>\",\"ask\":true}. " +
+        "At most 2 questions, always with a ticket key, never about something the text already answers, and none if nothing is unclear. Questions do not count towards the 12 items.";
     private const int MaxTaskTickets = 60;
     private const int MaxReadTickets = 30;
     private const int MaxConversationComments = 6;
@@ -138,8 +148,19 @@ public static partial class TicketAi
             prompt.AppendLine("</data>");
         }
 
-        var answer = await LocalAi.TicketRaw(AiPrompts.Text("tasks"), prompt.ToString(), 1500);
-        return ParseTasks(answer, issues.Select(i => i.Str("key")).ToHashSet());
+        // Gelöst, aber im Verlauf steht nichts von mir: Hier kann die KI nachfragen, statt zu raten.
+        var open = issues.Select(i => i.Str("key")).ToHashSet();
+        var candidates = TicketArchive.Undocumented(MaxLearnCandidates).Where(c => !open.Contains(c.Key)).ToList();
+        if (candidates.Count > 0)
+        {
+            prompt.AppendLine().AppendLine("CLOSED WITHOUT A WRITTEN SOLUTION (the agent solved these recently and left no comment):").AppendLine("<data>");
+            foreach (var (key, summary) in candidates) prompt.AppendLine($"{key}: {TicketMemory.Cut(summary, 120)}");
+            prompt.AppendLine("</data>");
+        }
+
+        var answer = await LocalAi.TicketRaw(AiPrompts.Text("tasks") + LearnRule, prompt.ToString(), 1500);
+        var askable = open.Concat(candidates.Select(c => c.Key)).Where(TicketArchive.MayAsk).ToHashSet();
+        return ParseTasks(answer, open, askable);
     }
 
     /// <summary>Die neuesten Kommentare je Ticket als Text, auch die eigenen. Ein Fehler kostet nur dieses Ticket.</summary>
@@ -171,7 +192,7 @@ public static partial class TicketAi
     }
 
     /// <summary>Nur Einträge mit Text; ein Ticket zählt nur, wenn es wirklich in der Liste stand.</summary>
-    private static JsonArray ParseTasks(string answer, HashSet<string> tickets)
+    private static JsonArray ParseTasks(string answer, HashSet<string> tickets, HashSet<string> askable)
     {
         var json = JsonListRx().Match(LocalAi.StripThink(answer));
         JsonArray list;
@@ -184,13 +205,29 @@ public static partial class TicketAi
             throw new Exception("Die KI hat keine brauchbare Liste geliefert – bitte nochmals versuchen.");
         }
         var tasks = new JsonArray();
-        foreach (var item in list.Take(MaxTasks))
+        var questions = new List<JsonObject>();
+        foreach (var item in list)
         {
             var text = Clean(item.Str("text"), 160);
             if (text.Length == 0) continue;
             var ticket = item.Str("ticket").Trim().ToUpperInvariant();
-            tasks.Add(new JsonObject { ["text"] = text, ["ticket"] = tickets.Contains(ticket) ? ticket : "" });
+            if (item.Bool(false, "ask"))
+            {
+                // Eine Frage ohne Ticket oder zu einem schon erklärten Ticket fällt weg; je Ticket höchstens eine.
+                if (questions.Count < MaxQuestions && askable.Remove(ticket))
+                    questions.Add(new JsonObject { ["text"] = text, ["ticket"] = ticket, ["ask"] = true });
+            }
+            else if (tasks.Count < MaxTasks)
+            {
+                tasks.Add(new JsonObject { ["text"] = text, ["ticket"] = tickets.Contains(ticket) ? ticket : "" });
+            }
         }
+        foreach (var question in questions)
+        {
+            TicketArchive.MarkAsked(question.Str("ticket"));
+            tasks.Add(question);
+        }
+        if (questions.Count > 0) Log.Line($"aufgaben: {questions.Count} Lernfrage(n) zu {string.Join(", ", questions.Select(q => q.Str("ticket")))}");
         return tasks;
     }
 }

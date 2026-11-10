@@ -7,6 +7,20 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.13.0',
+    date: '10.11.2026',
+    items: [
+      ['Die Ticket-KI hat einen eigenen Ordner', 'Im Vault gibt es neben Work und Wissen neu den Ordner AI. Dort schreibt, ändert und löscht die KI selbst, ohne zu fragen. Deine eigenen Ordner liest sie immer, schreiben kann sie dort nicht. In der Seitenleiste der Ticket-KI öffnet „Ordner der KI öffnen“ ihn im Explorer.'],
+      ['Gedächtnis', 'Sagst du der KI eine Vorgabe oder korrigierst sie, schreibt sie das in AI/memory.md. Diese Datei liest sie bei jeder Frage mit, und „Antwort generieren“ hält sich ebenfalls daran. Längeres Wissen legt sie in eigenen Notizen ab, etwa unter AI/solutions. Unter der Antwort steht, was sie geschrieben hat.'],
+      ['Ticket-Verläufe werden gespeichert', 'Ab jetzt legt der HUB den Verlauf jedes deiner Tickets unter AI/tickets ab und führt ihn bei jeder Änderung nach. Der Chat und „Antwort generieren“ finden so ähnliche Fälle samt dem, was du dort geschrieben hast. Ist Claude gewählt, gehen passende Verläufe an Anthropic.'],
+      ['Die KI fragt nach', 'In „Deine Aufgaben“ kann die KI bis zu zwei Fragen stellen, mit ? markiert und dem Ticket daneben: Was hast du hier gemacht? Deine Antwort tippst du direkt darunter. Sie landet beim Ticket im Vault und hilft bei ähnlichen Tickets.'],
+      ['Befehle mit /', 'In beiden Chats zeigt „/“ eine Liste: in der Ticket-KI etwa /merken, /antwort, /zusammenfassung, /lernen und /neu, im KI-Chat /neu, /web, /entladen und /bild. Steht nach dem / etwas, das nicht in der Liste ist, geht es als gewöhnliche Nachricht an die KI.'],
+      ['Bilder senden', 'In beiden Chats kannst du Bilder anhängen: mit dem Knopf links vom Textfeld, mit Strg+V oder durch Hineinziehen. Dem lokalen Modell lädt der HUB beim ersten Bild den nötigen Bildteil nach (rund 1 GB). Mit Claude ist der Weg eingebaut, aber noch nicht mit einem echten Konto geprüft.'],
+      ['Weiterschreiben während der Antwort', 'Was du abschickst, solange die KI noch antwortet, wartet über dem Textfeld und geht danach der Reihe nach hinaus. Stop holt Wartendes zurück ins Textfeld.'],
+      ['Ungelesen-Punkt in den Ticketlisten', 'Auch in den Listen des Ticket-Werkzeugs entscheidet neu der neueste Kommentar über den Punkt, wie in der Queue.']
+    ]
+  },
+  {
     version: '3.12.12',
     date: '09.11.2026',
     items: [

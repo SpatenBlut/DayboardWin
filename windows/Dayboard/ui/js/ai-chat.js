@@ -11,6 +11,7 @@ import { select } from './settings-parts.js'
 import { num, tps, ms, markdown, metaRow, liveTps, stat, card } from './chat-render.js'
 import { onView, currentView, renderTiles, openSettings } from './hub.js'
 import { thinkPicker, renderUsage, sideToggle, readLocal, writeLocal, fitChatInput, nearBottom, newChatId, chatTitle, renderChatList } from './chat-composer.js'
+import { attachments, userParts, withImages, slashMenu, sendQueue, restoreQueued } from './chat-input.js'
 
 const chat = {
   id: null, // gespeicherter Chat (chats\<id>.json), null = noch nicht gespeichert
@@ -23,6 +24,10 @@ const chat = {
 let seq = 0
 let ticker = null
 let painting = false
+// Bilder, Befehle und Warteschlange am Textfeld (chat-input.js), aufgebaut in initAiChat.
+let attach = null
+let slash = null
+let queue = null
 
 const think = thinkPicker('ac-think-pick', 'chat.think', true)
 
@@ -32,7 +37,7 @@ function messageNode (msg) {
   const node = el('div', `ac-msg ${msg.role}`)
   msg.node = node
   msg.parts = null
-  if (msg.role === 'user') node.appendChild(el('div', 'ac-bubble', msg.content))
+  if (msg.role === 'user') node.append(...userParts(msg))
   else paintAnswer(msg)
   return node
 }
@@ -402,6 +407,7 @@ function renderList () {
 /** Für die Datei: nur das Nötige, ohne DOM und Live-Werte. */
 function stored (m) {
   const out = { role: m.role, content: m.content }
+  if (m.images?.length) out.images = m.images
   if (m.thinking) out.thinking = m.thinking
   if (m.stats) out.stats = m.stats
   if (m.error) out.error = m.error
@@ -433,8 +439,9 @@ async function saveChat () {
   loadList()
 }
 
-/** Laufende Antwort abbrechen und warten, bis sie fertig gespeichert ist. */
+/** Laufende Antwort abbrechen und warten, bis sie fertig gespeichert ist. Was noch wartete, gehört zum alten Chat und geht nicht mehr hinaus. */
 async function settle () {
+  queue?.drain()
   if (!chat.pending) return
   stop()
   await chat.pending
@@ -550,7 +557,7 @@ function historyFor (except) {
       if (list.at(-1)?.role === 'user') list.pop()
       continue
     }
-    list.push({ role: m.role, content: m.content })
+    list.push(withImages(m))
   }
   return list
 }
@@ -570,15 +577,52 @@ function setBusy (busy) {
 function send () {
   const input = $('ac-input')
   const text = input.value.trim()
-  if (!text || chat.current) return
+  // Nur ein Name aus der Liste ist ein Befehl; alles andere mit „/“ geht als Nachricht an die KI.
+  const command = attach.count() ? null : slash.parse(text)
+  if (command) {
+    input.value = ''
+    autosize()
+    command.cmd.run(command.rest)
+    return
+  }
+  if (!text && !attach.count()) return
   input.value = ''
   autosize()
-  chat.pending = answer(text).finally(() => { chat.pending = null })
+  submit({ text, images: attach.take() })
 }
 
-async function answer (text) {
+/** Senden, oder einreihen, solange die KI noch antwortet. */
+function submit (item) {
+  if (chat.current || chat.pending) {
+    queue.push(item)
+    return
+  }
+  chat.pending = answer(item.text, item.images).finally(() => {
+    chat.pending = null
+    if (queue.size()) submit(queue.shift())
+  })
+}
+
+/** Die Befehle hinter „/“: alle laufen im HUB, an die KI geht dabei nichts. */
+const COMMANDS = [
+  { name: 'neu', hint: 'Neuen Chat beginnen', run: () => newChat() },
+  {
+    name: 'web',
+    hint: 'Websuche für diesen Chat ein- oder ausschalten (nur lokale Modelle)',
+    run () {
+      const box = $('ac-web')
+      if (box.disabled || $('ac-web-wrap').hidden) return
+      box.checked = !box.checked
+      box.dispatchEvent(new Event('change'))
+    }
+  },
+  { name: 'entladen', hint: 'Lokales Modell aus dem Speicher nehmen', run: () => api.aiUnload().catch(() => {}) },
+  { name: 'bild', hint: 'Bild auswählen und anhängen', run: () => attach.pick() }
+]
+
+async function answer (text, images = []) {
   const input = $('ac-input')
-  const user = { role: 'user', content: text }
+  const user = { role: 'user', content: text, ...(images.length ? { images } : {}) }
   const msg = { role: 'assistant', content: '', thinking: '', id: `c${Date.now()}-${++seq}`, live: { sentAt: Date.now(), tokens: 0 } }
   if (!chat.messages.length) $('ac-log').replaceChildren()
   chat.messages.push(user, msg)
@@ -630,6 +674,12 @@ function stop () {
   if (chat.current) api.aiChatStop().catch(() => {})
 }
 
+/** Stop durch dich (Knopf oder Esc): Was noch wartete, kommt zurück ins Textfeld. */
+function userStop () {
+  restoreQueued(queue, attach, $('ac-input'))
+  stop()
+}
+
 async function newChat () {
   await settle()
   chat.id = null
@@ -650,7 +700,7 @@ function onKey (e) {
   if (currentView() !== 'chat') return
   if (e.key === 'Escape' && chat.current) {
     e.preventDefault()
-    stop()
+    userStop()
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
     e.preventDefault()
@@ -662,13 +712,18 @@ function onKey (e) {
 
 export function initAiChat () {
   const input = $('ac-input')
-  $('ac-form').addEventListener('submit', (e) => {
+  const form = $('ac-form')
+  queue = sendQueue(form)
+  attach = attachments(form, input)
+  slash = slashMenu(form, input, () => COMMANDS)
+  form.addEventListener('submit', (e) => {
     e.preventDefault()
-    if (chat.current) stop()
+    if (chat.current) userStop()
     else send()
   })
   input.addEventListener('input', autosize)
   input.addEventListener('keydown', (e) => {
+    if (slash.onKey(e)) return
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault()
       send()

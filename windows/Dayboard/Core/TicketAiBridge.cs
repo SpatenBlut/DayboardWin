@@ -31,7 +31,7 @@ public static partial class TicketAi
 
     /// <summary>Dokumentation für Claude: Confluence und Obsidian-Notizen, ausser der Vault ist in den Einstellungen aus.</summary>
     private static List<KnowledgeHit> ClaudeDocs(string question, List<JsonObject> tickets) =>
-        Fit(Knowledge.Search(SearchQuery(question, tickets), 12), BridgeDocsBudget);
+        Fit(Docs(SearchQuery(question, tickets), 12, tickets), BridgeDocsBudget);
 
     /// <summary>
     /// Text für die Zwischenablage: Anweisungen, Tickets, Dokumentation, Verlauf und
@@ -83,6 +83,7 @@ public static partial class TicketAi
         {
             ["actions"] = parsed.Actions,
             ["proposals"] = parsed.Proposals,
+            ["vault"] = RunVault(parsed).ToJsonArray(),
             ["text"] = StripActions(text)
         };
         if (parsed.Rejected.Count > 0)

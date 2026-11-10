@@ -35,17 +35,23 @@ public sealed partial class JiraClient
             "search" => SearchJql(project, query),
             _ => $"{project} AND resolution = Unresolved ORDER BY created DESC"
         };
-        var url = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults=200&fields={ListFields}";
+        // Mit den Kommentaren: Der neueste davon entscheidet über den Ungelesen-Punkt – wie in der Queue.
+        var url = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults=200&fields={ListFields},comment";
         var result = await GetJson(url);
-        var items = (result["issues"] as JsonArray ?? new JsonArray())
-            .Where(i => i is not null)
+        var raw = (result["issues"] as JsonArray ?? new JsonArray()).Where(i => i is not null).Select(i => i!).ToList();
+        var items = raw
             .Select(i =>
             {
-                var issue = MapIssue(i!);
-                issue["resolved"] = NullIfEmpty(i!["fields"].Str("resolutiondate"));
+                var issue = MapIssue(i);
+                issue["resolved"] = NullIfEmpty(i["fields"].Str("resolutiondate"));
                 return issue;
             })
             .ToList();
+        if (await CurrentUser() is { } me)
+        {
+            var comments = raw.ToDictionary(i => i.Str("key"), i => i.At("fields", "comment", "comments") as JsonArray ?? new JsonArray());
+            AttachLastComments(items, comments, me);
+        }
         return (items, Math.Max(items.Count, result.Int(items.Count, "total")));
     }
 

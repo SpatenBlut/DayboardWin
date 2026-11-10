@@ -292,7 +292,7 @@ public static class CloudAi
             var body = new JsonObject
             {
                 ["model"] = model.Str("id"),
-                ["messages"] = messages.DeepClone(),
+                ["messages"] = ChatImages.ForOpenAi(messages),
                 ["stream"] = true,
                 ["stream_options"] = new JsonObject { ["include_usage"] = true }
             };

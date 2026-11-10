@@ -2,6 +2,8 @@
 // Die Einträge sind normale Todos (todos.json), KI-Einträge tragen ai: true und
 // optional ticket. Kachel im HUB, Fenster auf dem Desktop und Dialog zeigen also dieselbe
 // Liste wie das Todo-Fenster. Die KI läuft nur auf Knopfdruck oder, wenn eingeschaltet, einmal täglich.
+// Lernfragen (ask: true): Die KI fragt zu einem Ticket, was du dort gemacht hast. Deine Antwort
+// kommt in die Notiz des Tickets im Vault (AI\tickets), damit sie ähnliche Tickets später so löst wie du.
 
 import { api } from './api.js'
 import { state, saveConfig, saveTodos, newTodo, normNote, dataChanged, onData } from './state.js'
@@ -41,12 +43,13 @@ async function generateTasks () {
     const res = await api.ticketAiTasks({ issues, meetings: todayMeetings() })
     if (!res.ok) throw new Error(res.error)
     const doneToday = new Set(state.todos.filter((t) => t.ai && t.done && sameDay(t.created)).map((t) => normNote(t.text)))
-    const kept = state.todos.filter((t) => !t.ai || (t.done && sameDay(t.created)))
+    // Offene Lernfragen bleiben stehen, bis du sie beantwortest oder löschst: Die KI stellt sie nicht nochmals.
+    const kept = state.todos.filter((t) => !t.ai || (t.ask && !t.done) || (t.done && sameDay(t.created)))
     const taken = new Set(kept.filter((t) => !t.done).map((t) => normNote(t.text)))
     const stamp = Date.now()
     const fresh = res.tasks
       .filter((t) => !doneToday.has(normNote(t.text)) && !taken.has(normNote(t.text)))
-      .map((t, i) => ({ id: `${stamp}-ai${i}`, text: t.text, done: false, priority: 'low', created: new Date().toISOString(), ai: true, ...(t.ticket ? { ticket: t.ticket } : {}) }))
+      .map((t, i) => ({ id: `${stamp}-ai${i}`, text: t.text, done: false, priority: 'low', created: new Date().toISOString(), ai: true, ...(t.ticket ? { ticket: t.ticket } : {}), ...(t.ask ? { ask: true } : {}) }))
     state.todos = [...fresh, ...kept]
     saveTodos()
   } catch (err) {
@@ -87,7 +90,7 @@ function aiButton (label) {
   const btn = el('button', 'btn btn-ghost tasks-ai', run.busy ? 'KI erstellt die Liste …' : label)
   btn.type = 'button'
   btn.disabled = run.busy
-  btn.title = 'Die KI (Modell aus Einstellungen → KI) liest deine offenen Tickets samt Kommentaren, Notizen, Termine und Todos. Ist Claude gewählt, gehen sie an Anthropic.'
+  btn.title = 'Die KI (Modell aus Einstellungen → KI) liest deine offenen Tickets samt Kommentaren, Notizen, Termine und Todos. Ist Claude gewählt, gehen sie an Anthropic. Ist ihr bei einem Ticket unklar, was du gemacht hast, fragt sie dich hier danach.'
   btn.addEventListener('click', (e) => {
     e.stopPropagation()
     generateTasks()
@@ -112,6 +115,49 @@ function ticketLink (key, disabled = false) {
     openTicketKey(key)
   })
   return link
+}
+
+// Angefangene Antworten auf Lernfragen: Die Liste wird bei jeder Änderung neu gezeichnet.
+const drafts = new Map()
+
+/** Zeichen vor einer Aufgabe: ✦ von der KI vorgeschlagen, ? die KI fragt dich etwas. */
+function taskMark (todo) {
+  const mark = el('span', 'tasks-mark', todo.ask ? '? ' : '✦ ')
+  mark.title = todo.ask ? 'Die KI möchte von diesem Ticket lernen' : 'Von der KI vorgeschlagen'
+  return mark
+}
+
+/** Feld unter einer Lernfrage. Enter speichert die Antwort beim Ticket im Vault und hakt die Frage ab. */
+function answerForm (todo) {
+  const form = el('form', 'tasks-answer')
+  form.autocomplete = 'off'
+  const input = el('input')
+  input.placeholder = 'Deine Antwort …  Enter'
+  input.setAttribute('aria-label', `Antwort zu ${todo.ticket}`)
+  input.dataset.ask = todo.id
+  input.value = drafts.get(todo.id) || ''
+  input.addEventListener('input', () => drafts.set(todo.id, input.value))
+  form.appendChild(input)
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const text = input.value.trim()
+    if (!text || input.disabled) return
+    input.disabled = true
+    try {
+      const res = await api.ticketAiExplain(todo.ticket, todo.text, text)
+      if (res?.ok === false) throw new Error(res.error)
+      drafts.delete(todo.id)
+      todo.answer = text
+      todo.done = true
+      run.error = ''
+      saveTodos()
+    } catch (err) {
+      run.error = err.message
+      api.log(`aufgaben antwort FEHLER: ${err.message}`)
+      dataChanged()
+    }
+  })
+  return form
 }
 
 /** Die volle Liste mit Eingabefeld – im Dialog und im Fenster auf dem Desktop. */
@@ -144,15 +190,14 @@ export function tasksPanel (body) {
       list.replaceChildren(el('p', 'dw-muted', 'Nichts offen.'))
       return
     }
+    const typing = list.contains(document.activeElement) ? document.activeElement.dataset.ask : null
     list.replaceChildren(...todos.map((todo) => {
-      const row = el('div', `dw-todo${todo.done ? ' done' : ''} prio-${todo.priority || 'low'}`)
+      const asks = todo.ask && !todo.done && !!todo.ticket
+      const row = el('div', `dw-todo${todo.done ? ' done' : ''}${asks ? ' tasks-ask' : ''} prio-${todo.priority || 'low'}`)
       const text = el('span', 'dw-todo-text')
-      if (todo.ai) {
-        const mark = el('span', 'tasks-mark', '✦ ')
-        mark.title = 'Von der KI vorgeschlagen'
-        text.appendChild(mark)
-      }
+      if (todo.ai) text.appendChild(taskMark(todo))
       text.appendChild(document.createTextNode(todo.text))
+      if (todo.ask && todo.answer) text.appendChild(el('span', 'tasks-answered', ` – ${todo.answer}`))
       row.append(todoCheck(todo), text)
       if (todo.ticket) row.appendChild(ticketLink(todo.ticket))
       const del = el('button', 'dw-btn dw-del')
@@ -165,8 +210,10 @@ export function tasksPanel (body) {
         saveTodos()
       })
       row.appendChild(del)
+      if (asks) row.appendChild(answerForm(todo))
       return row
     }))
+    if (typing) list.querySelector(`input[data-ask="${typing}"]`)?.focus()
   }
   const off = onData(render)
   render()
@@ -247,7 +294,7 @@ export function tasksTile (index, size = 'wide', { editing = false } = {}) {
     const list = el('div', 'tasks-preview')
     for (const todo of open.slice(0, PREVIEW[size])) {
       const row = el('div', 'tasks-preview-row')
-      row.append(todoCheck(todo), el('span', null, `${todo.ai ? '✦ ' : ''}${todo.text}`))
+      row.append(todoCheck(todo), el('span', null, `${todo.ask ? '? ' : todo.ai ? '✦ ' : ''}${todo.text}`))
       if (todo.ticket) row.appendChild(ticketLink(todo.ticket, editing))
       list.appendChild(row)
     }

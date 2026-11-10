@@ -79,8 +79,17 @@ internal static class TicketAiModule
                     break;
                 case "ticketai.vaultOpen":
                     TicketVault.EnsureCreated();
-                    Browser.OpenFolder(TicketVault.Folder);
+                    Browser.OpenFolder(Arg(0) == "ai" ? TicketVault.AiFolder : TicketVault.Folder);
                     break;
+                // Verläufe der offenen Tickets unter AI	ickets nachführen (nur lesend in Jira).
+                case "ticketai.archive":
+                    return await TicketArchive.Sync(JiraClient.ReadOnly(ConfigService.Load()), Bridge.ArgArray(args, 0));
+                case "ticketai.explain":
+                    await TicketArchive.Explain(JiraClient.ReadOnly(ConfigService.Load()), Arg(0).Trim().ToUpperInvariant(), Arg(1), Arg(2));
+                    break;
+                // „/merken“: Der Mensch schreibt selbst ins Gedächtnis der KI.
+                case "ticketai.remember":
+                    return new JsonObject { ["ok"] = true, ["path"] = TicketAi.Remember(Arg(0)) };
                 case "ticketai.syncCancel":
                     Knowledge.Cancel();
                     break;

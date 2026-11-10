@@ -14,6 +14,7 @@ import { select } from './settings-parts.js'
 import { onView, currentView, showView, renderTiles, openSettings } from './hub.js'
 import { num, markdown, metaRow, stat, card, chip } from './chat-render.js'
 import { thinkPicker, renderUsage, sideToggle, readLocal, writeLocal, fitChatInput, nearBottom, newChatId, chatTitle, renderChatList } from './chat-composer.js'
+import { attachments, userParts, withImages, slashMenu, sendQueue, restoreQueued } from './chat-input.js'
 
 const chat = {
   id: null, // gespeicherter Chat (ticket-ai\chats\<id>.json), null = noch nicht gespeichert
@@ -27,6 +28,10 @@ const chat = {
 let seq = 0
 let ticker = null
 let painting = false
+// Bilder, Befehle und Warteschlange am Textfeld (chat-input.js), aufgebaut in initTicketAi.
+let attach = null
+let slash = null
+let queue = null
 
 const LAST_KEY = 'ticketai.last'
 const CLAUDE_URL = 'https://claude.ai/new'
@@ -203,7 +208,7 @@ function messageNode (msg) {
   const node = el('div', `ac-msg ${msg.role}`)
   msg.node = node
   msg.parts = null
-  if (msg.role === 'user') node.appendChild(el('div', 'ac-bubble', msg.content))
+  if (msg.role === 'user') node.append(...userParts(msg))
   else paintAnswer(msg)
   return node
 }
@@ -301,7 +306,14 @@ function paintAnswer (msg) {
 function renderKnowledge () {
   const k = state.knowledge
   const rows = []
-  if (k?.vaultEnabled) rows.push(stat('Notizen im Vault', num(k.vaultPages), k.vaultPath))
+  if (k?.vaultEnabled) {
+    rows.push(stat('Notizen im Vault', num(k.vaultPages), `${k.vaultPath}\nDeine Ordner liest die KI nur. Im Ordner AI schreibt sie selbst, und unter AI\\tickets liegen die Verläufe deiner Tickets.`))
+    const open = el('button', 'btn btn-ghost ta-action', 'Ordner der KI öffnen')
+    open.type = 'button'
+    open.title = 'Der Ordner AI im Vault: Gedächtnis (memory.md), Ticket-Verläufe und eigene Notizen der KI'
+    open.addEventListener('click', () => api.ticketAiVaultOpen('ai').catch(() => {}))
+    rows.push(open)
+  }
   if (k?.vaultError) rows.push(el('p', 'ta-hint problem', k.vaultError))
   if (!k?.configured && !k?.pages) {
     rows.push(el('p', 'ta-hint', 'Confluence ist noch nicht verbunden. Die Dokumentation wird nur gelesen und bleibt als Kopie auf diesem PC.'))
@@ -361,6 +373,7 @@ function renderSide () {
     'Sie liest selbst: Tickets, Dokumentation, System-Prompts, Einstellungen, Modelle und Computerdaten.',
     'Antworten im Ticket, Einstellungen, Prompts und Modelle laufen erst nach deiner Bestätigung im Chat.',
     'Notizen, eigener Status, Zusammenfassungen und Todos setzt sie direkt, wenn du sie darum bittest.',
+    'Im Vault liest sie alles. Schreiben, ändern und löschen kann sie nur im Ordner AI, dort ohne zu fragen.',
     'Zugangsdaten und Server-Adressen kann sie weder sehen noch ändern.'
   ]) {
     boundary.appendChild(el('li', null, text))
@@ -516,6 +529,7 @@ function stored (m) {
   if (m.thinking) out.thinking = m.thinking
   if (m.stats) out.stats = m.stats
   if (m.error) out.error = m.error
+  if (m.images?.length) out.images = m.images
   if (m.sources?.length) out.sources = m.sources
   if (m.done?.length) out.done = m.done // schon ausgeführt – beim Öffnen wird nichts wiederholt
   if (m.reads?.length) out.reads = m.reads
@@ -546,7 +560,9 @@ async function saveChat () {
   loadList()
 }
 
+/** Laufende Antwort abbrechen und warten, bis sie gespeichert ist. Was noch wartete, gehört zum alten Chat und geht nicht mehr hinaus. */
 async function settle () {
+  queue?.drain()
   if (!chat.pending) return
   stop()
   await chat.pending
@@ -584,7 +600,8 @@ function renderLog () {
     const empty = el('div', 'ac-empty ta-empty')
     empty.append(
       el('strong', null, 'Frag nach Tickets oder Firmenwissen.'),
-      el('span', null, 'Zum Beispiel: „Wie richte ich den VPN-Zugang ein?“, „Wie voll ist mein Arbeitsspeicher?“ oder „Antworte dem Kunden im Ticket.“ Was hinausgeht oder etwas ändert, bestätigst du hier im Chat.'))
+      el('span', null, 'Zum Beispiel: „Wie richte ich den VPN-Zugang ein?“, „Wie voll ist mein Arbeitsspeicher?“ oder „Antworte dem Kunden im Ticket.“ Was hinausgeht oder etwas ändert, bestätigst du hier im Chat.'),
+      el('span', null, 'Mit „/“ gibt es Befehle, Bilder kannst du einfügen oder hineinziehen, und während einer Antwort kannst du schon weiterschreiben.'))
     log.replaceChildren(empty)
     return
   }
@@ -656,11 +673,12 @@ function historyFor (except) {
   for (const m of chat.messages) {
     if (m === except) continue
     const outcome = m.role === 'assistant' ? proposalOutcome(m) : ''
+    if (m.local) continue // Antwort des HUB auf einen Befehl, nicht der KI
     if (m.role === 'assistant' && !m.content && !outcome) {
       if (list.at(-1)?.role === 'user') list.pop()
       continue
     }
-    list.push({ role: m.role, content: [m.content, outcome].filter(Boolean).join('\n\n') })
+    list.push(withImages(m, [m.content, outcome].filter(Boolean).join('\n\n')))
   }
   return list
 }
@@ -681,14 +699,80 @@ function setBusy (busy) {
 function send () {
   const input = $('ta-input')
   const text = input.value.trim()
-  if (!text || chat.current || bridge) return
+  if (bridge) return
+  // Nur ein Name aus der Liste ist ein Befehl; alles andere mit „/“ geht als Nachricht an die KI.
+  const command = attach.count() ? null : slash.parse(text)
+  if (command) {
+    input.value = ''
+    autosize()
+    command.cmd.run(command.rest)
+    return
+  }
+  if (!text && !attach.count()) return
   input.value = ''
   autosize()
-  chat.pending = answer(text).finally(() => { chat.pending = null })
+  submit({ text, images: attach.take() })
 }
 
-async function answer (text) {
-  const user = { role: 'user', content: text }
+/** Senden, oder einreihen, solange die KI noch antwortet. */
+function submit (item) {
+  if (chat.current || chat.pending) {
+    queue.push(item)
+    return
+  }
+  chat.pending = answer(item.text, item.images).finally(() => {
+    chat.pending = null
+    if (queue.size() && !bridge) submit(queue.shift())
+  })
+}
+
+/** Frage und Antwort des HUB auf einen Befehl im Verlauf zeigen: Die KI war nicht beteiligt. */
+async function localExchange (question, reply, error = '') {
+  const user = { role: 'user', content: question, local: true }
+  const msg = { role: 'assistant', content: reply, thinking: '', local: true, stats: { local: true }, ...(error ? { error } : {}) }
+  const log = $('ta-log')
+  if (!chat.messages.length) log.replaceChildren()
+  chat.messages.push(user, msg)
+  log.append(messageNode(user), messageNode(msg))
+  log.scrollTop = log.scrollHeight
+  await saveChat()
+}
+
+/** Die Befehle hinter „/“. Vorgefertigte Fragen gehen wie getippt an die KI, der Rest läuft im HUB. */
+const COMMANDS = [
+  { name: 'neu', hint: 'Neuen Chat beginnen', run: () => newChat() },
+  {
+    name: 'merken',
+    arg: '<Text>',
+    hint: 'Etwas ins Gedächtnis der KI schreiben (AI/memory.md)',
+    async run (rest) {
+      if (!rest) return
+      try {
+        const res = await api.ticketAiRemember(rest)
+        if (res.ok === false) throw new Error(res.error)
+        await localExchange(`/merken ${rest}`, `Gemerkt. Das steht jetzt in \`${res.path}\` und gilt ab der nächsten Frage.`)
+        refreshKnowledge()
+      } catch (err) {
+        await localExchange(`/merken ${rest}`, '', err.message)
+      }
+    }
+  },
+  { name: 'gedächtnis', hint: 'Ordner der KI im Vault öffnen', run: () => api.ticketAiVaultOpen('ai').catch(() => {}) },
+  { name: 'vault', hint: 'Ganzen Vault im Explorer öffnen', run: () => api.ticketAiVaultOpen().catch(() => {}) },
+  { name: 'zusammenfassung', hint: 'Angehängtes Ticket zusammenfassen', run: () => submit({ text: 'Fasse das angehängte Ticket zusammen: worum es geht, was bisher passiert ist und was der nächste Schritt ist.', images: [] }) },
+  {
+    name: 'antwort',
+    arg: '[Hinweis]',
+    hint: 'Antwort an den Kunden im angehängten Ticket vorschlagen',
+    run: (rest) => submit({ text: `Schlage eine Antwort an den Kunden im angehängten Ticket vor, so wie ich in ähnlichen Tickets geschrieben habe.${rest ? ` Hinweis von mir: ${rest}` : ''}`, images: [] })
+  },
+  { name: 'lernen', hint: 'Aus dem angehängten Ticket lernen und es notieren', run: () => submit({ text: 'Lies das angehängte Ticket und schreibe in deinen Ordner AI, was du daraus für ähnliche Tickets lernst. Ist dir unklar, was ich gemacht habe, frag mich zuerst.', images: [] }) },
+  { name: 'aufgaben', hint: 'Was heute bei den offenen Tickets ansteht', run: () => submit({ text: 'Was muss ich heute bei meinen offenen Tickets tun? Das Wichtigste zuerst, je Ticket ein Satz.', images: [] }) },
+  { name: 'bild', hint: 'Bild auswählen und anhängen', run: () => attach.pick() }
+]
+
+async function answer (text, images = []) {
+  const user = { role: 'user', content: text, ...(images.length ? { images } : {}) }
   const msg = { role: 'assistant', content: '', thinking: '', id: `t${Date.now()}-${++seq}`, live: { sentAt: Date.now(), tokens: 0 } }
   if (!chat.messages.length) $('ta-log').replaceChildren()
   chat.messages.push(user, msg)
@@ -704,12 +788,14 @@ async function answer (text) {
     msg.content = res.text || ''
     if (res.thinking || !msg.thinking) msg.thinking = res.thinking || ''
     msg.sources = res.sources || []
-    const { ok, text: _text, thinking, sources, actions, proposals, reads, rejected, tickets, ...stats } = res
+    const { ok, text: _text, thinking, sources, actions, proposals, reads, rejected, tickets, vault, ...stats } = res
     msg.stats = stats
     msg.reads = reads || []
     if (res.stopped && !msg.content) msg.error = 'Abgebrochen, bevor eine Antwort kam.'
     if (!res.stopped) {
-      msg.done = applyActions(actions)
+      // vault: was die KI in ihrem Ordner AI geschrieben hat, schon vom Host ausgeführt.
+      msg.done = [...applyActions(actions), ...(vault || [])]
+      if (vault?.length) refreshKnowledge()
       msg.proposals = proposals || []
       msg.rejected = rejected || []
     }
@@ -734,6 +820,12 @@ async function answer (text) {
 
 function stop () {
   if (chat.current) api.ticketAiStop().catch(() => {})
+}
+
+/** Stop durch dich (Knopf oder Esc): Was noch wartete, kommt zurück ins Textfeld. */
+function userStop () {
+  restoreQueued(queue, attach, $('ta-input'))
+  stop()
 }
 
 /* ---------------------------------------------------------- brücke zu claude */
@@ -860,7 +952,7 @@ async function applyBridgeAnswer () {
       thinking: '',
       sources: open.sources,
       stats: { bridge: true, model: 'Claude' },
-      done: applyActions(res.actions),
+      done: [...applyActions(res.actions), ...(res.vault || [])],
       proposals: res.proposals || [],
       rejected: res.rejected || []
     }
@@ -904,7 +996,7 @@ function onKey (e) {
   if (currentView() !== 'ticket-ai') return
   if (e.key === 'Escape' && chat.current) {
     e.preventDefault()
-    stop()
+    userStop()
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
     e.preventDefault()
@@ -923,13 +1015,18 @@ const refreshKnowledge = () => api.ticketAiKnowledge().then((k) => {
 export function initTicketAi () {
   const input = $('ta-input')
   sideToggle('ta-side-toggle', $('ta-side-panel'), 'ticketai.sideCollapsed')
-  $('ta-form').addEventListener('submit', (e) => {
+  const form = $('ta-form')
+  queue = sendQueue(form)
+  attach = attachments(form, input)
+  slash = slashMenu(form, input, () => COMMANDS)
+  form.addEventListener('submit', (e) => {
     e.preventDefault()
-    if (chat.current) stop()
+    if (chat.current) userStop()
     else send()
   })
   input.addEventListener('input', autosize)
   input.addEventListener('keydown', (e) => {
+    if (slash.onKey(e)) return
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault()
       send()

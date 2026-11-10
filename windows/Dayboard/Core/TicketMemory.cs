@@ -44,7 +44,9 @@ public static partial class TicketMemory
             {
                 try
                 {
-                    if (FromDetail(await jira.TicketDetail(key)) is { } entry)
+                    var detail = await jira.TicketDetail(key);
+                    TicketArchive.Save(detail);
+                    if (FromDetail(detail) is { } entry)
                     {
                         tickets.Add(entry);
                         added++;

@@ -531,10 +531,40 @@ Standard an; fehlt der Schlüssel, gilt an). Gelesen werden nur `*.md` ausserhal
 Punkt-Ordnern, ohne Verknüpfungen, je Datei bis 2 MB. Kopfdaten und Einbettungen fallen
 weg, `[[Links]]` werden zu Text. Die Notizen kommen als `Space = „Obsidian“` in denselben
 BM25-Index wie Confluence; `Knowledge.RefreshVault` liest bei jeder Suche und jedem
-`State()` neu, wenn sich Dateien oder der Schalter geändert haben. Der HUB schreibt nie in
-den Vault ausser dem leeren Grundgerüst: Ausschalten und `ticketai.forget` lassen die
-Dateien liegen. Ticket-KI-Chat und KI-Notiz nutzen den Vault, die Antwort-Entwürfe an
-Kunden (`LocalAi`) filtern ihn heraus. Der HUB importiert nichts aus anderen Vaults.
+`State()` neu, wenn sich Dateien oder der Schalter geändert haben. Ausschalten und
+`ticketai.forget` lassen die Dateien liegen. Der HUB importiert nichts aus anderen Vaults.
+
+Der Vault hat zwei Teile. Deine Ordner (`Work`, `Wissen` und alles andere) liest die KI nur.
+Der Ordner `AI` gehört ihr: Dort schreibt, ändert und löscht sie ohne Bestätigung, über die
+Aktionen `vault_write` und `vault_delete` (`TicketAi.CheckVault`, `RunVault`). Jeder
+Schreibweg führt über `TicketVault.Resolve`: Pfade ausserhalb von `AI`, mit `..`, mit
+Punkt-Ordnern oder über Verknüpfungen scheitern. Lesen kann sie den ganzen Vault mit
+`read vault` (Ordner auflisten oder eine Notiz ganz).
+
+- `AI\memory.md`: Gedächtnis. Steht in jedem Chat im Kontext (`TicketVault.Memory`) und
+  geht auch in „Antwort generieren“. `/merken` schreibt von Hand hinein.
+- `AI\tickets\<KEY>.md`: Verläufe deiner Tickets ([TicketArchive.cs](windows/Dayboard/Core/TicketArchive.cs)).
+  Nach jedem Abruf meldet die Oberfläche je Ticket einen Stempel aus Status, neuestem
+  Kommentar und Bearbeiter (`ticketai.archive`); neu gelesen wird nur, was sich geändert
+  hat, höchstens 12 je Lauf. Gelöste Tickets kommen über `TicketMemory.Collect` dazu. Der
+  Stand steht in `dayboard\ticket-archive.json`. Die KI schreibt hier nicht.
+- Lernfragen: `DailyTasks` darf bis zu zwei Einträge mit `ask: true` liefern. Die Antwort
+  aus „Deine Aufgaben“ hängt `TicketArchive.Explain` unter „Was ich gemacht habe“ an die
+  Notiz des Tickets; dieser Abschnitt bleibt beim Neuschreiben stehen.
+
+Im Chat stammen höchstens vier Treffer aus `AI\tickets` (`TicketAi.Docs`), damit die
+Verläufe die Dokumentation nicht verdrängen. „Antwort generieren“ (`LocalAi.Reply`) nimmt
+Gedächtnis und passende Verläufe, deine eigenen Notizen aus dem Vault aber weiterhin nicht.
+
+**Bilder, Befehle, Warteschlange** ([chat-input.js](windows/Dayboard/ui/js/chat-input.js)):
+Beide Chats hängen Bilder als Daten-URLs an eine Nachricht (verkleinert auf 1568 Pixel,
+JPEG). `ChatImages` prüft sie und baut erst an der Engine das Format des Anbieters:
+`image_url` für llama-server, Strata und Cloud-Anbieter, bei Claude eine Nachricht im
+Stream-Format der CLI (`--input-format stream-json`). llama-server liest Bilder nur mit
+der mmproj-Datei des Modells; fehlt sie, lädt `LocalAi.EnsureProjector` sie von der
+Hugging-Face-Seite des Modells nach (Herkunft in `ai.json` unter `sources`). Befehle mit
+„/“ sind eine feste Liste je Chat; was nicht darin steht, bleibt eine Nachricht. Wer
+während einer Antwort sendet, reiht die Nachricht ein.
 
 ### Websuche im KI-Chat (nur lokale Modelle)
 

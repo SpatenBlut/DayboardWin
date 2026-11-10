@@ -145,7 +145,7 @@ internal static class LlamaServer
 
             var body = new JsonObject
             {
-                ["messages"] = messages,
+                ["messages"] = ChatImages.ForOpenAi(messages),
                 ["temperature"] = temperature,
                 ["stream"] = true,
                 ["stream_options"] = new JsonObject { ["include_usage"] = true },
@@ -159,7 +159,15 @@ internal static class LlamaServer
             {
                 Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json")
             };
-            var stats = await ChatReply.Read(Http, request, "KI-Fehler", onEvent, ct);
+            JsonObject stats;
+            try
+            {
+                stats = await ChatReply.Read(Http, request, "KI-Fehler", onEvent, ct);
+            }
+            catch (ChatHttpException err) when (ChatImages.Any(messages) && ChatImages.IsUnsupported(err.Message))
+            {
+                throw new Exception(ChatImages.UnsupportedHint);
+            }
             if (loadMs is { } ms) stats["loadMs"] = ms;
             stats["ctxSize"] = _ctx;
             stats["ctxTrain"] = _ctxTrain;
@@ -180,6 +188,30 @@ internal static class LlamaServer
     /// nur so weit, wie es der Speicher verlangt. Sonst genau ctx – passt das nicht
     /// auf die Grafikkarte, legt --fit Schichten in den Arbeitsspeicher.
     /// </summary>
+    /// <summary>
+    /// Die mmproj-Datei zu einem Modell im selben Ordner. Auf Hugging Face heisst sie wie das
+    /// Modell, nur mit anderer Quantisierung (gemma-4-E4B-it-Q4_K_M.gguf und
+    /// mmproj-gemma-4-E4B-it-BF16.gguf): Verglichen wird darum der Name ohne dieses Ende.
+    /// Eine fremde mmproj-Datei würde das Laden scheitern lassen, also nur bei gleichem Namen.
+    /// </summary>
+    internal static string? Projector(string model)
+    {
+        var dir = Path.GetDirectoryName(model);
+        if (dir is null || !Directory.Exists(dir)) return null;
+        return Directory.GetFiles(dir, "mmproj*.gguf").FirstOrDefault(file => IsProjectorFor(file, model));
+    }
+
+    /// <summary>Gehört diese mmproj-Datei (Name oder Pfad) zu diesem Modell?</summary>
+    internal static bool IsProjectorFor(string file, string model)
+    {
+        static string Base(string stem) =>
+            System.Text.RegularExpressions.Regex.Replace(stem, @"[-_.](UD-)?(I?Q\d(_[A-Z0-9]+)*|BF16|F16|F32)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var stem = Path.GetFileNameWithoutExtension(file);
+        if (!stem.StartsWith("mmproj", StringComparison.OrdinalIgnoreCase) || !file.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)) return false;
+        var name = stem["mmproj".Length..].TrimStart('-', '_', '.');
+        return name.Length > 0 && string.Equals(Base(name), Base(Path.GetFileNameWithoutExtension(model)), StringComparison.OrdinalIgnoreCase);
+    }
+
     private static async Task EnsureRunning(string exe, string model, int ctx)
     {
         if (IsRunning(model, ctx)) return;
@@ -199,6 +231,13 @@ internal static class LlamaServer
         // -lv 4: dann meldet llama-server, was auf der Grafikkarte und was im Arbeitsspeicher liegt.
         foreach (var arg in new[] { "-m", model, "--host", "127.0.0.1", "--port", _port.ToString(), "-np", "1", "-lv", "4", "--jinja" })
             info.ArgumentList.Add(arg);
+        // Bildteil des Modells, falls er daneben liegt: erst damit liest es Bilder.
+        if (Projector(model) is { } projector)
+        {
+            info.ArgumentList.Add("--mmproj");
+            info.ArgumentList.Add(projector);
+            Log.Line($"ki: Bildteil {Path.GetFileName(projector)}");
+        }
         if (ctx > 0)
         {
             info.ArgumentList.Add("-c");

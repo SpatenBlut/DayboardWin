@@ -1030,7 +1030,7 @@ internal static class StrataServer
     {
         var body = new JsonObject
         {
-            ["messages"] = messages.DeepClone(),
+            ["messages"] = ChatImages.ForOpenAi(messages),
             ["temperature"] = temperature,
             ["stream"] = stream
         };

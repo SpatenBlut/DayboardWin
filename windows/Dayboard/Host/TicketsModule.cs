@@ -27,7 +27,13 @@ internal static class TicketsModule
                     return new JsonObject { ["ok"] = true, ["total"] = total, ["items"] = new JsonArray(items.Select(i => (JsonNode)i).ToArray()) };
                 }
                 case "tickets.detail":
-                    return new JsonObject { ["ok"] = true, ["ticket"] = await jira.TicketDetail(Arg(0)) };
+                {
+                    var detail = await jira.TicketDetail(Arg(0));
+                    // Nebenher den Verlauf im Vault nachführen; die Anzeige wartet nicht darauf.
+                    var copy = (JsonObject)detail.DeepClone();
+                    _ = Task.Run(() => { if (TicketArchive.IsMine(copy)) TicketArchive.Save(copy); });
+                    return new JsonObject { ["ok"] = true, ["ticket"] = detail };
+                }
                 case "tickets.approvals":
                 {
                     var keys = ((args.Count > 0 ? args[0] as JsonArray : null) ?? new JsonArray()).Select(k => k.Str()).ToList();
