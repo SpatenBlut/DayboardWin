@@ -42,6 +42,8 @@ internal static class TicketAiModule
                     break;
                 case "ticketai.summary":
                     return new JsonObject { ["ok"] = true, ["text"] = await TicketAi.Summarize(Arg(0)) };
+                case "ticketai.isNotebook":
+                    return new JsonObject { ["ok"] = true, ["notebook"] = await TicketAi.IsNotebookRequest(Arg(0)) };
                 case "ticketai.note":
                     return new JsonObject { ["ok"] = true, ["text"] = await TicketAi.WriteNote(Arg(0)) };
 

@@ -1,6 +1,7 @@
 // Start der Oberfläche: HUB, Daten laden (Tickets, Termine, Todos für Desktop und Werkzeuge), Fenster und Tastatur.
 
 import { api, on } from './api.js'
+import { checkNotebooksWithAi } from './ticket-checklist.js'
 import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel, saveConfig, configSaved, dataChanged, markNotebookRequests } from './state.js'
 import { $, fmtTime, icon, ICONS } from './util.js'
 import { flushPendingNote } from './ticket-status-menu.js'
@@ -34,6 +35,7 @@ async function loadTickets () {
   if (res.ok) {
     applyAutoStatus(res.items)
     markNotebookRequests(res.items)
+    checkNotebooksWithAi(res.items)
     state.issues = res.items
     dataChanged()
     // Status und Notizen erledigter Tickets räumt der HUB selbst ab.

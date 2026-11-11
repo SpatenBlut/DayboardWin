@@ -6,14 +6,14 @@
 // der Ticket-KI; gesendet wird nur, was hier jemand von Hand abschickt.
 
 import { api } from './api.js'
-import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged, markNotebookRequests } from './state.js'
+import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged, markNotebookRequests, hasChecklist, setNotebook } from './state.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
 import { onView, currentView, showView } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
-import { isPopoverOpen } from './popover.js'
+import { isPopoverOpen, openPopover, menuItem } from './popover.js'
 import { initSegmented } from './segmented.js'
 import { notesSection } from './ticket-notes.js'
-import { checklistSection, applyDetected, isNotebookRequest, checklistSummary } from './ticket-checklist.js'
+import { checklistSection, applyDetected, checklistSummary } from './ticket-checklist.js'
 import { openInTicketAi } from './ticket-ai.js'
 
 const MODES = [
@@ -239,7 +239,7 @@ function matchesFilter (issue) {
   const terms = view.filter.toLocaleLowerCase('de-CH').split(/\s+/).filter(Boolean)
   if (!terms.length) return true
   const entry = entryOf(issue.key)
-  const text = [issue.key, issue.summary, issue.reporter, issue.assignee, issue.status, issue.type, ...notesOf(issue.key).map((n) => n.text), isNotebookRequest(issue) ? checklistSummary(issue.key) : '',
+  const text = [issue.key, issue.summary, issue.reporter, issue.assignee, issue.status, issue.type, ...notesOf(issue.key).map((n) => n.text), hasChecklist(issue.key) ? checklistSummary(issue.key) : '',
     statusDef(entry.status)?.label].filter(Boolean).join(' ').toLocaleLowerCase('de-CH')
   return terms.every((t) => text.includes(t))
 }
@@ -269,7 +269,7 @@ function shortDate (iso) {
 
 function noteCell (issue) {
   const cell = el('span', 'tt-note')
-  if (isNotebookRequest(issue)) {
+  if (hasChecklist(issue.key)) {
     const text = `☑ ${checklistSummary(issue.key)}`
     cell.appendChild(el('span', null, text))
     cell.title = `Checkliste: ${text}`
@@ -332,7 +332,25 @@ function row (issue) {
     updated)
   node.addEventListener('click', () => (view.selected === issue.key ? closeDetail() : loadDetail(issue.key)))
   node.addEventListener('dblclick', () => openTicket(issue))
+  node.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    rowMenu(issue, e.clientX, e.clientY)
+  })
   return node
+}
+
+/** Rechtsklick auf ein Ticket: Notebook-Antrag an/aus, öffnen. */
+function rowMenu (issue, x, y) {
+  const on = hasChecklist(issue.key)
+  const menu = el('div', 'tt-row-menu')
+  menu.appendChild(menuItem(on ? 'Kein Notebook-Antrag' : 'Notebook-Antrag (Checkliste)', () => {
+    setNotebook(issue.key, !on)
+    render()
+  }, { mark: on ? '✓' : '', hint: on ? '' : 'Notizen fallen weg' }))
+  menu.appendChild(menuItem('Öffnen', () => loadDetail(issue.key)))
+  menu.appendChild(menuItem('In Jira öffnen', () => openTicket(issue)))
+  menu.appendChild(menuItem('In der Ticket-KI fragen', () => openInTicketAi(issue.key)))
+  openPopover(menu, { x, y, className: 'tt-row-pop' })
 }
 
 function header () {
@@ -366,7 +384,7 @@ function header () {
 
 function renderList () {
   const list = $('tt-list')
-  list.classList.toggle('no-jira-status', view.mode === 'queue' && !view.query)
+  list.classList.toggle('is-queue', view.mode === 'queue' && !view.query)
   const items = sortedItems()
 
   if (view.loading && !view.items.length) {
@@ -933,9 +951,9 @@ function renderDetail () {
     desc.append(el('h3', null, 'Beschreibung'), richText(t.description || 'Keine Beschreibung.'))
 
     body.append(meta, summarySection(t.key))
-    if (isNotebookRequest(t)) {
+    markNotebookRequests([t])
+    if (hasChecklist(t.key)) {
       // Notebook-Antrag: nur die Checkliste, keine Notizen.
-      markNotebookRequests([t])
       if (applyDetected(t)) renderList()
       body.appendChild(checklistSection(t, renderList))
     } else {

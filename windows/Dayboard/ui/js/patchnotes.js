@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.13.5',
+    date: '11.11.2026',
+    items: [
+      ['Queue ohne Bearbeiter', 'In der Queue fehlt die Spalte „Bearbeiter“ (wie schon „Jira-Status“) – dort sind es ohnehin deine Tickets. Unter „Alle offenen“ und „Erledigt“ bleibt sie.'],
+      ['Rechtsklick auf ein Ticket', 'Ein Rechtsklick in der Ticketliste öffnet ein Menü: Notebook-Antrag ein- oder ausschalten, öffnen, in Jira öffnen oder in der Ticket-KI fragen. Was du hier setzt, gilt – Titel und KI überstimmen es nicht.'],
+      ['KI erkennt Notebook-Anträge', 'Heisst ein Ticket nicht „New notebook request“ (z. B. nur „MacBook“), liest die Ticket-KI es ganz – Antrag, Beschreibung, Kommentare – und entscheidet, ob es ein Notebook-Antrag ist. Jedes Ticket der Queue nur einmal, nacheinander im Hintergrund. Erkennt sie einen, bekommt er die Checkliste.']
+    ]
+  },
+  {
     version: '3.13.4',
     date: '11.11.2026',
     items: [

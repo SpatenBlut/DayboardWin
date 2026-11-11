@@ -4,7 +4,7 @@
 // immer vor dem Erkannten. Gespeichert nur lokal (ticket-status.json, checklist).
 
 import { api } from './api.js'
-import { entryOf, setEntry, dataChanged, NOTEBOOK_STEPS, checklistSummary, isNotebookRequest } from './state.js'
+import { entryOf, setEntry, dataChanged, NOTEBOOK_STEPS, checklistSummary, isNotebookRequest, hasChecklist, markNotebookRequests } from './state.js'
 import { el, fmtShortDate } from './util.js'
 
 export { NOTEBOOK_STEPS, checklistSummary, isNotebookRequest }
@@ -57,7 +57,7 @@ function detect (t) {
  * ist – auch ein bewusst wieder entferntes Häkchen. true, wenn sich etwas änderte.
  */
 export function applyDetected (t) {
-  if (!isNotebookRequest(t)) return false
+  if (!hasChecklist(t.key)) return false
   const list = { ...checklistOf(t.key) }
   let changed = false
   for (const [id, { why, at }] of Object.entries(detect(t))) {
@@ -68,6 +68,48 @@ export function applyDetected (t) {
   }
   if (changed) setEntry(t.key, { checklist: list })
   return changed
+}
+
+/* ------------------------------------------------- ki liest das ticket */
+
+let aiRunning = false
+let aiPausedUntil = 0
+
+/**
+ * Tickets, die nicht schon am Titel als Notebook-Antrag erkennbar sind, liest die
+ * Ticket-KI ganz (Antrag, Beschreibung, Kommentare) und sagt ja oder nein – einmal
+ * je Ticket, höchstens 10 pro Abruf, nacheinander im Hintergrund. Was ich von Hand
+ * per Rechtsklick setze, fragt sie nicht mehr. Klappt die KI nicht, 30 Minuten Pause.
+ */
+export async function checkNotebooksWithAi (issues) {
+  if (aiRunning || Date.now() < aiPausedUntil) return
+  const todo = (issues || []).filter((i) => {
+    const e = entryOf(i.key)
+    return !e.checklist && e.notebook === undefined && !e.notebookAi
+  })
+  if (!todo.length) return
+  aiRunning = true
+  try {
+    for (const issue of todo.slice(0, 10)) {
+      try {
+        const res = await api.ticketAiIsNotebook(issue.key)
+        if (!res?.ok) throw new Error(res?.error || 'keine Antwort')
+        // Inzwischen von Hand entschieden? Dann gilt das.
+        if (entryOf(issue.key).notebook !== undefined) continue
+        setEntry(issue.key, { notebookAi: res.notebook ? 'yes' : 'no' })
+        if (res.notebook) {
+          markNotebookRequests([issue])
+          dataChanged()
+        }
+      } catch (err) {
+        api.log(`ki notebook-antrag ${issue.key} FEHLER: ${err.message}`)
+        aiPausedUntil = Date.now() + 30 * 60_000
+        break
+      }
+    }
+  } finally {
+    aiRunning = false
+  }
 }
 
 /* -------------------------------------------------------------- mail */

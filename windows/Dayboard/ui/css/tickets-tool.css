@@ -135,10 +135,17 @@
 /* Unter dem Kopf steht schon dessen Linie – keine zweite direkt darunter. */
 .tt-head + .tt-row { margin-top: 4px; }
 .tt-list .tt-head + .tt-row:not(.selected):not(:hover) { box-shadow: none; }
-/* In der Queue keine Spalte „Jira-Status“. Schmaler als 1480 px ist sie ohnehin ausgeblendet. */
+/* In der Queue keine Spalten „Bearbeiter“ (4) und „Jira-Status“ (5) – dort nicht von Belang. */
+.tt-list.is-queue .tt-row > :nth-child(4),
+.tt-list.is-queue .tt-row > :nth-child(5) { display: none; }
 @container (min-width: 1481px) {
-  .tt-list.no-jira-status .tt-row { grid-template-columns: 112px minmax(220px, 2.6fr) minmax(110px, 1fr) minmax(100px, 0.9fr) 130px 150px minmax(130px, 1.3fr) 76px 64px 92px; }
-  .tt-list.no-jira-status .tt-row > :nth-child(5) { display: none; }
+  .tt-list.is-queue .tt-row { grid-template-columns: 112px minmax(220px, 2.6fr) minmax(110px, 1fr) 130px 150px minmax(130px, 1.3fr) 76px 64px 92px; }
+}
+@container (max-width: 1480px) and (min-width: 1181px) {
+  .tt-list.is-queue .tt-row { grid-template-columns: 108px minmax(200px, 2.4fr) minmax(100px, 1fr) 124px 148px minmax(120px, 1.3fr) 70px 86px; }
+}
+@container (max-width: 1180px) and (min-width: 881px) {
+  .tt-list.is-queue .tt-row { grid-template-columns: 104px minmax(170px, 2.2fr) 118px 144px minmax(100px, 1.1fr) 82px; }
 }
 
 .tt-head {

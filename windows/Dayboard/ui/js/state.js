@@ -160,14 +160,31 @@ export const hasChecklist = (key) => !!entryOf(key).checklist
 export function markNotebookRequests (issues) {
   let changed = false
   for (const issue of issues || []) {
-    if (!isNotebookRequest(issue)) continue
     const entry = entryOf(issue.key)
+    // notebook: false – von Hand ausgeschaltet, dann bleibt es aus.
+    if (entry.notebook === false) continue
+    if (!entry.checklist && !isNotebookRequest(issue) && entry.notebookAi !== 'yes') continue
     if (entry.checklist && !entry.notes?.length) continue
     state.ticketStatus[issue.key] = { ...entry, checklist: entry.checklist || {}, notes: [] }
     changed = true
   }
   if (changed) saveTicketStatus()
   return changed
+}
+
+/**
+ * Von Hand (Rechtsklick in der Liste): Ticket ist ein Notebook-Antrag oder nicht.
+ * Ein: Checkliste, Notizen fallen weg. Aus: Checkliste weg, Titel und KI zählen nicht mehr.
+ */
+export function setNotebook (key, on) {
+  const entry = entryOf(key)
+  if (on) setEntry(key, { notebook: true, checklist: entry.checklist || {}, notes: [] })
+  else {
+    const { checklist: _gone, ...rest } = entry
+    state.ticketStatus[key] = { ...rest, notebook: false }
+    saveTicketStatus()
+  }
+  dataChanged()
 }
 
 function copyNewest (entry) {
@@ -186,7 +203,7 @@ export function saveTicketStatus () {
       delete value.aiSummary
       delete value.aiSummaryAt
     }
-    if (!value.status && !value.notes?.length && !value.checklist && !value.aiSummary && !value.read) delete state.ticketStatus[key]
+    if (!value.status && !value.notes?.length && !value.checklist && value.notebook === undefined && !value.notebookAi && !value.aiSummary && !value.read) delete state.ticketStatus[key]
   }
   return guarded('Ticket-Status', () => api.setTicketStatus(state.ticketStatus))
 }

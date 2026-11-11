@@ -125,6 +125,7 @@ export const api = {
   ticketAiBridgeAnswer: (answer, question, options) => call('ticketai.bridgeAnswer', answer, question, options || {}),
   ticketAiSummary: (key) => callAi('ticketai.summary', key),
   ticketAiNote: (key) => callAi('ticketai.note', key),
+  ticketAiIsNotebook: (key) => callAi('ticketai.isNotebook', key),
   ticketAiTasks: (input) => callAi('ticketai.tasks', input),
   ticketAiChatList: () => call('ticketai.chatList'),
   ticketAiChatGet: (id) => call('ticketai.chatGet', id),
