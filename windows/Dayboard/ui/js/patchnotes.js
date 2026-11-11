@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.13.4',
+    date: '11.11.2026',
+    items: [
+      ['Notebook-Anträge ohne Notizen', 'Bei „New notebook request“ gibt es nur noch die Checkliste: Im Ticket fehlt der Notizbereich, das Status-Menü hat kein Notizfeld, und die Ticket-KI schreibt dort keine Notizen mehr. Notizen, die schon in solchen Tickets standen, sind weg.']
+    ]
+  },
+  {
     version: '3.13.3',
     date: '11.11.2026',
     items: [

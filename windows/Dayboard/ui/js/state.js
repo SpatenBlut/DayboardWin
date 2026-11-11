@@ -147,6 +147,29 @@ function summaryOf (checklist) {
   return `${done}/${NOTEBOOK_STEPS.length} · ${next ? `als Nächstes: ${next.label}` : 'alles erledigt'}`
 }
 
+/** Die Notebook-Anträge heissen immer gleich. */
+export const isNotebookRequest = (issue) => /\bnew\s+notebook\s+request\b/i.test(issue?.summary || '')
+
+/** Ticket mit Checkliste: dort gibt es keine Notizen. */
+export const hasChecklist = (key) => !!entryOf(key).checklist
+
+/**
+ * Notebook-Anträge bekommen ihre Checkliste, sobald sie auftauchen – und keine
+ * Notizen: Was schon dastand, fällt weg, neue nimmt der HUB nicht an.
+ */
+export function markNotebookRequests (issues) {
+  let changed = false
+  for (const issue of issues || []) {
+    if (!isNotebookRequest(issue)) continue
+    const entry = entryOf(issue.key)
+    if (entry.checklist && !entry.notes?.length) continue
+    state.ticketStatus[issue.key] = { ...entry, checklist: entry.checklist || {}, notes: [] }
+    changed = true
+  }
+  if (changed) saveTicketStatus()
+  return changed
+}
+
 function copyNewest (entry) {
   // Mit Checkliste zeigt die Kurzanzeige ihren Stand statt der neuesten Notiz.
   entry.note = entry.checklist ? summaryOf(entry.checklist) : entry.notes?.at(-1)?.text || ''
@@ -212,7 +235,7 @@ export const notesOf = (key) => entryOf(key).notes || []
 /** Neue Notiz, by: 'me' oder 'ai'. Eine Notiz der KI überschreibt nie eine eigene. */
 export function addNote (key, text, by = 'me') {
   const clean = (text || '').trim()
-  if (!clean) return null
+  if (!clean || hasChecklist(key)) return null
   return changeEntry(key, { notes: [...notesOf(key), { id: noteId(), text: clean, by, at: new Date().toISOString() }] })
 }
 
@@ -235,6 +258,7 @@ export const ownNoteOf = (key) => [...notesOf(key)].reverse().find((n) => n.by !
  * Notizen der KI bleiben unberührt.
  */
 export function setOwnNote (key, text) {
+  if (hasChecklist(key)) return null
   const clean = (text || '').trim()
   const own = ownNoteOf(key)
   const others = notesOf(key).filter((n) => n !== own)

@@ -6,7 +6,7 @@
 // der Ticket-KI; gesendet wird nur, was hier jemand von Hand abschickt.
 
 import { api } from './api.js'
-import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged } from './state.js'
+import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged, markNotebookRequests } from './state.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
 import { onView, currentView, showView } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
@@ -78,6 +78,7 @@ async function load ({ quiet = false } = {}) {
     const res = await api.ticketsList(view.query ? 'search' : view.mode, view.query)
     if (res.ok) {
       view.items = res.items
+      markNotebookRequests(res.items)
       view.total = res.total || res.items.length
       view.error = ''
       view.loadedAt = Date.now()
@@ -933,10 +934,10 @@ function renderDetail () {
 
     body.append(meta, summarySection(t.key))
     if (isNotebookRequest(t)) {
-      // Notebook-Antrag: Checkliste statt Notizen; ältere Notizen bleiben darunter sichtbar.
+      // Notebook-Antrag: nur die Checkliste, keine Notizen.
+      markNotebookRequests([t])
       if (applyDetected(t)) renderList()
       body.appendChild(checklistSection(t, renderList))
-      if (notesOf(t.key).length) body.appendChild(notesSection(t.key, renderList))
     } else {
       body.appendChild(notesSection(t.key, renderList))
     }

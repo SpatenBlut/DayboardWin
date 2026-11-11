@@ -4,13 +4,10 @@
 // immer vor dem Erkannten. Gespeichert nur lokal (ticket-status.json, checklist).
 
 import { api } from './api.js'
-import { entryOf, setEntry, dataChanged, NOTEBOOK_STEPS, checklistSummary } from './state.js'
+import { entryOf, setEntry, dataChanged, NOTEBOOK_STEPS, checklistSummary, isNotebookRequest } from './state.js'
 import { el, fmtShortDate } from './util.js'
 
-export { NOTEBOOK_STEPS, checklistSummary }
-
-/** Die Notebook-Anträge heissen immer gleich. */
-export const isNotebookRequest = (issue) => /\bnew\s+notebook\s+request\b/i.test(issue?.summary || '')
+export { NOTEBOOK_STEPS, checklistSummary, isNotebookRequest }
 
 const checklistOf = (key) => entryOf(key).checklist || {}
 

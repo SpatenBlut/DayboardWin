@@ -388,6 +388,8 @@ public static partial class TicketAi
 
     private static List<string> NotesOf(JsonNode? entry)
     {
+        // Notebook-Anträge haben eine Checkliste statt Notizen.
+        if (entry?["checklist"] is JsonObject only) return [ChecklistText(only)];
         var list = entry?["notes"] is JsonArray notes
             ? notes.Select(n => $"{(n.Str("by") == "ai" ? "[AI] " : "")}{TicketMemory.Cut(n.Str("text"), 500)}").Where(n => n.Trim().Length > 0).ToList()
             : entry?["checklist"] is null && entry.Str("note") is { Length: > 0 } note ? [note] : [];

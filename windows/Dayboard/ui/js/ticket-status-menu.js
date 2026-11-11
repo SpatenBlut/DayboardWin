@@ -1,6 +1,6 @@
 // Status-Menü eines Tickets: eigener Status und eigene Notiz.
 
-import { state, entryOf, setEntry, ownStatuses, statusDef, normNote, ownNoteOf, setOwnNote, dataChanged } from './state.js'
+import { state, entryOf, setEntry, ownStatuses, statusDef, normNote, ownNoteOf, setOwnNote, dataChanged, hasChecklist } from './state.js'
 import { api } from './api.js'
 import { el, icon, ICONS, validColor, growToDouble } from './util.js'
 import { openPopover, closePopover } from './popover.js'
@@ -25,7 +25,7 @@ export function flushPendingNote () {
 function aiStatusHints (key) {
   const byNote = new Map()
   for (const [k, e] of Object.entries(state.ticketStatus)) {
-    if (k === key || !e?.status || !e.note) continue
+    if (k === key || !e?.status || !e.note || e.checklist) continue
     const n = normNote(e.note)
     if (!byNote.has(n)) byNote.set(n, { note: e.note.trim(), counts: new Map() })
     const counts = byNote.get(n).counts
@@ -142,8 +142,11 @@ export function openStatusMenu (anchor, key, onClose) {
   })
   menu.appendChild(aiRow)
 
+  // Notebook-Anträge: Checkliste im Ticket statt Notiz.
+  let note = null
+  if (!hasChecklist(key)) {
   menu.appendChild(el('div', 'sm-label', 'Meine Notiz'))
-  const note = el('textarea', 'status-note')
+  note = el('textarea', 'status-note')
   note.rows = 2
   note.placeholder = 'Notiz … (alle Notizen stehen im Ticket)'
   note.value = ownNoteOf(key)?.text || ''
@@ -169,6 +172,7 @@ export function openStatusMenu (anchor, key, onClose) {
   })
   menu.appendChild(note)
   growToDouble(note)
+  }
 
   const foot = el('div', 'sm-foot')
   const done = el('button', 'btn btn-primary sm-done', 'Fertig')
@@ -189,5 +193,5 @@ export function openStatusMenu (anchor, key, onClose) {
       onClose?.()
     }
   })
-  setTimeout(() => note.focus(), 30)
+  setTimeout(() => note?.focus(), 30)
 }

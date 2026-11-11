@@ -51,8 +51,8 @@ function applyAction (action) {
   const now = new Date().toISOString()
   switch (action.type) {
     case 'note':
-      addNote(action.ticket, action.text, 'ai')
-      return `Notiz bei ${action.ticket}`
+      // Notebook-Anträge haben eine Checkliste statt Notizen.
+      return addNote(action.ticket, action.text, 'ai') ? `Notiz bei ${action.ticket}` : `Keine Notiz bei ${action.ticket} (Checkliste)`
     case 'summary':
       setEntry(action.ticket, { aiSummary: action.text, aiSummaryAt: now })
       return `Zusammenfassung bei ${action.ticket}`
