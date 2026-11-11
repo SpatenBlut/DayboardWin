@@ -324,12 +324,37 @@ button.tt-th:hover,
   outline: none;
 }
 .tt-note-input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
-.tt-check-list { display: flex; flex-direction: column; gap: 2px; }
-.tt-check { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; font-size: 12.5px; cursor: pointer; }
+.tt-check-progress { height: 4px; border-radius: 4px; background: var(--line-soft); overflow: hidden; margin: 2px 0 8px; }
+.tt-check-progress > span { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width .25s ease; }
+.tt-check-list { display: flex; flex-direction: column; position: relative; }
+/* Verbindungslinie zwischen den Punkten, wie ein Ablauf */
+.tt-check-list::before { content: ''; position: absolute; left: 18px; top: 16px; bottom: 16px; width: 2px; background: var(--line); border-radius: 2px; }
+.tt-check { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 9px; font-size: 12.5px; cursor: pointer; transition: background .12s; }
 .tt-check:hover { background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
-.tt-check input { margin: 0; accent-color: var(--accent); cursor: pointer; }
-.tt-check.done .tt-check-label { color: var(--muted); text-decoration: line-through; }
-.tt-check-auto { font-size: 11px; color: #c79bff; cursor: help; }
+.tt-check input {
+  appearance: none; -webkit-appearance: none;
+  position: relative; z-index: 1; flex: none;
+  width: 20px; height: 20px; margin: 0;
+  border-radius: 50%; border: 2px solid color-mix(in srgb, var(--muted) 60%, var(--line));
+  background: var(--panel); cursor: pointer;
+  display: grid; place-content: center;
+  transition: background .15s, border-color .15s, box-shadow .15s, transform .1s;
+}
+.tt-check input::before {
+  content: ''; width: 11px; height: 11px; background: var(--on-accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.3l2.6 2.6L10 3.4' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.3l2.6 2.6L10 3.4' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform: scale(0); transition: transform .15s ease;
+}
+.tt-check:hover input { border-color: var(--accent); }
+.tt-check input:active { transform: scale(.9); }
+.tt-check input:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.tt-check input:checked { background: var(--green); border-color: var(--green); }
+.tt-check input:checked::before { transform: scale(1); }
+.tt-check.next input { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.tt-check.next .tt-check-label { font-weight: 600; }
+.tt-check.done .tt-check-label { color: var(--muted); }
+.tt-check-auto { font-size: 10.5px; color: #c79bff; cursor: help; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, #c79bff 14%, transparent); }
 .tt-check-when { font-size: 11px; }
 .tt-check-mail { margin-left: auto; font-size: 11.5px; }
 .tt-note-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }

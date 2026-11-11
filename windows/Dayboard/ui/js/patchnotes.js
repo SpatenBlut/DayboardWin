@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.3',
+    date: '11.11.2026',
+    items: [
+      ['Schönere Checkliste', 'Die Schritte der Notebook-Checkliste sind runde Haken auf einer Linie, wie ein Ablauf. Erledigtes wird grün, der nächste offene Schritt ist hervorgehoben, und ein Balken oben zeigt den Fortschritt. „Erkannt“ steht als kleines Etikett daneben.']
+    ]
+  },
+  {
     version: '3.14.2',
     date: '11.11.2026',
     items: [

@@ -176,11 +176,16 @@ export function checklistSection (t, changed = () => {}) {
     const head = el('div', 'tt-notes-head')
     head.append(el('h3', null, `Checkliste (${done}/${NOTEBOOK_STEPS.length})`),
       el('span', 'tt-notes-info', 'Bis „angekommen“ erkennt der HUB einiges selbst – von Hand Gesetztes gilt immer'))
+    const bar = el('div', 'tt-check-progress')
+    const fill = el('span')
+    fill.style.width = `${Math.round(done / NOTEBOOK_STEPS.length * 100)}%`
+    bar.appendChild(fill)
 
     const rows = el('div', 'tt-check-list')
+    const next = NOTEBOOK_STEPS.find((s) => !list[s.id]?.done)?.id
     for (const step of NOTEBOOK_STEPS) {
       const item = list[step.id]
-      const row = el('label', `tt-check${item?.done ? ' done' : ''}`)
+      const row = el('label', `tt-check${item?.done ? ' done' : ''}${step.id === next ? ' next' : ''}`)
       const box = el('input')
       box.type = 'checkbox'
       box.checked = !!item?.done
@@ -207,7 +212,7 @@ export function checklistSection (t, changed = () => {}) {
       }
       rows.appendChild(row)
     }
-    section.replaceChildren(head, rows)
+    section.replaceChildren(head, bar, rows)
   }
   paint()
   return section
