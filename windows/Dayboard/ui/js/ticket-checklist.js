@@ -1,0 +1,164 @@
+// Checkliste für „New notebook request“: statt Notizen die festen Schritte vom
+// Lifecycle bis zur Rückgabe des alten Geräts. Die ersten Schritte erkennt der HUB
+// selbst aus dem Ticket (Freigabe, Kommentare); was ich von Hand setze, gilt
+// immer vor dem Erkannten. Gespeichert nur lokal (ticket-status.json, checklist).
+
+import { api } from './api.js'
+import { entryOf, setEntry, dataChanged, NOTEBOOK_STEPS, checklistSummary } from './state.js'
+import { el, fmtShortDate } from './util.js'
+
+export { NOTEBOOK_STEPS, checklistSummary }
+
+/** Die Notebook-Anträge heissen immer gleich. */
+export const isNotebookRequest = (issue) => /\bnew\s+notebook\s+request\b/i.test(issue?.summary || '')
+
+const checklistOf = (key) => entryOf(key).checklist || {}
+
+function setStep (key, id, value) {
+  const list = { ...checklistOf(key), [id]: value }
+  setEntry(key, { checklist: list })
+}
+
+/* ----------------------------------------------------------- erkennen */
+
+const THOMAS = /von\s*allmen/i
+
+/**
+ * Was sich aus dem Ticket ablesen lässt: id → { why, at }. Nur Schritte bis
+ * „angekommen“; Aufsetzen, Abholen und Rückgabe bleiben von Hand.
+ */
+function detect (t) {
+  const found = {}
+  const comments = t.comments || []
+  const fromComment = (c) => ({ why: `Kommentar von ${c.author || 'unbekannt'}: ${(c.body || '').trim().slice(0, 120)}`, at: c.created })
+
+  const last = t.approvals?.at(-1)
+  if (last?.decision === 'approved') {
+    const by = last.approvers.filter((a) => a.decision === 'approved').map((a) => a.name).join(', ')
+    found.approved = { why: `Freigabe in Jira${by ? ` von ${by}` : ''}`, at: last.completed || null }
+  }
+
+  const ordered = comments.find((c) =>
+    (THOMAS.test(c.author || '') && /bestellt|\bERP\s*\d+/i.test(c.body || '')) ||
+    (/bestell/i.test(c.body || '') && /thomas/i.test(c.body || '')))
+  if (ordered) found.ordered = fromComment(ordered)
+
+  const arrived = comments.find((c) => THOMAS.test(c.author || '') && /angekommen|geliefert|ist\s+da\b/i.test(c.body || ''))
+  if (arrived) found.arrived = fromComment(arrived)
+
+  const lifecycle = comments.find((c) => c.mine && /lifecycle/i.test(c.body || '') && /erreicht|abgelaufen|vorbei|anspruch/i.test(c.body || ''))
+  if (lifecycle) found.lifecycle = fromComment(lifecycle)
+  // Was schon genehmigt oder bestellt ist, hat die Lifecycle-Prüfung hinter sich.
+  else if (found.ordered) found.lifecycle = { why: 'folgt aus: bei Thomas bestellt', at: found.ordered.at }
+  else if (found.approved) found.lifecycle = { why: 'folgt aus: genehmigt', at: found.approved.at }
+
+  return found
+}
+
+/**
+ * Erkanntes ins Ticket übernehmen. Von Hand Gesetztes (by: 'me') bleibt, wie es
+ * ist – auch ein bewusst wieder entferntes Häkchen. true, wenn sich etwas änderte.
+ */
+export function applyDetected (t) {
+  if (!isNotebookRequest(t)) return false
+  const list = { ...checklistOf(t.key) }
+  let changed = false
+  for (const [id, { why, at }] of Object.entries(detect(t))) {
+    const now = list[id]
+    if (now?.by === 'me' || (now?.done && now.why === why)) continue
+    list[id] = { done: true, by: 'auto', why, at: at || now?.at || new Date().toISOString() }
+    changed = true
+  }
+  if (changed) setEntry(t.key, { checklist: list })
+  return changed
+}
+
+/* -------------------------------------------------------------- mail */
+
+/** Bestell-Mail an Thomas als Entwurf im Mailprogramm – gesendet wird dort von Hand. */
+async function orderMail (t, button) {
+  button.disabled = true
+  let to = (t.participants || []).find((u) => THOMAS.test(u.display || ''))?.email || ''
+  if (!to) {
+    try {
+      const res = await api.ticketUsers(t.key, 'von Allmen')
+      to = res.ok ? (res.users.find((u) => THOMAS.test(u.display || ''))?.email || '') : ''
+    } catch (err) {
+      api.log(`thomas suchen FEHLER: ${err.message}`)
+    }
+  }
+  const field = (re) => (t.fields || []).find((f) => re.test(f.label))?.value?.trim() || ''
+  const lines = [
+    'Hoi Thomas',
+    '',
+    `Kannst du bitte für ${t.reporter || 'den Benutzer'} ein neues Notebook bestellen?`,
+    ''
+  ]
+  const facts = [
+    ['Ticket', `${t.key}${t.url ? ` (${t.url})` : ''}`],
+    ['Benutzer', t.reporter],
+    ['Notebook', field(/notebook\s*type|modell|model/i)],
+    ['Tastatur', field(/keyboard|tastatur/i)],
+    ['Altes Gerät', [field(/device\s*no/i), field(/serial/i)].filter(Boolean).join(' / ')]
+  ].filter(([, v]) => v)
+  for (const [k, v] of facts) lines.push(`${k}: ${v}`)
+  lines.push('', 'Danke und Gruss')
+  try {
+    await api.composeMail(to, `Notebook-Bestellung ${t.key} – ${t.reporter || ''}`.trim(), lines.join('\n'))
+    button.textContent = to ? 'Entwurf geöffnet ✓' : 'Entwurf geöffnet – Thomas nicht gefunden, Empfänger fehlt'
+  } catch (err) {
+    button.textContent = 'Mailprogramm liess sich nicht öffnen'
+    api.log(`bestell-mail ${t.key} FEHLER: ${err.message}`)
+  }
+  button.disabled = false
+}
+
+/* ------------------------------------------------------------ anzeigen */
+
+/** Abschnitt „Checkliste“ im Ticket. changed: nach jeder Änderung (z. B. die Liste neu zeichnen). */
+export function checklistSection (t, changed = () => {}) {
+  const section = el('section', 'tt-section tt-checklist')
+  const key = t.key
+
+  const paint = () => {
+    const list = checklistOf(key)
+    const done = NOTEBOOK_STEPS.filter((s) => list[s.id]?.done).length
+    const head = el('div', 'tt-notes-head')
+    head.append(el('h3', null, `Checkliste (${done}/${NOTEBOOK_STEPS.length})`),
+      el('span', 'tt-notes-info', 'Bis „angekommen“ erkennt der HUB einiges selbst – von Hand Gesetztes gilt immer'))
+
+    const rows = el('div', 'tt-check-list')
+    for (const step of NOTEBOOK_STEPS) {
+      const item = list[step.id]
+      const row = el('label', `tt-check${item?.done ? ' done' : ''}`)
+      const box = el('input')
+      box.type = 'checkbox'
+      box.checked = !!item?.done
+      box.addEventListener('change', () => {
+        setStep(key, step.id, { done: box.checked, by: 'me', at: new Date().toISOString() })
+        paint()
+        changed()
+        dataChanged()
+      })
+      row.append(box, el('span', 'tt-check-label', step.label))
+      if (item?.done && item.by === 'auto') {
+        const auto = el('span', 'tt-check-auto', '✦ erkannt')
+        auto.title = item.why || 'Vom HUB erkannt'
+        row.appendChild(auto)
+      }
+      const when = item?.done && item.at ? new Date(item.at) : null
+      if (when && !Number.isNaN(when.getTime())) row.appendChild(el('span', 'tt-muted tt-check-when', fmtShortDate(when)))
+      if (step.id === 'ordered' && !item?.done) {
+        const mail = el('button', 'link-btn tt-check-mail', 'Bestell-Mail an Thomas')
+        mail.type = 'button'
+        mail.title = 'Öffnet einen Entwurf im Mailprogramm (Modell, Tastatur, altes Gerät aus dem Antrag) – du sendest selbst'
+        mail.addEventListener('click', (e) => { e.preventDefault(); orderMail(t, mail) })
+        row.appendChild(mail)
+      }
+      rows.appendChild(row)
+    }
+    section.replaceChildren(head, rows)
+  }
+  paint()
+  return section
+}

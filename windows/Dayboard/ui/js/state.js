@@ -125,8 +125,31 @@ export function normalizeTicketStatus (raw) {
   return out
 }
 
+/** Checkliste der Notebook-Anträge (ticket-checklist.js); hier, weil note sie mitführt. */
+export const NOTEBOOK_STEPS = [
+  { id: 'lifecycle', label: 'Notebook aus dem Lifecycle' },
+  { id: 'approved', label: 'Genehmigt' },
+  { id: 'ordered', label: 'Bei Thomas bestellt' },
+  { id: 'arrived', label: 'Notebook angekommen' },
+  { id: 'setup', label: 'Notebook aufgesetzt' },
+  { id: 'pickedUp', label: 'Abgeholt' },
+  { id: 'returned', label: 'Altes zurück erhalten' }
+]
+
+/** Kurzform für Liste, Desktop und KI: „3/7 · als Nächstes: Notebook angekommen“. */
+export function checklistSummary (key) {
+  return summaryOf(entryOf(key).checklist)
+}
+
+function summaryOf (checklist) {
+  const done = NOTEBOOK_STEPS.filter((s) => checklist?.[s.id]?.done).length
+  const next = NOTEBOOK_STEPS.find((s) => !checklist?.[s.id]?.done)
+  return `${done}/${NOTEBOOK_STEPS.length} · ${next ? `als Nächstes: ${next.label}` : 'alles erledigt'}`
+}
+
 function copyNewest (entry) {
-  entry.note = entry.notes?.at(-1)?.text || ''
+  // Mit Checkliste zeigt die Kurzanzeige ihren Stand statt der neuesten Notiz.
+  entry.note = entry.checklist ? summaryOf(entry.checklist) : entry.notes?.at(-1)?.text || ''
 }
 
 export const entryOf = (key) => state.ticketStatus[key] || { status: null, note: '', notes: [] }
@@ -140,7 +163,7 @@ export function saveTicketStatus () {
       delete value.aiSummary
       delete value.aiSummaryAt
     }
-    if (!value.status && !value.notes?.length && !value.aiSummary && !value.read) delete state.ticketStatus[key]
+    if (!value.status && !value.notes?.length && !value.checklist && !value.aiSummary && !value.read) delete state.ticketStatus[key]
   }
   return guarded('Ticket-Status', () => api.setTicketStatus(state.ticketStatus))
 }

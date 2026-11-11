@@ -169,6 +169,10 @@ public sealed class Bridge
             case "ticket.openInBrowser":
                 Browser.Open(ArgStr(args, 0));
                 return null;
+            case "mail.compose":
+                // Nur ein Entwurf im Mailprogramm – gesendet wird dort von Hand.
+                Browser.ComposeMail(ArgStr(args, 0), ArgStr(args, 1), ArgStr(args, 2));
+                return null;
 
             case "clipboard.write":
                 Clipboard.SetText(ArgStr(args, 0));

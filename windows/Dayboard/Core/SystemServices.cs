@@ -82,6 +82,26 @@ public static class Browser
     }
 
     /// <summary>
+    /// Öffnet einen Mail-Entwurf (mailto:) im Standard-Mailprogramm, meist Outlook.
+    /// Es wird nichts gesendet – Empfänger, Betreff und Text stehen nur vorausgefüllt da.
+    /// </summary>
+    public static void ComposeMail(string? to, string? subject, string? body)
+    {
+        var address = (to ?? "").Trim();
+        if (address.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(address, @"^[^\s@,;?&]+@[^\s@,;?&]+$")) address = "";
+        var url = $"mailto:{Uri.EscapeDataString(address).Replace("%40", "@")}" +
+            $"?subject={Uri.EscapeDataString(subject ?? "")}&body={Uri.EscapeDataString(body ?? "")}";
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception err)
+        {
+            Log.Line($"mail-entwurf konnte nicht geöffnet werden: {err.Message}");
+        }
+    }
+
+    /// <summary>
     /// Links aus der Websuche: in Firefox, damit der Browser für Tickets (oft Brave) unberührt bleibt.
     /// Ohne Firefox im Standardbrowser von Windows.
     /// </summary>

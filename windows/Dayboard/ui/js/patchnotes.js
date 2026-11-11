@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.13.3',
+    date: '11.11.2026',
+    items: [
+      ['Checkliste für Notebook-Anträge', 'Tickets „New notebook request“ haben im Werkzeug „Tickets“ statt Notizen eine Checkliste: Lifecycle, genehmigt, bei Thomas bestellt, angekommen, aufgesetzt, abgeholt, altes zurück. In der Liste steht in der Spalte „Notiz“, wie weit das Ticket ist und was als Nächstes kommt. Ältere Notizen bleiben darunter sichtbar.'],
+      ['Einiges hakt der HUB selbst ab', 'Beim Öffnen des Tickets erkennt der HUB die Freigabe in Jira, eine Bestellung (Thomas schreibt „bestellt“ oder eine ERP-Nummer, oder ein Kommentar nennt Bestellung und Thomas) und eine Lieferung, die Thomas im Ticket meldet. Erkanntes ist mit ✦ markiert, der Grund steht im Tooltip. Was du von Hand setzt oder entfernst, gilt immer.'],
+      ['Bestell-Mail an Thomas', 'Neben „Bei Thomas bestellt“ öffnet ein Klick einen Mail-Entwurf an Thomas mit Benutzer, Ticket, Modell, Tastatur und altem Gerät aus dem Antrag. Gesendet wird nichts – du schickst die Mail selbst ab.']
+    ]
+  },
+  {
     version: '3.13.2',
     date: '10.11.2026',
     items: [

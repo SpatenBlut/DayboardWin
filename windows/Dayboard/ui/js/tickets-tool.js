@@ -13,6 +13,7 @@ import { statusChip, prioClass, openTicket } from './tickets.js'
 import { isPopoverOpen } from './popover.js'
 import { initSegmented } from './segmented.js'
 import { notesSection } from './ticket-notes.js'
+import { checklistSection, applyDetected, isNotebookRequest, checklistSummary } from './ticket-checklist.js'
 import { openInTicketAi } from './ticket-ai.js'
 
 const MODES = [
@@ -237,7 +238,7 @@ function matchesFilter (issue) {
   const terms = view.filter.toLocaleLowerCase('de-CH').split(/\s+/).filter(Boolean)
   if (!terms.length) return true
   const entry = entryOf(issue.key)
-  const text = [issue.key, issue.summary, issue.reporter, issue.assignee, issue.status, issue.type, ...notesOf(issue.key).map((n) => n.text),
+  const text = [issue.key, issue.summary, issue.reporter, issue.assignee, issue.status, issue.type, ...notesOf(issue.key).map((n) => n.text), isNotebookRequest(issue) ? checklistSummary(issue.key) : '',
     statusDef(entry.status)?.label].filter(Boolean).join(' ').toLocaleLowerCase('de-CH')
   return terms.every((t) => text.includes(t))
 }
@@ -267,6 +268,12 @@ function shortDate (iso) {
 
 function noteCell (issue) {
   const cell = el('span', 'tt-note')
+  if (isNotebookRequest(issue)) {
+    const text = `☑ ${checklistSummary(issue.key)}`
+    cell.appendChild(el('span', null, text))
+    cell.title = `Checkliste: ${text}`
+    return cell
+  }
   const notes = notesOf(issue.key)
   const newest = notes.at(-1)
   if (!newest) return cell
@@ -924,7 +931,15 @@ function renderDetail () {
     const desc = el('section', 'tt-section')
     desc.append(el('h3', null, 'Beschreibung'), richText(t.description || 'Keine Beschreibung.'))
 
-    body.append(meta, summarySection(t.key), notesSection(t.key, renderList))
+    body.append(meta, summarySection(t.key))
+    if (isNotebookRequest(t)) {
+      // Notebook-Antrag: Checkliste statt Notizen; ältere Notizen bleiben darunter sichtbar.
+      if (applyDetected(t)) renderList()
+      body.appendChild(checklistSection(t, renderList))
+      if (notesOf(t.key).length) body.appendChild(notesSection(t.key, renderList))
+    } else {
+      body.appendChild(notesSection(t.key, renderList))
+    }
     if (t.approvals?.length) {
       view.approvals.set(t.key, t.approvals) // Liste gleich mitaktualisieren
       body.appendChild(approvalSection(t.approvals))

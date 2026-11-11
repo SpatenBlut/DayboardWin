@@ -276,6 +276,14 @@ button.tt-th:hover,
   outline: none;
 }
 .tt-note-input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.tt-check-list { display: flex; flex-direction: column; gap: 2px; }
+.tt-check { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; font-size: 12.5px; cursor: pointer; }
+.tt-check:hover { background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+.tt-check input { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.tt-check.done .tt-check-label { color: var(--muted); text-decoration: line-through; }
+.tt-check-auto { font-size: 11px; color: #c79bff; cursor: help; }
+.tt-check-when { font-size: 11px; }
+.tt-check-mail { margin-left: auto; font-size: 11.5px; }
 .tt-note-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .tt-note-list:empty { display: none; }
 .tt-note-item { padding: 7px 10px; border-radius: 9px; border-left: 3px solid var(--line); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }

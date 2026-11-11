@@ -388,9 +388,25 @@ public static partial class TicketAi
 
     private static List<string> NotesOf(JsonNode? entry)
     {
-        if (entry?["notes"] is JsonArray notes)
-            return notes.Select(n => $"{(n.Str("by") == "ai" ? "[AI] " : "")}{TicketMemory.Cut(n.Str("text"), 500)}").Where(n => n.Trim().Length > 0).ToList();
-        return entry.Str("note") is { Length: > 0 } note ? [note] : [];
+        var list = entry?["notes"] is JsonArray notes
+            ? notes.Select(n => $"{(n.Str("by") == "ai" ? "[AI] " : "")}{TicketMemory.Cut(n.Str("text"), 500)}").Where(n => n.Trim().Length > 0).ToList()
+            : entry?["checklist"] is null && entry.Str("note") is { Length: > 0 } note ? [note] : [];
+        if (entry?["checklist"] is JsonObject checklist) list.Add(ChecklistText(checklist));
+        return list;
+    }
+
+    /// <summary>Schritte der Notebook-Checkliste (ticket-checklist.js) in der Reihenfolge des Ablaufs.</summary>
+    private static readonly (string Id, string Label)[] NotebookSteps =
+    [
+        ("lifecycle", "old notebook out of lifecycle"), ("approved", "approved"), ("ordered", "ordered from Thomas"),
+        ("arrived", "notebook arrived"), ("setup", "notebook set up"), ("pickedUp", "picked up by user"), ("returned", "old notebook returned")
+    ];
+
+    private static string ChecklistText(JsonObject checklist)
+    {
+        var done = NotebookSteps.Where(s => checklist[s.Id].Bool(false, "done")).Select(s => s.Label).ToList();
+        var open = NotebookSteps.Where(s => !checklist[s.Id].Bool(false, "done")).Select(s => s.Label).ToList();
+        return $"Checklist new notebook: done: {(done.Count > 0 ? string.Join(", ", done) : "nothing")}; open: {(open.Count > 0 ? string.Join(", ", open) : "nothing")}";
     }
 
     /* ------------------------------------------------------------- aktionen */
