@@ -212,6 +212,26 @@ public static class TicketArchive
     public static void MarkAsked(string key) => Update(key, entry => entry["asked"] = DateTimeOffset.Now.ToString("o"));
 
     /// <summary>
+    /// Gelöste Tickets, in denen von mir etwas steht (Kommentar oder Erklärung) und aus denen die KI
+    /// noch keinen Lösungsweg gezogen hat – die neuesten zuerst.
+    /// </summary>
+    public static List<string> ToLearn(int count)
+    {
+        lock (IndexGate)
+        {
+            return Tickets(Store.ReadObject(IndexFile))
+                .Where(t => t.Value.Str("resolved").Length > 0 && t.Value.Str("learned").Length == 0
+                    && (t.Value.Bool(false, "documented") || t.Value.Str("explained").Length > 0))
+                .OrderByDescending(t => t.Value.Str("resolved"), StringComparer.Ordinal)
+                .Take(count)
+                .Select(t => t.Key)
+                .ToList();
+        }
+    }
+
+    public static void MarkLearned(string key) => Update(key, entry => entry["learned"] = DateTimeOffset.Now.ToString("o"));
+
+    /// <summary>
     /// Deine Antwort auf eine Lernfrage in die Notiz des Tickets schreiben. Gibt es die
     /// Notiz noch nicht, wird der Verlauf zuerst abgelegt.
     /// </summary>
@@ -241,5 +261,18 @@ public static class TicketArchive
         TicketVault.WriteAi(note, entry.ToString(), append: true);
         Update(key, e => e["explained"] = DateTimeOffset.Now.ToString("o"));
         Log.Line($"ticket-archiv: Erklärung zu {key} gespeichert");
+        // Im Hintergrund: Was davon ein wiederverwendbarer Lösungsweg ist, kommt nach AI/solutions.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await TicketAi.LearnSolution(key, said);
+                MarkLearned(key);
+            }
+            catch (Exception err)
+            {
+                Log.Line($"ki lösungsweg {key} FEHLER: {err.Message}");
+            }
+        });
     }
 }

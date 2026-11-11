@@ -4,7 +4,7 @@
 // immer vor dem Erkannten. Gespeichert nur lokal (ticket-status.json, checklist).
 
 import { api } from './api.js'
-import { entryOf, setEntry, dataChanged, NOTEBOOK_STEPS, checklistSummary, isNotebookRequest, hasChecklist, markNotebookRequests } from './state.js'
+import { state, entryOf, setEntry, saveTicketStatus, dataChanged, NOTEBOOK_STEPS, checklistSummary, isNotebookRequest, hasChecklist, markNotebookRequests } from './state.js'
 import { el, fmtShortDate } from './util.js'
 
 export { NOTEBOOK_STEPS, checklistSummary, isNotebookRequest }
@@ -72,6 +72,8 @@ export function applyDetected (t) {
 
 /* ------------------------------------------------- ki liest das ticket */
 
+// Steigt, wenn die Anweisung an die KI besser wird – dann prüft sie ihre früheren Entscheide neu.
+const NOTEBOOK_AI_VERSION = 2
 let aiRunning = false
 let aiPausedUntil = 0
 
@@ -85,7 +87,10 @@ export async function checkNotebooksWithAi (issues) {
   if (aiRunning || Date.now() < aiPausedUntil) return
   const todo = (issues || []).filter((i) => {
     const e = entryOf(i.key)
-    return !e.checklist && e.notebook === undefined && !e.notebookAi
+    if (e.notebook !== undefined || isNotebookRequest(i)) return false // von Hand entschieden oder am Titel klar
+    if (!e.notebookAi) return !e.checklist
+    // Mit einer älteren Anweisung entschieden: noch einmal prüfen (z. B. Docking-Station fälschlich als Notebook).
+    return e.notebookAiV !== NOTEBOOK_AI_VERSION
   })
   if (!todo.length) return
   aiRunning = true
@@ -96,11 +101,17 @@ export async function checkNotebooksWithAi (issues) {
         if (!res?.ok) throw new Error(res?.error || 'keine Antwort')
         // Inzwischen von Hand entschieden? Dann gilt das.
         if (entryOf(issue.key).notebook !== undefined) continue
-        setEntry(issue.key, { notebookAi: res.notebook ? 'yes' : 'no' })
+        const entry = entryOf(issue.key)
         if (res.notebook) {
+          setEntry(issue.key, { notebookAi: 'yes', notebookAiV: NOTEBOOK_AI_VERSION })
           markNotebookRequests([issue])
-          dataChanged()
+        } else {
+          // Nein: Eine Checkliste, die nur von der KI kam, fällt wieder weg.
+          const { checklist: _gone, ...rest } = entry
+          state.ticketStatus[issue.key] = { ...(entry.notebookAi === 'yes' ? rest : entry), notebookAi: 'no', notebookAiV: NOTEBOOK_AI_VERSION }
+          saveTicketStatus()
         }
+        dataChanged()
       } catch (err) {
         api.log(`ki notebook-antrag ${issue.key} FEHLER: ${err.message}`)
         aiPausedUntil = Date.now() + 30 * 60_000

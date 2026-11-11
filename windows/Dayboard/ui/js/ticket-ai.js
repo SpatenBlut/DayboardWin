@@ -6,8 +6,9 @@
 // Aus einer Antwort wird nur umgesetzt, was der Host geprüft hat: Lokale Einträge (actions)
 // direkt über applyAction, alles andere (proposals) erst nach einem Klick in der Karte.
 
+import { createTicketPane, makeSplitter } from './ticket-detail.js'
 import { api, on } from './api.js'
-import { state, setEntry, addNote, saveTodos, newTodo, statusDef, dataChanged, ensureDefaults, configSaved } from './state.js'
+import { state, setEntry, addNote, saveTodos, newTodo, statusDef, dataChanged, ensureDefaults, configSaved, markRead } from './state.js'
 import { applyAppearance } from './appearance.js'
 import { $, el, relativeTime } from './util.js'
 import { select } from './settings-parts.js'
@@ -484,12 +485,33 @@ function renderAttached () {
   }
   const btn = box.querySelector('.select-btn')
   if (btn) btn.disabled = !!chat.current || !!bridge
+  syncTicketPane()
+}
+
+/* ------------------------------------------------------- ticket daneben */
+
+// Mit Ticket: Chat links, Ticket rechts (wie im Werkzeug „Tickets“). Ohne Ticket: Chat in voller Breite.
+let ticketPane = null
+// Über den HUB geöffnet: erst die KI allein. Von einem Ticket oder einer Lernfrage aus: gleich mit Ticket.
+let openingWithTicket = false
+
+function syncTicketPane () {
+  if (!ticketPane) return
+  if (!chat.ticket) {
+    if (ticketPane.key) ticketPane.close()
+    return
+  }
+  if (ticketPane.key === chat.ticket) return
+  const issue = (state.issues || []).find((i) => i.key === chat.ticket) || null
+  if (markRead(issue)) dataChanged()
+  ticketPane.open(chat.ticket, issue)
 }
 
 /** Von aussen (Ticket-Detail): Werkzeug öffnen, Ticket anhängen – in einem neuen Chat, falls das Thema wechselt. */
 export async function openInTicketAi (key) {
   if (chat.messages.length && chat.ticket !== key) await newChat()
   chat.ticket = key
+  openingWithTicket = true
   showView('ticket-ai')
   renderAttached()
   $('ta-input').focus()
@@ -1011,6 +1033,7 @@ function recordAnswer (text) {
  * genaueren Frage der KI. Er wird beim ersten Klick angelegt, danach öffnet derselbe Chat wieder.
  */
 export async function openQuestionChat (todo) {
+  openingWithTicket = true
   showView('ticket-ai')
   if (todo.chat) {
     await openChat(todo.chat)
@@ -1100,6 +1123,16 @@ export function initTicketAi () {
     }
   })
   $('ta-new').addEventListener('click', newChat)
+  ticketPane = createTicketPane($('ta-ticket'), {
+    onClose: () => {
+      chat.ticket = ''
+      renderAttached()
+      $('ta-input').focus()
+    },
+    onChange: dataChanged,
+    onShow: (open) => $('ticket-ai').classList.toggle('with-ticket', open)
+  })
+  makeSplitter($('ta-split'), $('ticket-ai'))
   $('ta-claude').addEventListener('click', startBridge)
   document.addEventListener('keydown', onKey)
 
@@ -1109,6 +1142,9 @@ export function initTicketAi () {
     renderSide()
   }).catch(() => {})
   const activate = () => {
+    // Über den HUB: KI zuerst allein – ein angehängtes Ticket des letzten Chats nicht mitbringen.
+    if (!openingWithTicket && chat.ticket) newChat()
+    openingWithTicket = false
     refresh()
     refreshKnowledge()
     loadList()

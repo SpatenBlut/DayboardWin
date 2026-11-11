@@ -82,14 +82,26 @@
 }
 
 .tt-list { flex: 1; min-width: 0; overflow: auto; padding: 0 6px 6px; container-type: inline-size; }
-.tt-detail { flex: 0 0 min(46%, 760px); display: flex; flex-direction: column; overflow: hidden; animation: tt-in 0.28s var(--ease) both; }
+.tt-detail { flex: 0 0 var(--ticket-split, 50%); min-width: 0; display: flex; flex-direction: column; overflow: hidden; animation: tt-in 0.28s var(--ease) both; }
 .tt-detail[hidden] { display: none; }
 @keyframes tt-in { from { opacity: 0; transform: translateX(14px); } }
+
+/* Teiler zwischen Liste und Ticket: ziehen ändert die Breite (ticket-detail.js, makeSplitter) */
+.tt-split { display: none; }
+.tickets-tool.has-detail .tt-body { gap: 0; }
+.tickets-tool.has-detail .tt-split { display: block; }
+.tt-split { flex: 0 0 max(var(--gap), 12px); position: relative; cursor: col-resize; touch-action: none; }
+.tt-split::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 44px; border-radius: 4px; transform: translate(-50%, -50%); background: var(--line); opacity: 0; transition: opacity 0.15s, background 0.15s; }
+.tt-split:hover::after, .splitting .tt-split::after { opacity: 1; background: var(--accent); }
+.splitting { cursor: col-resize; user-select: none; }
+.splitting .tt-detail { animation: none; }
 
 /* Schmale Fenster: Detail legt sich über die Liste */
 @media (max-width: 1100px) {
   .tt-body { position: relative; }
   .tt-detail { position: absolute; inset: 0 0 0 auto; width: min(100%, 640px); z-index: 5; box-shadow: var(--shadow-lift); }
+  .tickets-tool.has-detail .tt-split { display: none; }
+  .tickets-tool.has-detail .tt-body { gap: var(--gap); }
 }
 
 /* ---- Zeilen: ein Raster für Kopf und Tickets */
@@ -123,6 +135,21 @@
   .tt-row { grid-template-columns: 98px minmax(140px, 2fr) 112px 140px minmax(80px, 1fr) 78px; }
   .tt-row > :nth-child(4),
   .tt-type { display: none; }
+}
+
+/* Ticket offen: Nr., Titel, Melder, Mein Status, Notiz, Aktivität – Freigabe, Bearbeiter, Status,
+   Prio und Erstellt stehen ja rechts im Ticket. Gilt in jeder Breite (vor den Regeln oben). */
+.tickets-tool.has-detail .tt-list .tt-row { grid-template-columns: 96px minmax(130px, 2fr) minmax(90px, 1fr) 138px minmax(80px, 1.2fr) 78px; }
+.tickets-tool.has-detail .tt-list .tt-row > :nth-child(3) { display: block; }
+.tickets-tool.has-detail .tt-list .tt-row > :nth-child(4),
+.tickets-tool.has-detail .tt-list .tt-row > :nth-child(5),
+.tickets-tool.has-detail .tt-list .tt-row > :nth-child(6),
+.tickets-tool.has-detail .tt-list .tt-row > :nth-child(9),
+.tickets-tool.has-detail .tt-list .tt-row > :nth-child(10) { display: none; }
+@container (max-width: 620px) {
+  .tickets-tool.has-detail .tt-list .tt-row { grid-template-columns: 92px minmax(120px, 2fr) minmax(80px, 1fr) 132px; }
+  .tickets-tool.has-detail .tt-list .tt-row > :nth-child(8),
+  .tickets-tool.has-detail .tt-list .tt-row > :nth-child(11) { display: none; }
 }
 
 .tt-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -227,7 +254,9 @@ button.tt-th:hover,
 
 .tt-detail-head { padding: 14px 18px 12px; border-bottom: 1px solid var(--line-soft); }
 .tt-detail-top { display: flex; align-items: center; gap: 10px; }
-.tt-detail-top .icon-btn { margin-left: auto; }
+.td-type { color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-spacer { flex: 1; }
+.tt-detail-head .tt-pills { margin-top: 10px; }
 .tt-key-link { flex: 0 0 auto; white-space: nowrap; padding: 0; border: none; background: none; color: var(--accent); font-weight: 700; font-size: 13px; cursor: pointer; }
 .tt-key-link:hover { text-decoration: underline; }
 .tt-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -235,7 +264,29 @@ button.tt-th:hover,
 .tt-pill.status { color: var(--text); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .tt-detail-head h2 { margin: 8px 0 0; font-size: 17px; font-weight: 650; line-height: 1.35; letter-spacing: -0.1px; user-select: text; }
 
-.tt-detail-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 16px; user-select: text; }
+.tt-detail-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 18px 20px; user-select: text; container-type: inline-size; }
+
+/* Wie Jira: links der Inhalt, rechts die Details; schmal untereinander (Details oben). */
+.td-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 270px); gap: 22px; align-items: start; }
+.td-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.td-side { position: sticky; top: 0; min-width: 0; }
+@container (max-width: 640px) {
+  .td-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .td-side { position: static; order: -1; }
+  .td-side .td-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
+  .td-side .td-card > h3 { grid-column: 1 / -1; }
+}
+.td-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line-soft); }
+.td-card > h3 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.5px; text-transform: uppercase; }
+.td-card .tt-meta-row > span:last-child, .td-card .tt-meta-row > .td-person { overflow-wrap: anywhere; white-space: normal; }
+.td-person { display: flex; flex-direction: column; gap: 1px; }
+.td-card .tt-meta-row > .prio { align-self: flex-start; }
+.td-person .link-btn { align-self: flex-start; font-size: 11.5px; text-align: left; }
+.td-approvals { display: flex; flex-direction: column; gap: 6px; }
+.td-approval-head { display: flex; align-items: center; gap: 8px; }
+.td-approval .tt-approvers { margin-top: 4px; }
+.td-main > .tt-section { padding-top: 2px; }
+.td-main .tt-history { border-top: 1px solid var(--line-soft); padding-top: 16px; }
 .tt-detail-body > .error { margin: 0; }
 
 .tt-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; }
@@ -245,16 +296,6 @@ button.tt-th:hover,
 /* Antragsfelder: Werte dürfen umbrechen (Adressen, Bemerkungen), kein Abschneiden. */
 .tt-fields .tt-meta-row > .tt-field-value { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.tt-ai { padding: 12px 14px; border-radius: 12px; background: linear-gradient(135deg, color-mix(in srgb, #c79bff 14%, transparent), color-mix(in srgb, var(--accent) 8%, transparent)); border: 1px solid color-mix(in srgb, #c79bff 30%, transparent); }
-.tt-ai.empty { background: none; border-style: dashed; }
-.tt-ai h3 { margin: 0 0 4px; font-size: 12px; font-weight: 650; color: #d9bcff; }
-.tt-ai p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
-.tt-ai:not(.empty) p { color: var(--text); }
-
-.tt-ai-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
-.tt-ai-head h3 { margin: 0; }
-.tt-ai-head .btn { padding: 2px 10px; font-size: 11.5px; }
-.tt-ai p.problem { color: var(--red); }
 .tt-detail-top > .tt-ai-btn { flex: none; padding: 3px 10px; font-size: 12px; }
 
 /* Notizen im Ticket: mehrere Einträge, eigene und von der KI */
@@ -307,7 +348,7 @@ button.tt-th:hover,
 [data-style="glass"] .tt-note-input { border: none; border-radius: 12px; background: rgba(255, 255, 255, 0.07); box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .tt-note-input:focus { box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 
-.tt-section h3 { margin: 0 0 8px; color: var(--faint); font-size: 10.5px; font-weight: 650; letter-spacing: 0.5px; text-transform: uppercase; }
+.tt-section h3 { margin: 0 0 8px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.5px; text-transform: uppercase; }
 .tt-text { font-size: 12.8px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tt-muted { color: var(--faint); font-size: 11.5px; }
 
@@ -445,6 +486,7 @@ button.tt-th:hover,
 [data-style="glass"] .tt-composer { background: rgba(255, 255, 255, 0.03); }
 [data-style="glass"] .tt-comment,
 [data-style="glass"] .tt-approval-card,
+[data-style="glass"] .td-card,
 [data-style="glass"] .tt-thumb,
 [data-style="glass"] .tt-file { background: color-mix(in srgb, var(--lg-hue) 6%, transparent); border-color: transparent; box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .tt-comment { border-radius: 16px; }

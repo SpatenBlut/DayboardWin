@@ -7,6 +7,19 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.0',
+    date: '11.11.2026',
+    items: [
+      ['Ticket neu aufgebaut, wie in Jira', 'Links stehen Checkliste bzw. Notizen, Beschreibung, Angaben im Antrag, Anhänge und Aktivität. Rechts stehen die Details: Melder (Mail kopieren), Bearbeiter, Status, Anfragetyp, Priorität, Freigabe mit allen Genehmigern, Erstellt, Aktualisiert, Fällig und Lösung. Oben sind Nummer, Typ, Titel, Jira-Status, Prio und dein Status. Ist der Bereich schmal, stehen die Details oben. Die KI-Zusammenfassung ist weg, dafür gibt es die Ticket-KI.'],
+      ['Halbe-halbe, selbst einstellbar', 'Liste und Ticket teilen sich den Platz zur Hälfte. Am Teiler dazwischen ziehst du die Breite, ein Doppelklick setzt sie zurück. Die Einstellung bleibt gespeichert und gilt auch in der Ticket-KI.'],
+      ['Liste bei offenem Ticket', 'Ist ein Ticket offen, zeigt die Liste Nummer, Titel, Melder, deinen Status, Notiz und Aktivität. Freigabe, Bearbeiter, Prio und Erstellt stehen ja rechts im Ticket.'],
+      ['Ticket-KI mit dem Ticket daneben', 'Öffnest du die Ticket-KI aus einem Ticket, steht der Chat links und das Ticket rechts. Über den HUB startet sie allein in voller Breite. Wählst du dort ein Ticket, kommt es rechts dazu, das × schliesst es wieder.'],
+      ['Die KI sammelt deine Lösungswege', 'Was du in der Ticket-KI erklärst, und deine Antworten auf Lernfragen legt die KI als Lösungsweg im Vault unter AI/solutions ab, ein Thema je Datei. Steht es schon in Confluence, lässt sie es weg. Auch aus gelösten Tickets mit deinen Kommentaren zieht sie im Hintergrund solche Lösungswege, nach jedem Abruf höchstens drei.'],
+      ['Notebook-Erkennung genauer', 'Die KI zählt Zubehör wie Docking-Stationen und Probleme am bisherigen Laptop nicht mehr als Notebook-Antrag. Ihre bisherigen Entscheide prüft sie einmal neu. Wo sie sich irrte, verschwindet die Checkliste wieder.'],
+      ['Keine falschen Ungelesen-Punkte mehr', 'Kamen bei einem Abruf die Kommentare aus Jira nicht mit, leuchtete danach manchmal ein Punkt, obwohl nichts Neues da war. Jetzt zählt nur ein Kommentar, der neuer ist als der gelesene. Ein Ticket, das neben der Ticket-KI offen ist, gilt auch als gelesen.']
+    ]
+  },
+  {
     version: '3.13.5',
     date: '11.11.2026',
     items: [

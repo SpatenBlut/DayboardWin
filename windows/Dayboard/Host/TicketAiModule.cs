@@ -85,7 +85,11 @@ internal static class TicketAiModule
                     break;
                 // Verläufe der offenen Tickets unter AI	ickets nachführen (nur lesend in Jira).
                 case "ticketai.archive":
-                    return await TicketArchive.Sync(JiraClient.ReadOnly(ConfigService.Load()), Bridge.ArgArray(args, 0));
+                {
+                    var synced = await TicketArchive.Sync(JiraClient.ReadOnly(ConfigService.Load()), Bridge.ArgArray(args, 0));
+                    TicketAi.LearnFromResolvedInBackground();
+                    return synced;
+                }
                 case "ticketai.explain":
                     await TicketArchive.Explain(JiraClient.ReadOnly(ConfigService.Load()), Arg(0).Trim().ToUpperInvariant(), Arg(1), Arg(2));
                     break;

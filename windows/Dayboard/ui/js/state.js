@@ -234,12 +234,21 @@ export function isUnread (issue) {
   const c = issue.lastComment
   if (c?.mine) return false
   if (Date.parse((c || issue).created || '') <= since) return false
-  return entryOf(issue.key).read !== readMark(issue)
+  const read = entryOf(issue.key).read
+  const seenId = Number(read)
+  // Kommentare diesmal nicht mitgekommen (Jira kurz nicht erreichbar, Benutzer unbekannt):
+  // Ich hatte schon einen gelesen – dann ist nichts Neues bekannt, kein Punkt.
+  if (!c && seenId > 0) return false
+  // Kommentar-IDs steigen: Nur ein neuerer als der gelesene zählt (ein gelöschter macht nichts ungelesen).
+  if (c && seenId > 0 && Number(c.id) > 0) return Number(c.id) > seenId
+  return read !== readMark(issue)
 }
 
 /** Ticket ist offen: als gelesen merken. true, wenn es vorher ungelesen war. */
 export function markRead (issue) {
   if (!issue || entryOf(issue.key).read === readMark(issue)) return false
+  // Ohne Kommentare im Abruf nicht auf „opened“ zurückfallen – sonst leuchtet es beim nächsten Abruf wieder.
+  if (!issue.lastComment && Number(entryOf(issue.key).read) > 0) return false
   const was = isUnread(issue)
   setEntry(issue.key, { read: readMark(issue) })
   return was

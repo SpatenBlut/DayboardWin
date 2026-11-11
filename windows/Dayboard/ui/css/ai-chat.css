@@ -307,3 +307,18 @@
 [data-style="flat"] .ac-list,
 [data-style="flat"] .ac-main,
 [data-style="flat"] .ac-side { background: var(--panel); box-shadow: none; }
+
+/* ---- Ticket-KI mit Ticket daneben: Chat links, Ticket rechts (ticket-detail.js).
+   Chatliste und Seitenleiste machen Platz; ohne Ticket ist der Chat wieder voll breit. */
+#ticket-ai .ta-split { display: none; }
+#ticket-ai.with-ticket { gap: 0; }
+#ticket-ai.with-ticket .ac-list,
+#ticket-ai.with-ticket .ac-side,
+#ticket-ai.with-ticket .ac-side-toggle { display: none; }
+#ticket-ai.with-ticket .ta-split { display: block; }
+#ticket-ai .ta-ticket { flex: 0 0 var(--ticket-split, 50%); }
+@media (max-width: 1100px) {
+  /* Hier nicht über den Chat legen wie bei der Ticketliste – nebeneinander bleiben. */
+  #ticket-ai .ta-ticket { position: static; width: auto; box-shadow: var(--shadow); }
+  #ticket-ai.with-ticket .ta-split { display: block; }
+}
