@@ -235,6 +235,13 @@ public sealed partial class JiraClient
     /// </summary>
     public async Task<string> ImageDataUrl(string url)
     {
+        var (type, bytes) = await ImageBytes(url);
+        return $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+    }
+
+    /// <summary>Wie <see cref="ImageDataUrl"/>, aber Typ und Bytes – für die Ticket-KI, die das Bild noch verkleinert.</summary>
+    public async Task<(string Type, byte[] Bytes)> ImageBytes(string url)
+    {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var target)
             || !Uri.TryCreate(_baseUrl, UriKind.Absolute, out var jira)
             || !string.Equals(target.Host, jira.Host, StringComparison.OrdinalIgnoreCase)
@@ -255,7 +262,7 @@ public sealed partial class JiraClient
         if (response.Content.Headers.ContentLength is > MaxImageBytes) throw new Exception("Bild zu gross");
         var bytes = await response.Content.ReadAsByteArrayAsync();
         if (bytes.Length > MaxImageBytes) throw new Exception("Bild zu gross");
-        return $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+        return (type, bytes);
     }
 
     /* ------------------------------------------------------ antragsfelder */

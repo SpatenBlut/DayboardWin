@@ -8,8 +8,9 @@ using System.Text.RegularExpressions;
 namespace Dayboard.Core;
 
 /// <summary>
-/// Websuche für lokale Modelle im KI-Chat – nur für <see cref="LocalAi.Chat"/>, nie für
-/// die Ticket-KI und nie für Cloud-Modelle. Gesucht wird über die Brave Search API
+/// Websuche für lokale Modelle im KI-Chat (<see cref="LocalAi.Chat"/>, nie für Cloud-Modelle)
+/// und für die Ticket-KI (TicketAiWeb.cs: dort prüft der HUB die Suchwörter und lässt nur Links
+/// aus den eigenen Treffern lesen). Gesucht wird über die Brave Search API
 /// (ein Webdienst, kein Browser). Seiten holt der HUB selbst: nur lesend, ohne Cookies
 /// und Anmeldedaten, nur öffentliche Adressen auf den Standard-Ports.
 /// </summary>

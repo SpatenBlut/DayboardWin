@@ -1187,6 +1187,12 @@ public static class LocalAi
     /// Nur lokal: immer die Engine auf diesem PC, nie <see cref="CloudAi"/> – auch
     /// wenn im KI-Chat gerade ein Cloud-Modell gewählt ist. Für die Ticket-KI.
     /// </summary>
+    /// <summary>
+    /// Kann das lokale Modell jetzt Bilder lesen, ohne erst etwas herunterzuladen? Nur llama-server mit
+    /// vorhandenem Bildteil (mmproj); bei Strata ist das nicht sicher bekannt.
+    /// </summary>
+    internal static bool LocalSeesImages => !UsesStrata() && File.Exists(ActiveModel) && LlamaServer.Projector(ActiveModel) is not null;
+
     internal static async Task<JsonObject> LocalChat(string id, JsonArray messages, bool think, double temperature, CancellationToken ct)
     {
         await EnsureProjector(messages);

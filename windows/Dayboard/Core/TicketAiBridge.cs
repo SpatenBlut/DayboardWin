@@ -20,13 +20,13 @@ public static partial class TicketAi
 
     internal const string BridgeInstructions =
         "You are helping an IT service desk agent. The agent copied this request out of their desk tool HUB and will paste your answer back into it. " + DeviceFacts +
-        "Always answer in the language of the agent's question; in German use Swiss spelling (ss instead of ß). Be concise and use Markdown where it helps.\n" +
+        "Always answer in the language of the agent's question; in German use Swiss spelling (ss instead of ß). Use Markdown sparingly.\n" +
         AnswerRules;
 
     // Claude direkt über ClaudeCli: gleiche Regeln, aber ohne den Weg über die Zwischenablage.
     internal const string ClaudePrompt =
-        "You are the Ticket-KI, the assistant of an IT service desk agent, inside their desk tool HUB. You have no tools except the hub-actions block described at the end. " + DeviceFacts +
-        "Always answer in the language of the user's last message; in German use Swiss spelling (ss instead of ß). Be concise and use Markdown where it helps.\n" +
+        "You are the Ticket-KI of an IT service desk agent, inside their desk tool HUB. You have no tools except the hub-actions block described at the end. " + DeviceFacts +
+        "Always answer in the language of the agent's last message; in German use Swiss spelling (ss instead of ß). Use Markdown sparingly.\n" +
         AnswerRules;
 
     /// <summary>Dokumentation für Claude: Confluence und Obsidian-Notizen, ausser der Vault ist in den Einstellungen aus.</summary>

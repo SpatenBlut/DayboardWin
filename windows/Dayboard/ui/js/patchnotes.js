@@ -7,6 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.2',
+    date: '11.11.2026',
+    items: [
+      ['Ticket-KI hilft statt zu schwafeln', 'Die Anweisung an die Ticket-KI ist neu. Sie beginnt direkt mit der Lösung, in kurzen nummerierten Schritten mit genauen Menüpfaden. Sie gibt keine Zusammenfassung des Tickets mehr, keine Rückfragen-Listen und kein „Soll ich …?“, und sie schlägt von sich aus keine Entwürfe oder Notizen mehr vor. Deckt die Dokumentation das Problem nicht ab, löst sie es mit eigenem IT-Wissen, statt nur zu sagen, dass nichts dokumentiert ist. Hast du die Ticket-KI-Prompts unter Einstellungen → KI selbst geändert, gilt weiter deine Fassung. Setze sie zurück, um die neue zu bekommen.'],
+      ['Ticket-KI sieht die Screenshots', 'Bild-Anhänge des Tickets gehen jetzt mit an die KI, verkleinert und höchstens vier (lokal zwei). So erkennt sie Betriebssystem, Dialog und Fehlermeldung. Das klappt mit Claude immer und mit einem lokalen Modell nur, wenn es Bilder lesen kann.'],
+      ['Ticket-KI sucht im Web', 'Ist unter Einstellungen → Verbindungen ein Brave-Schlüssel gesetzt, darf die Ticket-KI im Web suchen und Seiten aus ihren Treffern lesen, zum Beispiel zu Fehlercodes oder Herstelleranleitungen. Namen, Mail-Adressen und Ticket-Nummern aus dem Ticket lässt der HUB nicht in die Suche.'],
+      ['Eine Aufgabe pro Ticket', 'Ein Ticket ist ein Auftrag. „Deine Aufgaben“ führt darum pro Ticket höchstens einen Eintrag, und zwar den nächsten Schritt. Hat ein Ticket schon einen offenen Eintrag, kommt kein zweiter dazu.']
+    ]
+  },
+  {
     version: '3.14.1',
     date: '11.11.2026',
     items: [

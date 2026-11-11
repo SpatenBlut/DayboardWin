@@ -60,9 +60,12 @@ async function generateTasks () {
     // Offene Lernfragen bleiben stehen, bis du sie beantwortest oder löschst: Die KI stellt sie nicht nochmals.
     const kept = state.todos.filter((t) => !t.ai || (t.ask && !t.done) || (t.done && sameDay(t.created)))
     const taken = new Set(kept.filter((t) => !t.done).map((t) => normNote(t.text)))
+    // Ein Ticket ist ein Auftrag: Hat es schon einen offenen Eintrag (eigener oder offene Frage), kommt kein zweiter dazu.
+    const busyTickets = new Set(kept.filter((t) => !t.done && t.ticket).map((t) => t.ticket))
     const stamp = Date.now()
     const fresh = res.tasks
       .filter((t) => !doneToday.has(normNote(t.text)) && !taken.has(normNote(t.text)))
+      .filter((t) => !t.ticket || (!busyTickets.has(t.ticket) && (busyTickets.add(t.ticket), true)))
       .map((t, i) => ({ id: `${stamp}-ai${i}`, text: t.text, done: false, priority: 'low', created: new Date().toISOString(), ai: true, ...(t.ticket ? { ticket: t.ticket } : {}), ...(t.ask ? { ask: true, ...(t.detail ? { detail: t.detail } : {}) } : {}) }))
     state.todos = [...fresh, ...kept]
     saveTodos()
