@@ -12,6 +12,7 @@ import { reportTile, dailyTile, REPORT_FIELDS, DAILY_FIELDS } from './weekly-rep
 import { tasksTile } from './tasks.js'
 import { initSegmented } from './segmented.js'
 import { layoutTiles, fieldOn, orderTiles, resetLayout } from './hub-layout.js'
+import { moved, setRestorer, initNav } from './nav.js'
 import { editControls, startTileDrag, isDraggingTile, onPress, addTile, openTilePicker, pressedJustNow } from './hub-edit.js'
 
 const VIEW_KEY = 'hub.view'
@@ -69,6 +70,7 @@ export function showView (view) {
     // Ohne Zwischenspeicher startet die App im HUB.
   }
   $('crumb-title').textContent = TOOLS.find((t) => t.id === view)?.title || ''
+  moved({ view, tab })
   if (view === 'hub') renderTiles()
   else {
     setEditing(false)
@@ -102,6 +104,7 @@ function showTab (next) {
   }
   if (next === 'tools') renderTiles()
   for (const fn of tabListeners) fn(next)
+  if (currentView() === 'hub') moved({ tab: next })
 }
 
 /** Einstellungen im HUB öffnen – auf einer bestimmten Seite oder der zuletzt gewählten. */
@@ -253,7 +256,27 @@ function initEditing () {
   onData(renderTiles)
 }
 
+/** Zurück/Vor (nav.js): Ansicht und Reiter wiederherstellen. Ungespeicherte Einstellungen fragen erst. */
+async function restorePlace (place) {
+  const toSettings = place.view === 'hub' && place.tab === 'settings'
+  if (!toSettings && !(await mayLeaveSettings())) return false
+  if (toSettings) {
+    openSettings()
+    return true
+  }
+  if (tab === 'settings') showTab('tools')
+  if (place.view === 'hub') {
+    showView('hub')
+    showTab(place.tab === 'desktop' ? 'desktop' : 'tools')
+  } else {
+    showView(place.view)
+  }
+  return true
+}
+
 export function initHub () {
+  setRestorer(restorePlace)
+  initNav()
   $('go-hub').addEventListener('click', async () => {
     if (!(await mayLeaveSettings())) return
     if (tab === 'settings') showTab('tools')

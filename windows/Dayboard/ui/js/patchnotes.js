@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.1',
+    date: '11.11.2026',
+    items: [
+      ['Zurück und Vor mit der Maus', 'Die hintere Maustaste geht einen Schritt zurück, die vordere wieder vor, wie im Browser. Mit der Tastatur geht das mit Alt+← und Alt+→. Ein Schritt ist ein Wechsel zwischen HUB, Desktop, Einstellungen und den Werkzeugen und in „Tickets“ jedes geöffnete oder geschlossene Ticket. Mit den Pfeiltasten durch die Liste zu blättern, zählt als ein einziger Schritt. Ungespeicherte Einstellungen fragen wie gewohnt zuerst nach.']
+    ]
+  },
+  {
     version: '3.14.0',
     date: '11.11.2026',
     items: [

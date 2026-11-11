@@ -15,6 +15,7 @@ import { initSegmented } from './segmented.js'
 import { checklistSummary } from './ticket-checklist.js'
 import { openInTicketAi } from './ticket-ai.js'
 import { createTicketPane, fmtDateTime, APPROVAL_TEXT, makeSplitter } from './ticket-detail.js'
+import { moved, setTicketHooks } from './nav.js'
 
 const MODES = [
   { id: 'queue', label: 'Queue', hint: 'Deine Queue – dieselben Tickets wie auf dem Desktop' },
@@ -143,11 +144,13 @@ function approvalCell (issue) {
 
 /** Von aussen (z. B. Desktop): Werkzeug öffnen und dieses Ticket im Detail zeigen. */
 export function showTicketInTool (key) {
-  showView('tickets')
+  // Erst das Ticket, dann die Ansicht: ein einziger Schritt im Verlauf.
   loadDetail(key)
+  showView('tickets')
 }
 
-function loadDetail (key) {
+function loadDetail (key, { replace = false } = {}) {
+  moved({ ticket: key }, { replace })
   // Auch die anderen Anzeigen sollen nicht mehr leuchten.
   const issue = view.items.find((i) => i.key === key)
   if (markRead(issue)) dataChanged()
@@ -187,6 +190,7 @@ function syncQueue () {
 }
 
 function closeDetail () {
+  moved({ ticket: '' })
   pane.close()
   renderList()
 }
@@ -391,7 +395,7 @@ function moveSelection (step) {
   if (!items.length) return
   const i = items.findIndex((x) => x.key === pane.key)
   const next = items[Math.min(items.length - 1, Math.max(0, i < 0 ? 0 : i + step))]
-  loadDetail(next.key)
+  loadDetail(next.key, { replace: true })
   $('tt-list').querySelector(`.tt-row[data-key="${next.key}"]`)?.scrollIntoView({ block: 'nearest' })
 }
 
@@ -427,6 +431,11 @@ export function initTicketsTool () {
     onShow: (open) => $('tickets-tool').classList.toggle('has-detail', open)
   })
   makeSplitter($('tt-split'), document.querySelector('#tickets-tool .tt-body'))
+  // Zurück/Vor (nav.js): das Ticket von damals wieder öffnen oder schliessen.
+  setTicketHooks(() => pane.key || '', (key) => {
+    if (key && pane.key !== key) loadDetail(key)
+    else if (!key && pane.key) closeDetail()
+  })
   const modes = document.querySelector('.tt-modes')
   for (const m of MODES) {
     const btn = el('button', null, m.label)
