@@ -113,12 +113,27 @@ public sealed class MainWindow : Window
         };
 
         _updater.UpdateReady += version => Dispatcher.BeginInvoke(() => _bridge?.Emit("update.ready", version));
-        LocalAi.Changed += () => Dispatcher.BeginInvoke(() => _bridge?.Emit("ai.state", LocalAi.State()));
+        // Den Stand im Hintergrund zusammenstellen (Dateien, Modelle, CLI-Suche) – der UI-Thread
+        // darf dabei nie warten, sonst meldet Windows „reagiert nicht“ und schliesst den HUB.
+        LocalAi.Changed += () => EmitInBackground("ai.state", LocalAi.State);
         LocalAi.ChatProgress += e => Dispatcher.BeginInvoke(() => _bridge?.Emit("ai.chat", e));
-        Knowledge.Changed += () => Dispatcher.BeginInvoke(() => _bridge?.Emit("ticketai.knowledge", Knowledge.State()));
+        Knowledge.Changed += () => EmitInBackground("ticketai.knowledge", Knowledge.State);
         _updateTimer.Tick += async (_, _) => await _updater.Check();
-        _knowledgeTimer.Tick += (_, _) => Knowledge.SyncIfDue();
+        _knowledgeTimer.Tick += (_, _) => _ = Task.Run(Knowledge.SyncIfDue);
     }
+
+    private void EmitInBackground(string name, Func<System.Text.Json.Nodes.JsonObject> state) => _ = Task.Run(() =>
+    {
+        try
+        {
+            var data = state();
+            Dispatcher.BeginInvoke(() => _bridge?.Emit(name, data));
+        }
+        catch (Exception err)
+        {
+            Log.Line($"{name} FEHLER: {err.Message}");
+        }
+    });
 
     private void RememberBounds()
     {
@@ -229,8 +244,10 @@ public sealed class MainWindow : Window
             if (auto && _updater.PendingVersion is { } pending) _bridge?.Emit("update.auto", pending);
             _updateTimer.Start();
             // Beim ersten Start KI-Laufzeit und Standardmodell im Hintergrund holen.
-            LocalAi.EnsureInstalled();
+            _ = Task.Run(LocalAi.EnsureInstalled);
             _ = Task.Run(StrataServer.Reattach);
+            // Firmenwissen gleich im Hintergrund laden: sonst wartet die erste Ticket-KI-Frage darauf.
+            Knowledge.WarmInBackground();
             _ = Task.Run(Knowledge.SyncIfDue);
             _knowledgeTimer.Start();
         });

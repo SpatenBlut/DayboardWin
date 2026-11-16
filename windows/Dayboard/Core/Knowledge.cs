@@ -45,10 +45,23 @@ public static partial class Knowledge
     private static string _vaultSignature = "";
     private static string _vaultError = "";
 
+    // Laden der Kopie und Bauen des Index dauern Sekunden (beim Hochfahren deutlich länger) –
+    // dafür eine eigene Sperre, damit Gate nur kurz gehalten wird und State() nie wartet.
+    private static readonly object LoadGate = new();
+    private static int _warming, _vaultChecking;
+
     /* ----------------------------------------------------------------- vault */
 
     /// <summary>Vault anlegen und neu lesen, wenn sich Dateien oder der Schalter geändert haben. Löscht dort nie etwas.</summary>
     private static void RefreshVault()
+    {
+        lock (LoadGate)
+        {
+            RefreshVaultLocked();
+        }
+    }
+
+    private static void RefreshVaultLocked()
     {
         try
         {
@@ -102,11 +115,18 @@ public static partial class Knowledge
         return (config.Str("confluence", "baseUrl").Trim(), config.Str("confluence", "token").Trim(), spaces);
     }
 
+    /// <summary>
+    /// Stand für die Oberfläche. Läuft auch auf dem UI-Thread – darum hier nie laden oder
+    /// den Index bauen: fehlt die Kopie noch oder hat sich der Vault geändert, geschieht das
+    /// im Hintergrund, und <see cref="Changed"/> meldet den neuen Stand.
+    /// </summary>
     public static JsonObject State()
     {
-        EnsureLoaded();
-        RefreshVault();
         var (url, token, _) = Source();
+        bool loaded;
+        lock (Gate) loaded = _pages is not null;
+        if (!loaded) WarmInBackground();
+        else CheckVaultInBackground();
         lock (Gate)
         {
             return new JsonObject
@@ -126,6 +146,49 @@ public static partial class Knowledge
                 ["error"] = _error.Length > 0 ? _error : null
             };
         }
+    }
+
+    /// <summary>Kopie laden und Index bauen, ohne dass jemand darauf wartet.</summary>
+    public static void WarmInBackground()
+    {
+        if (Interlocked.Exchange(ref _warming, 1) == 1) return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                EnsureLoaded();
+            }
+            catch (Exception err)
+            {
+                Log.Line($"wissen: laden FEHLER: {err.Message}");
+            }
+            finally
+            {
+                Volatile.Write(ref _warming, 0);
+            }
+            Notify(true);
+        });
+    }
+
+    private static void CheckVaultInBackground()
+    {
+        if (Interlocked.Exchange(ref _vaultChecking, 1) == 1) return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                string before;
+                lock (Gate) before = _vaultSignature;
+                RefreshVault();
+                bool changed;
+                lock (Gate) changed = before != _vaultSignature;
+                if (changed) Notify(true);
+            }
+            finally
+            {
+                Volatile.Write(ref _vaultChecking, 0);
+            }
+        });
     }
 
     private static void Notify(bool force = false)
@@ -347,30 +410,49 @@ public static partial class Knowledge
         lock (Gate)
         {
             if (_pages is not null) return;
-            _pages = [];
+        }
+        lock (LoadGate)
+        {
+            lock (Gate)
+            {
+                if (_pages is not null) return;
+            }
+            var pages = new Dictionary<string, KnowledgePage>();
+            var lastSync = "";
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                if (!File.Exists(DataFile)) return;
-                using var file = File.OpenRead(DataFile);
-                using var gzip = new GZipStream(file, CompressionMode.Decompress);
-                using var doc = JsonDocument.Parse(gzip);
-                _lastSync = doc.RootElement.TryGetProperty("lastSync", out var at) ? at.GetString() ?? "" : "";
-                foreach (var p in doc.RootElement.GetProperty("pages").EnumerateArray())
+                if (File.Exists(DataFile))
                 {
-                    var page = new KnowledgePage(p.GetProperty("id").GetString() ?? "", p.GetProperty("version").GetInt32(),
-                        p.GetProperty("title").GetString() ?? "", p.GetProperty("space").GetString() ?? "",
-                        p.GetProperty("url").GetString() ?? "", p.GetProperty("text").GetString() ?? "");
-                    _pages[page.Id] = page;
+                    using var file = File.OpenRead(DataFile);
+                    using var gzip = new GZipStream(file, CompressionMode.Decompress);
+                    using var doc = JsonDocument.Parse(gzip);
+                    lastSync = doc.RootElement.TryGetProperty("lastSync", out var at) ? at.GetString() ?? "" : "";
+                    foreach (var p in doc.RootElement.GetProperty("pages").EnumerateArray())
+                    {
+                        var page = new KnowledgePage(p.GetProperty("id").GetString() ?? "", p.GetProperty("version").GetInt32(),
+                            p.GetProperty("title").GetString() ?? "", p.GetProperty("space").GetString() ?? "",
+                            p.GetProperty("url").GetString() ?? "", p.GetProperty("text").GetString() ?? "");
+                        pages[page.Id] = page;
+                    }
                 }
-                _index = SearchIndex.Build(_pages.Values);
             }
             catch (Exception err)
             {
                 // Kaputte Kopie: der nächste Abgleich holt alles neu.
                 Log.Line($"wissen: lokale Kopie nicht lesbar: {err.Message}");
-                _pages = [];
-                _lastSync = "";
+                pages = [];
+                lastSync = "";
             }
+            lock (Gate)
+            {
+                _pages = pages;
+                _lastSync = lastSync;
+                // Index einmal für Confluence und Vault zusammen bauen (gleich unten).
+                _vaultSignature = "?";
+            }
+            RefreshVaultLocked();
+            if (pages.Count > 0) Log.Line($"wissen: {pages.Count} Seiten geladen ({clock.ElapsedMilliseconds} ms)");
         }
     }
 

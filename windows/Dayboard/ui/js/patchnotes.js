@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.4',
+    date: '16.11.2026',
+    items: [
+      ['Kein Hänger mehr beim Hochfahren', 'Nach dem Start des PCs hat der HUB lange gebraucht und wurde manchmal von Windows geschlossen („reagiert nicht“), vor allem, wenn du währenddessen schon geklickt hast. Schuld war das Laden des Firmenwissens für die Ticket-KI (fast 10’000 Confluence-Seiten), das die Oberfläche blockiert hat. Es läuft jetzt ganz im Hintergrund und geht etwa doppelt so schnell. Die Oberfläche bleibt dabei bedienbar.']
+    ]
+  },
+  {
     version: '3.14.3',
     date: '11.11.2026',
     items: [

@@ -75,7 +75,7 @@ internal static class TicketAiModule
                     break;
 
                 case "ticketai.knowledge":
-                    return Knowledge.State();
+                    return await Task.Run(Knowledge.State);
                 case "ticketai.sync":
                     Knowledge.BeginSync();
                     break;

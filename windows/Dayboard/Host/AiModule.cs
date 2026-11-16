@@ -40,7 +40,7 @@ internal static class AiModule
             switch (method)
             {
                 case "ai.state":
-                    return LocalAi.State();
+                    return await Task.Run(LocalAi.State);
                 case "ai.improve":
                     return new JsonObject { ["ok"] = true, ["text"] = await LocalAi.Improve(Arg(0)) };
                 case "ai.reply":
