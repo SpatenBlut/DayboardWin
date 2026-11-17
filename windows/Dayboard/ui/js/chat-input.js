@@ -28,6 +28,8 @@ async function shrink (file) {
 
 const CLIP_ICON = '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 9.2l-5.6 5.6a3.6 3.6 0 0 1-5.1-5.1l6-6a2.4 2.4 0 0 1 3.4 3.4l-6 6a1.2 1.2 0 0 1-1.7-1.7l5.4-5.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 const MAX_PATHS = 20
+const FOLDER_ICON = '<svg class="ac-path-icon" width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.8 2h6.6a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>'
+const FILE_ICON = '<svg class="ac-path-icon" width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 2.5h6l4 4v10a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z M11.5 2.5v4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>'
 
 /** „12 KB“, „3,4 MB“: Grösse einer angehängten Datei. */
 const fileSize = (n) => n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString('de-CH', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1000))} KB`
@@ -36,7 +38,7 @@ const fileSize = (n) => n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString('de-C
 export function pathChip (p) {
   const chip = el('div', `ac-path ${p.kind === 'folder' ? 'folder' : 'file'}`)
   chip.title = p.path
-  chip.append(el('span', 'ac-path-icon', p.kind === 'folder' ? '📁' : '📄'), el('span', 'ac-path-name', p.name))
+  chip.append(icon(p.kind === 'folder' ? FOLDER_ICON : FILE_ICON), el('span', 'ac-path-name', p.name))
   if (p.kind !== 'folder' && p.size != null) chip.appendChild(el('span', 'ac-path-size', fileSize(p.size)))
   return chip
 }
@@ -184,14 +186,21 @@ export function attachments (form, input, { paths: withPaths = false } = {}) {
     add(files)
   })
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files')
-  form.addEventListener('dragover', (e) => {
+  // Ablegen geht auf der ganzen Chat-Spalte (Verlauf und Eingabe), nicht nur auf dem Textfeld.
+  const zone = form.parentElement || form
+  zone.classList.add('ac-drop-zone')
+  const leave = () => zone.classList.remove('dropping')
+  zone.addEventListener('dragover', (e) => {
     if (!hasFiles(e)) return
     e.preventDefault()
-    form.classList.add('dropping')
+    e.dataTransfer.dropEffect = 'copy'
+    zone.classList.add('dropping')
   })
-  form.addEventListener('dragleave', () => form.classList.remove('dropping'))
-  form.addEventListener('drop', (e) => {
-    form.classList.remove('dropping')
+  zone.addEventListener('dragleave', (e) => {
+    if (!zone.contains(e.relatedTarget)) leave()
+  })
+  zone.addEventListener('drop', (e) => {
+    leave()
     if (!hasFiles(e)) return
     e.preventDefault()
     const files = [...e.dataTransfer.files]

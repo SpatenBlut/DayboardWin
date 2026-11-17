@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.6',
+    date: '17.11.2026',
+    items: [
+      ['Hineinziehen auf die ganze Chat-Fläche', 'Dateien und Ordner lassen sich jetzt überall im Chat ablegen, nicht nur auf dem Textfeld. Beim Ziehen zeigt ein Rahmen „Hier loslassen zum Anhängen“.'],
+      ['Schlankere Anhänge', 'Angehängte Dateien und Ordner stehen als kleine Pillen in einer Zeile über dem Textfeld, mit passendem Symbol und × zum Entfernen.']
+    ]
+  },
+  {
     version: '3.14.5',
     date: '17.11.2026',
     items: [
