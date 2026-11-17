@@ -2,6 +2,7 @@
 // Befehle mit „/“ und die Warteschlange für Nachrichten, die während einer Antwort entstehen.
 
 import { el, icon } from './util.js'
+import { api } from './api.js'
 
 /* ---------------------------------------------------------------- bilder */
 
@@ -25,12 +26,30 @@ async function shrink (file) {
   return canvas.toDataURL('image/jpeg', 0.9)
 }
 
+const CLIP_ICON = '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 9.2l-5.6 5.6a3.6 3.6 0 0 1-5.1-5.1l6-6a2.4 2.4 0 0 1 3.4 3.4l-6 6a1.2 1.2 0 0 1-1.7-1.7l5.4-5.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const MAX_PATHS = 20
+
+/** „12 KB“, „3,4 MB“: Grösse einer angehängten Datei. */
+const fileSize = (n) => n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString('de-CH', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1000))} KB`
+
+/** Kleines Kärtchen für eine angehängte Datei oder einen Ordner. */
+export function pathChip (p) {
+  const chip = el('div', `ac-path ${p.kind === 'folder' ? 'folder' : 'file'}`)
+  chip.title = p.path
+  chip.append(el('span', 'ac-path-icon', p.kind === 'folder' ? '📁' : '📄'), el('span', 'ac-path-name', p.name))
+  if (p.kind !== 'folder' && p.size != null) chip.appendChild(el('span', 'ac-path-size', fileSize(p.size)))
+  return chip
+}
+
 /**
  * Bilder an eine Nachricht hängen: Knopf links vom Textfeld, Einfügen aus der Zwischenablage
  * und Hineinziehen. Die Vorschau steht über dem Textfeld, × entfernt ein Bild wieder.
+ * Mit { paths: true } (KI-Chat) auch Dateien und Ordner: Es gehen nur ihre Pfade mit,
+ * lesen tut sie das Modell (Claude mit seinen Lese-Werkzeugen, siehe ChatPaths.cs).
  */
-export function attachments (form, input) {
+export function attachments (form, input, { paths: withPaths = false } = {}) {
   let images = []
+  let paths = []
   const strip = el('div', 'ac-attachments')
   strip.hidden = true
   form.prepend(strip)
@@ -42,16 +61,90 @@ export function attachments (form, input) {
   picker.hidden = true
   const button = el('button', 'ac-attach-btn')
   button.type = 'button'
-  button.title = 'Bild anhängen. Geht auch mit Einfügen (Strg+V) oder Hineinziehen.'
-  button.setAttribute('aria-label', 'Bild anhängen')
-  button.appendChild(icon(ATTACH_ICON))
-  button.addEventListener('click', () => picker.click())
+  button.title = withPaths
+    ? 'Bild, Dateien oder Ordner anhängen. Geht auch mit Hineinziehen. Ganze Ordner liest nur Claude.'
+    : 'Bild anhängen. Geht auch mit Einfügen (Strg+V) oder Hineinziehen.'
+  button.setAttribute('aria-label', withPaths ? 'Anhängen' : 'Bild anhängen')
+  button.appendChild(icon(withPaths ? CLIP_ICON : ATTACH_ICON))
   form.insertBefore(button, input)
   form.appendChild(picker)
 
+  const addPaths = (list) => {
+    for (const p of list || []) {
+      if (paths.length >= MAX_PATHS || paths.some((q) => q.path.toLowerCase() === p.path.toLowerCase())) continue
+      paths.push(p)
+    }
+    render()
+    input.focus()
+  }
+  const pickPaths = async (kind) => {
+    try {
+      addPaths(await api.aiPickPaths(kind))
+    } catch (err) {
+      api.log(`anhängen FEHLER: ${err.message}`)
+    }
+  }
+
+  // Hineingezogenes: Lehnt WebView2 etwas ab (kein Pfad auf der Festplatte), einzeln versuchen,
+  // und für den Rest den Ordner-Dialog öffnen.
+  const dropPaths = async (files) => {
+    try {
+      addPaths(await api.aiDroppedPaths(files))
+      return
+    } catch (err) {
+      api.log(`anhängen: zusammen abgelehnt (${err.message})`)
+    }
+    let missed = 0
+    for (const file of files) {
+      try {
+        addPaths(await api.aiDroppedPaths([file]))
+      } catch {
+        missed++
+      }
+    }
+    if (missed) pickPaths('folder')
+  }
+
+  // Mit Pfaden: kleines Menü am Knopf (Bild, Dateien, Ordner).
+  let menu = null
+  if (withPaths) {
+    menu = el('div', 'ac-attach-menu')
+    menu.hidden = true
+    for (const [label, run] of [['Bild …', () => picker.click()], ['Dateien …', () => pickPaths('file')], ['Ordner …', () => pickPaths('folder')]]) {
+      const item = el('button', 'ac-attach-item', label)
+      item.type = 'button'
+      item.addEventListener('click', () => {
+        menu.hidden = true
+        run()
+      })
+      menu.appendChild(item)
+    }
+    form.appendChild(menu)
+    document.addEventListener('mousedown', (e) => {
+      if (!menu.hidden && !menu.contains(e.target) && !button.contains(e.target)) menu.hidden = true
+    })
+  }
+  button.addEventListener('click', () => {
+    if (menu) menu.hidden = !menu.hidden
+    else picker.click()
+  })
+
   const render = () => {
-    strip.hidden = !images.length
-    strip.replaceChildren(...images.map((url, i) => {
+    strip.hidden = !images.length && !paths.length
+    const chips = paths.map((p, i) => {
+      const chip = pathChip(p)
+      const remove = el('button', 'ac-path-remove', '×')
+      remove.type = 'button'
+      remove.title = p.kind === 'folder' ? 'Ordner entfernen' : 'Datei entfernen'
+      remove.addEventListener('click', () => {
+        paths.splice(i, 1)
+        render()
+        input.focus()
+      })
+      chip.appendChild(remove)
+      return chip
+    })
+    strip.replaceChildren(...chips, ...images.map((url, i) => {
       const item = el('div', 'ac-attachment')
       const img = el('img')
       img.src = url
@@ -101,11 +194,28 @@ export function attachments (form, input) {
     form.classList.remove('dropping')
     if (!hasFiles(e)) return
     e.preventDefault()
-    add([...e.dataTransfer.files])
+    const files = [...e.dataTransfer.files]
+    if (!withPaths) return add(files)
+    // Bilder wie bisher als Bild, alles andere (auch Ordner) als Pfad – den kennt nur der Host.
+    add(files.filter((f) => IMAGE_TYPES.includes(f.type)))
+    const others = files.filter((f) => !IMAGE_TYPES.includes(f.type))
+    if (others.length) dropPaths(others)
   })
 
   return {
-    count: () => images.length,
+    count: () => images.length + paths.length,
+    /** Die angehängten Dateien und Ordner herausnehmen (beim Senden). */
+    takePaths () {
+      const taken = paths
+      paths = []
+      render()
+      return taken
+    },
+    setPaths (list) {
+      paths = list.slice(0, MAX_PATHS)
+      render()
+    },
+    pickPaths,
     /** Die angehängten Bilder herausnehmen (beim Senden). */
     take () {
       const taken = images
@@ -136,12 +246,22 @@ export function userParts (msg) {
     }
     parts.push(row)
   }
+  if (msg.paths?.length) {
+    const row = el('div', 'ac-paths')
+    row.append(...msg.paths.map(pathChip))
+    parts.push(row)
+  }
   if (msg.content) parts.push(el('div', 'ac-bubble', msg.content))
   return parts
 }
 
 /** Nachricht für den Host: Rolle, Text und, falls vorhanden, die Bilder. */
-export const withImages = (m, content = m.content) => m.images?.length ? { role: m.role, content, images: m.images } : { role: m.role, content }
+export function withImages (m, content = m.content) {
+  const out = { role: m.role, content }
+  if (m.images?.length) out.images = m.images
+  if (m.paths?.length) out.paths = m.paths
+  return out
+}
 
 /* --------------------------------------------------------------- befehle */
 
@@ -254,7 +374,8 @@ export function sendQueue (form) {
     box.replaceChildren(...items.map((item) => {
       const row = el('div', 'ac-queued')
       const count = item.images.length
-      const label = [item.text.replace(/\s+/g, ' '), count ? `(${count} ${count === 1 ? 'Bild' : 'Bilder'})` : ''].filter(Boolean).join(' ')
+      const files = item.paths?.length || 0
+      const label = [item.text.replace(/\s+/g, ' '), count ? `(${count} ${count === 1 ? 'Bild' : 'Bilder'})` : '', files ? `(${files} ${files === 1 ? 'Anhang' : 'Anhänge'})` : ''].filter(Boolean).join(' ')
       const remove = el('button', 'ac-queued-remove', '×')
       remove.type = 'button'
       remove.title = 'Nicht senden'
@@ -296,6 +417,8 @@ export function restoreQueued (queue, attach, input) {
   input.dispatchEvent(new Event('input'))
   const images = waiting.flatMap((w) => w.images)
   if (images.length) attach.set(images)
+  const paths = waiting.flatMap((w) => w.paths || [])
+  if (paths.length) attach.setPaths(paths)
 }
 
 /**

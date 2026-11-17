@@ -1063,14 +1063,22 @@ public static class LocalAi
         }
         var system = settings.Str("system") is { Length: > 0 } own ? own : AiPrompts.Text(cloud is null ? "chat" : "chat-cloud");
         var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = system } };
+        var inlineBudget = ChatPaths.InlineBudget;
         foreach (var message in history)
         {
             var role = message.Str("role");
             var content = message.Str("content");
             var images = role == "user" ? ChatImages.Of(message) : [];
-            if (role is not ("user" or "assistant") || (content.Trim().Length == 0 && images.Count == 0)) continue;
-            var entry = new JsonObject { ["role"] = role, ["content"] = content.Trim().Length == 0 ? ChatImages.NoText : content };
+            var paths = role == "user" ? ChatPaths.Of(message) : [];
+            if (role is not ("user" or "assistant") || (content.Trim().Length == 0 && images.Count == 0 && paths.Count == 0)) continue;
+            var entry = new JsonObject { ["role"] = role, ["content"] = content.Trim().Length == 0 ? (images.Count > 0 ? ChatImages.NoText : "(see attachments)") : content };
             if (images.Count > 0) entry["images"] = images.ToJsonArray();
+            if (paths.Count > 0)
+            {
+                // Claude liest selbst (ClaudeCli), die anderen bekommen kleine Textdateien als Text.
+                if (claude) entry["paths"] = message!["paths"]!.DeepClone();
+                else entry["content"] = entry.Str("content") + ChatPaths.Inline(message, ref inlineBudget);
+            }
             messages.Add(entry);
         }
         ChatImages.Limit(messages);

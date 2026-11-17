@@ -34,7 +34,7 @@ const call = (method, ...args) => send(TIMEOUT_MS, method, args)
 // Die lokale KI lädt beim ersten Mal das Modell (je nach PC bis zu ein paar Minuten).
 const callAi = (method, ...args) => send(10 * 60_000, method, args)
 
-function send (timeoutMs, method, args) {
+function send (timeoutMs, method, args, files) {
   if (!webview) return Promise.reject(new Error('Kein Host'))
   return new Promise((resolve, reject) => {
     const id = ++seq
@@ -43,7 +43,15 @@ function send (timeoutMs, method, args) {
       reject(new Error(`Keine Antwort vom Host (${method})`))
     }, timeoutMs)
     pending.set(id, { resolve, reject, timer })
-    webview.postMessage({ id, method, args })
+    // Mit Dateien: Der Host sieht dann ihren Pfad (hineingezogene Dateien und Ordner).
+    try {
+      if (files?.length && webview.postMessageWithAdditionalObjects) webview.postMessageWithAdditionalObjects({ id, method, args }, files)
+      else webview.postMessage({ id, method, args })
+    } catch (err) {
+      clearTimeout(timer)
+      pending.delete(id)
+      reject(err)
+    }
   })
 }
 
@@ -83,6 +91,8 @@ export const api = {
   aiReply: (ticket) => callAi('ai.reply', ticket),
   aiStatus: (key, hints) => callAi('ai.status', key, hints || {}),
   // Lange Antworten (mit Denken, auf der CPU) dürfen dauern – abbrechen geht über aiChatStop.
+  aiPickPaths: (kind) => send(30 * 60_000, 'ai.pickPaths', [kind]),
+  aiDroppedPaths: (files) => send(TIMEOUT_MS, 'ai.droppedPaths', [], files),
   aiChat: (id, messages, think, web, effort) => send(30 * 60_000, 'ai.chat', [id, messages, !!think, !!web, effort || '']),
   aiTicketModel: (target) => call('ai.ticketModel', target),
   aiClaudeRefresh: () => send(60_000, 'ai.claudeRefresh', []),

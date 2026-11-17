@@ -21,7 +21,7 @@ public sealed class Bridge
         _window = window;
         _core = core;
         _updater = updater;
-        _core.WebMessageReceived += async (_, e) => await OnMessage(e.WebMessageAsJson);
+        _core.WebMessageReceived += async (_, e) => await OnMessage(e.WebMessageAsJson, DroppedPaths(e));
     }
 
     public void Emit(string name, JsonNode? data)
@@ -43,7 +43,20 @@ public sealed class Bridge
     /// </summary>
     public void FlushOnExit() => Log.Line("ENDE");
 
-    private async Task OnMessage(string json)
+    /// <summary>Hineingezogene Dateien und Ordner: Die Oberfläche schickt die File-Objekte mit, nur der Host sieht ihren Pfad.</summary>
+    private static List<string> DroppedPaths(CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        try
+        {
+            return e.AdditionalObjects?.OfType<CoreWebView2File>().Select(f => f.Path).Where(p => p.Length > 0).ToList() ?? [];
+        }
+        catch (Exception err) when (err is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            return [];
+        }
+    }
+
+    private async Task OnMessage(string json, List<string> dropped)
     {
         JsonNode? id = null;
         try
@@ -53,7 +66,7 @@ public sealed class Bridge
             var method = message.Str("method");
             var args = message["args"] as JsonArray ?? new JsonArray();
 
-            var result = await Dispatch(method, args);
+            var result = method == "ai.droppedPaths" ? ChatPaths.Describe(dropped) : await Dispatch(method, args);
             Reply(new JsonObject { ["id"] = id, ["ok"] = true, ["result"] = result });
         }
         catch (Exception err)
@@ -260,6 +273,18 @@ public sealed class Bridge
                 {
                     return new JsonObject { ["ok"] = false, ["error"] = err.Message };
                 }
+            }
+
+            case "ai.pickPaths":
+            {
+                // Dateien oder Ordner für den KI-Chat: Nur die Pfade gehen an die Oberfläche, gelesen wird später.
+                if (ArgStr(args, 0) == "folder")
+                {
+                    var folders = new Microsoft.Win32.OpenFolderDialog { Title = "Ordner anhängen", Multiselect = true };
+                    return folders.ShowDialog(_window) == true ? ChatPaths.Describe(folders.FolderNames) : new JsonArray();
+                }
+                var files = new Microsoft.Win32.OpenFileDialog { Title = "Dateien anhängen", Multiselect = true };
+                return files.ShowDialog(_window) == true ? ChatPaths.Describe(files.FileNames) : new JsonArray();
             }
 
             default:

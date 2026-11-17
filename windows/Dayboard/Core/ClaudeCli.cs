@@ -290,12 +290,15 @@ public static class ClaudeCli
             : null;
         var input = Transcript(messages);
         var images = ChatImages.ForClaude(messages);
+        var folders = ChatPaths.FoldersForClaude(messages);
         var system = messages.FirstOrDefault(m => m.Str("role") == "system").Str("content");
+        if (folders.Count > 0) system += ChatPaths.ClaudeInstructions;
         if (input.Length + system.Length > MaxInputChars) throw new Exception("Dieser Chat ist für Claude zu lang – bitte einen neuen beginnen.");
 
         var first = Interlocked.Increment(ref _running) == 1;
         LocalAi.NotifyChanged();
         var systemFile = "";
+        var settingsFile = "";
         try
         {
             Directory.CreateDirectory(RunFolder);
@@ -306,10 +309,29 @@ public static class ClaudeCli
             [
                 "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                 "--system-prompt-file", systemFile,
-                "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+                "--strict-mcp-config", "--setting-sources", "",
                 "--disable-slash-commands", "--no-session-persistence",
                 "--model", alias, "--effort", Efforts.Contains(effort) ? effort : DefaultEffort
             ];
+            if (folders.Count > 0)
+            {
+                // Angehängte Dateien und Ordner: nur lesen, nur dort. Die Pfade stehen in einer Datei,
+                // nicht auf der Befehlszeile (bei einer claude.cmd liefe sie durch cmd.exe).
+                // dontAsk lehnt alles ab, was eine Freigabe bräuchte – Lesen ausserhalb dieser Ordner auch.
+                settingsFile = Path.Combine(RunFolder, $"{Guid.NewGuid():N}.json");
+                // Lese-Regeln in der Schreibweise der CLI (C: → //c/a/b/**), falls die Ordner allein nicht reichen.
+                var rules = folders.Select(f => $"Read(//{char.ToLowerInvariant(f[0])}{f[2..].Replace('\\', '/').TrimEnd('/')}/**)");
+                var settings = new JsonObject
+                {
+                    ["permissions"] = new JsonObject { ["additionalDirectories"] = folders.ToJsonArray(), ["allow"] = rules.ToJsonArray() }
+                };
+                await File.WriteAllTextAsync(settingsFile, settings.ToJsonString(), new UTF8Encoding(false), ct);
+                args = [.. args, "--tools", "Read,Glob,Grep", "--permission-mode", "dontAsk", "--settings", settingsFile];
+            }
+            else
+            {
+                args = [.. args, "--tools", ""];
+            }
             if (images.Count > 0)
             {
                 // Bilder gehen nicht als Text: eine Nachricht im Stream-Format, Text und Bilder als Teile.
@@ -339,6 +361,7 @@ public static class ClaudeCli
         finally
         {
             if (systemFile.Length > 0) TryDelete(systemFile);
+            if (settingsFile.Length > 0) TryDelete(settingsFile);
             Interlocked.Decrement(ref _running);
             LocalAi.NotifyChanged();
         }
@@ -363,6 +386,7 @@ public static class ClaudeCli
         TimeSpan? firstToken = null, thinkStart = null, thinkEnd = null;
         var sawDelta = false;
         JsonNode? result = null;
+        var steps = new JsonArray();
 
         void Add(string piece, bool isThink)
         {
@@ -407,6 +431,16 @@ public static class ClaudeCli
             catch (System.Text.Json.JsonException)
             {
                 continue;
+            }
+            // Werkzeug-Aufrufe (nur bei angehängten Dateien): als Schritte zeigen, wie bei der Websuche.
+            if (node.Str("type") == "assistant")
+            {
+                foreach (var block in (node?["message"]?["content"] as JsonArray ?? []).Where(b => b.Str("type") == "tool_use"))
+                {
+                    var step = ToolStep(block.Str("name"), block?["input"]);
+                    steps.Add(step);
+                    onEvent(new JsonObject { ["type"] = "web", ["running"] = true, ["step"] = step.DeepClone() });
+                }
             }
             switch (node.Str("type"))
             {
@@ -462,6 +496,7 @@ public static class ClaudeCli
             ["resolvedModel"] = resolvedModel
         };
         if (ct.IsCancellationRequested) stats["stopped"] = true;
+        if (steps.Count > 0) stats["webSteps"] = steps;
         if (firstToken is { } firstAt) stats["ttftMs"] = firstAt.TotalMilliseconds;
         if (thinkStart is { } ts && thinkEnd is { } te)
         {
@@ -489,18 +524,32 @@ public static class ClaudeCli
         return stats;
     }
 
+    /// <summary>Ein Werkzeug-Aufruf als Schritt für die Oberfläche: „Gelesen: datei.txt“ oder „Gesucht: …“.</summary>
+    private static JsonObject ToolStep(string tool, JsonNode? input)
+    {
+        static string Name(string path) => Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : path;
+        return tool switch
+        {
+            "Read" => new JsonObject { ["kind"] = "file", ["text"] = Name(input.Str("file_path")) },
+            "Grep" => new JsonObject { ["kind"] = "find", ["text"] = input.Str("pattern") },
+            "Glob" => new JsonObject { ["kind"] = "find", ["text"] = input.Str("pattern") },
+            _ => new JsonObject { ["kind"] = "file", ["text"] = tool }
+        };
+    }
+
     /// <summary>Verlauf als Text: Die CLI nimmt im Print-Modus eine Eingabe, HUB speichert den Chat selbst.</summary>
     private static string Transcript(JsonArray messages)
     {
         var turns = messages.Where(m => m.Str("role") is "user" or "assistant").ToList();
         if (turns.Count == 0 || turns[^1].Str("role") != "user") throw new Exception("Keine Frage zum Beantworten.");
-        var last = turns[^1].Str("content");
+        var last = turns[^1].Str("content") + ChatPaths.ForClaude(turns[^1]);
         if (turns.Count == 1) return last;
         var text = new StringBuilder("The conversation so far:\n<conversation>\n");
         foreach (var turn in turns.SkipLast(1))
         {
             text.Append(turn.Str("role") == "user" ? "[User] " : "[Assistant] ").Append(turn.Str("content"));
             if (ChatImages.Of(turn).Count is > 0 and var count) text.Append($" [attached {count} image(s), included below in order]");
+            text.Append(ChatPaths.ForClaude(turn));
             text.Append("\n\n");
         }
         return text.Append("</conversation>\n\nAnswer the user's latest message:\n").Append(last).ToString();

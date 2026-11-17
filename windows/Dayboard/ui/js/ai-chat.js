@@ -63,6 +63,7 @@ function answerParts (msg) {
 }
 
 function stepLabel (step) {
+  if (step.kind === 'find') return `Durchsucht: „${step.text}“`
   if (step.kind === 'search') {
     const found = step.count != null ? ` · ${step.count} Treffer` : ''
     return `Gesucht: „${step.text}“${found}`
@@ -110,7 +111,7 @@ function paintAnswer (msg) {
   p.status.hidden = !waiting
   if (waiting) {
     p.statusText.textContent = live.step
-      ? (live.step.kind === 'search' ? `Sucht im Web: „${live.step.text}“ …` : `Liest ${live.step.text} …`)
+      ? (live.step.kind === 'search' ? `Sucht im Web: „${live.step.text}“ …` : live.step.kind === 'find' ? `Durchsucht: „${live.step.text}“ …` : `Liest ${live.step.text} …`)
       : live.loading ? 'Modell wird geladen …' : msg.webSteps?.length ? 'Wertet die Treffer aus …' : live.started ? 'Liest den Verlauf …' : 'Wartet auf die KI …'
   }
   paintWeb(msg, live, p)
@@ -408,6 +409,7 @@ function renderList () {
 function stored (m) {
   const out = { role: m.role, content: m.content }
   if (m.images?.length) out.images = m.images
+  if (m.paths?.length) out.paths = m.paths
   if (m.thinking) out.thinking = m.thinking
   if (m.stats) out.stats = m.stats
   if (m.error) out.error = m.error
@@ -588,7 +590,7 @@ function send () {
   if (!text && !attach.count()) return
   input.value = ''
   autosize()
-  submit({ text, images: attach.take() })
+  submit({ text, images: attach.take(), paths: attach.takePaths() })
 }
 
 /** Senden, oder einreihen, solange die KI noch antwortet. */
@@ -597,7 +599,7 @@ function submit (item) {
     queue.push(item)
     return
   }
-  chat.pending = answer(item.text, item.images).finally(() => {
+  chat.pending = answer(item.text, item.images, item.paths).finally(() => {
     chat.pending = null
     if (queue.size()) submit(queue.shift())
   })
@@ -618,12 +620,14 @@ const COMMANDS = [
   },
   { name: 'entladen', hint: 'Lokales Modell aus dem Speicher nehmen', run: () => api.aiUnload().catch(() => {}) },
   improveCommand(submit),
-  { name: 'bild', hint: 'Bild auswählen und anhängen', run: () => attach.pick() }
+  { name: 'bild', hint: 'Bild auswählen und anhängen', run: () => attach.pick() },
+  { name: 'datei', hint: 'Dateien anhängen', run: () => attach.pickPaths('file') },
+  { name: 'ordner', hint: 'Ordner anhängen (ganze Ordner liest nur Claude)', run: () => attach.pickPaths('folder') }
 ]
 
-async function answer (text, images = []) {
+async function answer (text, images = [], paths = []) {
   const input = $('ac-input')
-  const user = { role: 'user', content: text, ...(images.length ? { images } : {}) }
+  const user = { role: 'user', content: text, ...(images.length ? { images } : {}), ...(paths?.length ? { paths } : {}) }
   const msg = { role: 'assistant', content: '', thinking: '', id: `c${Date.now()}-${++seq}`, live: { sentAt: Date.now(), tokens: 0 } }
   if (!chat.messages.length) $('ac-log').replaceChildren()
   chat.messages.push(user, msg)
@@ -715,7 +719,7 @@ export function initAiChat () {
   const input = $('ac-input')
   const form = $('ac-form')
   queue = sendQueue(form)
-  attach = attachments(form, input)
+  attach = attachments(form, input, { paths: true })
   slash = slashMenu(form, input, () => COMMANDS)
   form.addEventListener('submit', (e) => {
     e.preventDefault()

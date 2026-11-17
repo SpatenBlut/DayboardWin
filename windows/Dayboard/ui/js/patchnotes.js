@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.5',
+    date: '17.11.2026',
+    items: [
+      ['Dateien und Ordner im KI-Chat', 'Mit der Büroklammer links vom Textfeld (oder /datei und /ordner) hängst du Dateien und ganze Ordner an, du kannst sie auch einfach hineinziehen. Claude liest sie selbst: Es verschafft sich einen Überblick, durchsucht sie und öffnet nur, was es für deine Frage braucht. So gehen auch sehr grosse Ordner. Claude darf dabei nur lesen und nur in den angehängten Ordnern, ändern kann es nichts. Lokale und andere Cloud-Modelle bekommen kleine Textdateien als Text, ganze Ordner liest nur Claude.']
+    ]
+  },
+  {
     version: '3.14.4',
     date: '16.11.2026',
     items: [

@@ -135,7 +135,7 @@ export const newChatId = () => `${Date.now().toString(36)}-${Math.random().toStr
 /** Titel eines Chats: die erste Frage auf einer Zeile, höchstens 70 Zeichen. */
 export function chatTitle (messages) {
   const first = messages.find((m) => m.role === 'user')
-  const title = (first?.content || (first?.images?.length ? 'Bild' : '')).replace(/\s+/g, ' ').trim()
+  const title = (first?.content || (first?.images?.length ? 'Bild' : first?.paths?.[0]?.name || '')).replace(/\s+/g, ' ').trim()
   return title.length > 70 ? `${title.slice(0, 68)}…` : title
 }
 
