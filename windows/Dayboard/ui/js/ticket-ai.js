@@ -555,6 +555,7 @@ function stored (m) {
   if (m.local) out.local = true
   if (m.question) out.question = m.question
   if (m.images?.length) out.images = m.images
+  if (m.paths?.length) out.paths = m.paths
   if (m.sources?.length) out.sources = m.sources
   if (m.done?.length) out.done = m.done // schon ausgeführt – beim Öffnen wird nichts wiederholt
   if (m.reads?.length) out.reads = m.reads
@@ -627,7 +628,7 @@ function renderLog () {
     empty.append(
       el('strong', null, 'Frag nach Tickets oder Firmenwissen.'),
       el('span', null, 'Zum Beispiel: „Wie richte ich den VPN-Zugang ein?“, „Wie voll ist mein Arbeitsspeicher?“ oder „Antworte dem Kunden im Ticket.“ Was hinausgeht oder etwas ändert, bestätigst du hier im Chat.'),
-      el('span', null, 'Mit „/“ gibt es Befehle, Bilder kannst du einfügen oder hineinziehen, und während einer Antwort kannst du schon weiterschreiben.'))
+      el('span', null, 'Mit „/“ gibt es Befehle, Bilder, Dateien und Ordner kannst du hineinziehen (ganze Ordner liest nur Claude), und während einer Antwort kannst du schon weiterschreiben.'))
     log.replaceChildren(empty)
     return
   }
@@ -743,7 +744,7 @@ function send () {
   if (!text && !attach.count()) return
   input.value = ''
   autosize()
-  submit({ text, images: attach.take() })
+  submit({ text, images: attach.take(), paths: attach.takePaths() })
 }
 
 /** Senden, oder einreihen, solange die KI noch antwortet. */
@@ -752,7 +753,7 @@ function submit (item) {
     queue.push(item)
     return
   }
-  chat.pending = answer(item.text, item.images).finally(() => {
+  chat.pending = answer(item.text, item.images, item.paths).finally(() => {
     chat.pending = null
     if (queue.size() && !bridge) submit(queue.shift())
   })
@@ -801,12 +802,14 @@ const COMMANDS = [
   { name: 'lernen', hint: 'Aus dem angehängten Ticket lernen und es notieren', run: () => submit({ text: 'Lies das angehängte Ticket und schreibe in deinen Ordner AI, was du daraus für ähnliche Tickets lernst. Ist dir unklar, was ich gemacht habe, frag mich zuerst.', images: [] }) },
   { name: 'aufgaben', hint: 'Was heute bei den offenen Tickets ansteht', run: () => submit({ text: 'Was muss ich heute bei meinen offenen Tickets tun? Das Wichtigste zuerst, je Ticket ein Satz.', images: [] }) },
   improveCommand(submit),
-  { name: 'bild', hint: 'Bild auswählen und anhängen', run: () => attach.pick() }
+  { name: 'bild', hint: 'Bild auswählen und anhängen', run: () => attach.pick() },
+  { name: 'datei', hint: 'Dateien anhängen', run: () => attach.pickPaths('file') },
+  { name: 'ordner', hint: 'Ordner anhängen (ganze Ordner liest nur Claude)', run: () => attach.pickPaths('folder') }
 ]
 
-async function answer (text, images = []) {
+async function answer (text, images = [], paths = []) {
   recordAnswer(text)
-  const user = { role: 'user', content: text, ...(images.length ? { images } : {}) }
+  const user = { role: 'user', content: text, ...(images.length ? { images } : {}), ...(paths?.length ? { paths } : {}) }
   const msg = { role: 'assistant', content: '', thinking: '', id: `t${Date.now()}-${++seq}`, live: { sentAt: Date.now(), tokens: 0 } }
   if (!chat.messages.length) $('ta-log').replaceChildren()
   chat.messages.push(user, msg)
@@ -1107,7 +1110,7 @@ export function initTicketAi () {
   sideToggle('ta-side-toggle', $('ta-side-panel'), 'ticketai.sideCollapsed')
   const form = $('ta-form')
   queue = sendQueue(form)
-  attach = attachments(form, input)
+  attach = attachments(form, input, { paths: true })
   slash = slashMenu(form, input, () => COMMANDS)
   form.addEventListener('submit', (e) => {
     e.preventDefault()

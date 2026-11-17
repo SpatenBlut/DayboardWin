@@ -88,7 +88,7 @@ public static partial class TicketAi
     {
         var lastMessage = history.LastOrDefault(m => m.Str("role") == "user");
         var last = lastMessage.Str("content");
-        if (last.Trim().Length == 0 && ChatImages.Of(lastMessage).Count == 0) throw new Exception("Keine Frage zum Beantworten.");
+        if (last.Trim().Length == 0 && ChatImages.Of(lastMessage).Count == 0 && ChatPaths.Of(lastMessage).Count == 0) throw new Exception("Keine Frage zum Beantworten.");
 
         var cancel = new CancellationTokenSource();
         Interlocked.Exchange(ref _cancel, cancel)?.Cancel();
@@ -115,7 +115,7 @@ public static partial class TicketAi
                 {
                     new JsonObject { ["role"] = "system", ["content"] = AiPrompts.Text("ticket-ai-claude") + "\n" + ToolRules(true) + "\n\n" + Context(tickets, hits, queue, statuses) + RulesReminder }
                 };
-                AddHistory(messages, history, BridgeHistoryBudget);
+                AddHistory(messages, history, BridgeHistoryBudget, claude: true);
                 AttachShots(messages, shots);
                 readLimit = 30_000;
                 ask = () => ClaudeCli.Chat(claude, (JsonArray)messages.DeepClone(), options.Str("effort"), e =>
@@ -274,20 +274,25 @@ public static partial class TicketAi
         return fit;
     }
 
-    private static void AddHistory(JsonArray messages, JsonArray history, int budget)
+    /// <summary>claude: angehängte Dateien und Ordner bleiben Pfade (Claude liest selbst), sonst kleine Textdateien als Text.</summary>
+    private static void AddHistory(JsonArray messages, JsonArray history, int budget, bool claude = false)
     {
         var picked = new List<JsonObject>();
+        var inlineBudget = ChatPaths.InlineBudget;
         foreach (var message in history.Reverse())
         {
             var role = message.Str("role");
             var content = message.Str("content");
             var images = role == "user" ? ChatImages.Of(message) : [];
-            if (role is not ("user" or "assistant") || (content.Trim().Length == 0 && images.Count == 0)) continue;
-            content = content.Trim().Length == 0 ? ChatImages.NoText : TicketMemory.Cut(content, 8000);
+            var paths = role == "user" ? ChatPaths.Of(message) : [];
+            if (role is not ("user" or "assistant") || (content.Trim().Length == 0 && images.Count == 0 && paths.Count == 0)) continue;
+            content = content.Trim().Length == 0 ? (images.Count > 0 ? ChatImages.NoText : "(see attachments)") : TicketMemory.Cut(content, 8000);
+            if (paths.Count > 0 && !claude) content += ChatPaths.Inline(message, ref inlineBudget);
             budget -= content.Length;
             if (budget < 0 && picked.Count > 0) break;
             var entry = new JsonObject { ["role"] = role, ["content"] = content };
             if (images.Count > 0) entry["images"] = images.ToJsonArray();
+            if (paths.Count > 0 && claude) entry["paths"] = message!["paths"]!.DeepClone();
             picked.Add(entry);
         }
         // Eine Antwort ohne ihre Frage verwirrt die Vorlagen mancher Modelle.

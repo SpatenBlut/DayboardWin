@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.7',
+    date: '17.11.2026',
+    items: [
+      ['Dateien und Ordner auch in der Ticket-KI', 'Wie im KI-Chat kannst du jetzt auch in der Ticket-KI Dateien und ganze Ordner anhängen: hineinziehen, Büroklammer oder /datei und /ordner. Bisher hat die Ticket-KI beim Hineinziehen nur Bilder angenommen und alles andere still ignoriert. Mit Claude liest sie die Anhänge selbst, nur lesend.']
+    ]
+  },
+  {
     version: '3.14.6',
     date: '17.11.2026',
     items: [
