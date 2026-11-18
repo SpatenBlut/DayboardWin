@@ -2,8 +2,8 @@
   <!-- Theme „Vice“: Sonnenuntergang über dem Meer, Skyline und Palmen. Eigene Zeichnung. -->
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#140a33"/>
-      <stop offset="0.28" stop-color="#3d1466"/>
+      <stop offset="0" stop-color="#2a1458"/>
+      <stop offset="0.28" stop-color="#5e1f86"/>
       <stop offset="0.5" stop-color="#9c2577"/>
       <stop offset="0.66" stop-color="#ef4f7c"/>
       <stop offset="0.76" stop-color="#ff8a5c"/>
@@ -30,7 +30,7 @@
     </linearGradient>
     <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0.55" stop-color="#0a0418" stop-opacity="0"/>
-      <stop offset="1" stop-color="#0a0418" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#0a0418" stop-opacity="0.4"/>
     </linearGradient>
     <clipPath id="sunClip"><rect x="0" y="0" width="1920" height="700"/></clipPath>
 

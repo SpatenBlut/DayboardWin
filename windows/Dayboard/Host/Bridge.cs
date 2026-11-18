@@ -254,6 +254,20 @@ public sealed class Bridge
                 Log.Line($"ui: {ArgStr(args, 0)}");
                 return null;
 
+            /* -------------------------------------------------- darstellung */
+            case "appearance.pickWallpaper":
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Hintergrundbild wählen",
+                    Filter = "Bilder (*.jpg;*.jpeg;*.png;*.webp)|*.jpg;*.jpeg;*.png;*.webp"
+                };
+                return dialog.ShowDialog(_window) == true ? Wallpaper.Set(dialog.FileName) : null;
+            }
+            case "appearance.clearWallpaper":
+                Wallpaper.Clear();
+                return null;
+
             /* ----------------------------------------------------------- ki */
             case "ai.pickFile":
             {

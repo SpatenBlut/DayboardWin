@@ -29,6 +29,20 @@ export const STYLES = [
 
 export const themeOf = (cfg) => (THEMES.some((t) => t.id === cfg?.theme) ? cfg.theme : 'midnight')
 export const styleOf = (cfg) => (STYLES.some((s) => s.id === cfg?.style) ? cfg.style : 'standard')
+/** Eigenes Hintergrundbild: nur der Dateiname im Datenordner, geladen über https://wall.dayboard/. */
+export const wallpaperOf = (cfg) => (/^wallpaper-[\w.-]+$/.test(cfg?.wallpaper || '') ? cfg.wallpaper : '')
+
+/** Auch von boot.js vor dem ersten Bild genutzt (dort als Kopie, ohne Module). */
+export function applyWallpaper (name) {
+  const root = document.documentElement
+  if (name) {
+    root.style.setProperty('--wallpaper', `url("https://wall.dayboard/${name}")`)
+    root.dataset.wallpaper = 'on'
+  } else {
+    root.style.removeProperty('--wallpaper')
+    delete root.dataset.wallpaper
+  }
+}
 
 export function applyAppearance (cfg) {
   const theme = themeOf(cfg)
@@ -36,13 +50,15 @@ export function applyAppearance (cfg) {
   const root = document.documentElement
   root.dataset.theme = theme
   root.dataset.style = style
+  const wallpaper = wallpaperOf(cfg)
+  applyWallpaper(wallpaper)
   setLiquidGlass(style === 'glass')
   // Bewegtes Licht hinter dem Glas – nur dort, wo die Seite durchsichtig ist.
   setBackdrop(style === 'glass' ? backdropOf(cfg) : 'off')
   // Acrylglas von Windows hinter dem Fenster – die Seite ist dann durchsichtig.
   api.setGlass(style === 'glass').catch(() => {})
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ theme, style }))
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ theme, style, wallpaper }))
   } catch {
     // Ohne Zwischenspeicher blitzt beim Start höchstens kurz der Standard auf.
   }

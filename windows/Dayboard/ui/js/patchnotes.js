@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.9',
+    date: '18.11.2026',
+    items: [
+      ['Eigenes Hintergrundbild', 'Unter Einstellungen → Darstellung → Hintergrundbild wählst du ein Bild von deinem PC, z. B. ein heruntergeladenes Wallpaper. Es wird in den Datenordner kopiert, bleibt nur auf diesem PC und liegt hell hinter der ganzen Oberfläche. „Entfernen“ schaltet es wieder ab.'],
+      ['„Vice“ heller', 'Weniger Schleier über dem Bild und durchsichtigere Flächen, der Himmel ist heller.']
+    ]
+  },
+  {
     version: '3.14.8',
     date: '18.11.2026',
     items: [

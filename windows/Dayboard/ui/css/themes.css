@@ -42,7 +42,7 @@
    durchscheint; ein dunkler Schleier darüber hält den Text lesbar. */
 :root[data-theme="vice"] {
   --bg: #150a24; --bg-2: #1b0d2e;
-  --panel: rgba(30, 13, 46, 0.78); --panel-2: rgba(52, 22, 74, 0.82); --panel-3: rgba(68, 30, 94, 0.86);
+  --panel: rgba(34, 14, 52, 0.6); --panel-2: rgba(60, 24, 84, 0.7); --panel-3: rgba(78, 32, 104, 0.78);
   --line: rgba(255, 120, 180, 0.2); --line-soft: rgba(255, 120, 180, 0.11); --tag: rgba(255, 110, 170, 0.14);
   --text: #fbeef6; --muted: #c9a3c0; --faint: #8a6a86;
   --accent: #ff4f9a; --accent-2: #ffa24c; --on-accent: #26061a;
@@ -50,7 +50,16 @@
 
 :root[data-theme="vice"] body {
   background:
-    linear-gradient(180deg, rgba(14, 6, 26, 0.55), rgba(14, 6, 26, 0.35) 45%, rgba(14, 6, 26, 0.6)),
+    linear-gradient(180deg, rgba(14, 6, 26, 0.28), rgba(14, 6, 26, 0.08) 45%, rgba(14, 6, 26, 0.35)),
     url("../img/vice.svg") center / cover no-repeat fixed,
+    var(--bg);
+}
+
+/* Eigenes Hintergrundbild (Einstellungen → Darstellung): gilt mit jedem Theme und Stil.
+   Nur ein leichter Schleier, damit das Bild hell und klar bleibt. */
+:root[data-wallpaper="on"] body {
+  background:
+    linear-gradient(180deg, rgba(8, 4, 16, 0.25), rgba(8, 4, 16, 0.05) 45%, rgba(8, 4, 16, 0.3)),
+    var(--wallpaper) center / cover no-repeat fixed,
     var(--bg);
 }

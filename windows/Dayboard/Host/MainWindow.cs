@@ -213,6 +213,8 @@ public sealed class MainWindow : Window
 
         var ui = Path.Combine(AppContext.BaseDirectory, "ui");
         core.SetVirtualHostNameToFolderMapping("app.dayboard", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+        // Eigenes Hintergrundbild (Einstellungen → Darstellung) – liegt nur im Datenordner dieses PCs.
+        core.SetVirtualHostNameToFolderMapping(Wallpaper.Host, Wallpaper.EnsureFolder(), CoreWebView2HostResourceAccessKind.Allow);
 
         // Links aus der Oberfläche nie in einem App-Fenster öffnen.
         core.NewWindowRequested += (_, e) =>

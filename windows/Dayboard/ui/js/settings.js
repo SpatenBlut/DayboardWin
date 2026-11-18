@@ -98,13 +98,18 @@ function build () {
   styleGrid.id = 'style-grid'
   const backdropGrid = el('div', 'look-grid styles')
   backdropGrid.id = 'backdrop-grid'
+  const wallpaperBox = el('div', 'wallpaper-box')
+  wallpaperBox.id = 'wallpaper-box'
   page.appearance.append(
     el('div', 'look-label', 'Theme'),
     card(themeGrid),
     el('div', 'look-label', 'Stil'),
     card(styleGrid),
     el('div', 'look-label', 'Hintergrund'),
-    card(backdropGrid))
+    card(backdropGrid),
+    el('div', 'look-label', 'Hintergrundbild'),
+    card(wallpaperBox),
+    hint('Ein eigenes Bild von deinem PC, z. B. ein Wallpaper, das du heruntergeladen hast. Es wird in den Datenordner kopiert und bleibt nur auf diesem PC. Am schönsten mit dem Theme „Vice“, dessen Flächen leicht durchsichtig sind.'))
 
   // Verbindungen: Zugänge, die alle Werkzeuge nutzen
   page.connections.append(
