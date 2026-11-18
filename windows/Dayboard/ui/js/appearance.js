@@ -9,14 +9,15 @@ import { setLiquidGlass } from './liquidglass.js'
 
 const CACHE_KEY = 'dayboard.appearance'
 
-/** colors: Hintergrund, Fläche, Akzent, zweiter Akzent – für die Vorschau. */
+/** colors: Hintergrund, Fläche, Akzent, zweiter Akzent – für die Vorschau; image: Hintergrundbild des Themes. */
 export const THEMES = [
   { id: 'midnight', label: 'Mitternacht', colors: ['#0e0f13', '#262b37', '#5b8cff', '#7a5bff'] },
   { id: 'pink', label: 'Grau × Pink', colors: ['#111113', '#26262b', '#ff5fa2', '#b36bff'] },
   { id: 'mint', label: 'Graphit × Mint', colors: ['#0f1112', '#242829', '#3ddc97', '#2bb5c9'] },
   { id: 'violet', label: 'Lila Nacht', colors: ['#100e17', '#272236', '#a78bfa', '#f472b6'] },
   { id: 'nord', label: 'Nord', colors: ['#1d222b', '#2f3644', '#88c0d0', '#b48ead'] },
-  { id: 'copper', label: 'Kupfer', colors: ['#12100e', '#2a2420', '#ff8a4c', '#f6c453'] }
+  { id: 'copper', label: 'Kupfer', colors: ['#12100e', '#2a2420', '#ff8a4c', '#f6c453'] },
+  { id: 'vice', label: 'Vice', colors: ['#150a24', '#341648', '#ff4f9a', '#ffa24c'], image: 'img/vice.svg' }
 ]
 
 export const STYLES = [

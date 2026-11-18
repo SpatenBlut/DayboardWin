@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.8',
+    date: '18.11.2026',
+    items: [
+      ['Neues Theme „Vice“', 'Sonnenuntergang über dem Meer: Pink, Orange und Lila, dazu Palmen und Skyline als Hintergrundbild. Die Flächen sind leicht durchsichtig, damit das Bild durchscheint. Zu finden unter Einstellungen → Darstellung.']
+    ]
+  },
+  {
     version: '3.14.7',
     date: '17.11.2026',
     items: [

@@ -36,3 +36,21 @@
   --text: #efe9e4; --muted: #a39689; --faint: #6e6359;
   --accent: #ff8a4c; --accent-2: #f6c453; --on-accent: #1f0e04;
 }
+
+/* Vice: Sonnenuntergang in Pink und Orange mit Palmen-Hintergrundbild (img/vice.svg).
+   Die Flächen sind leicht durchsichtig, damit das Bild zwischen und hinter ihnen
+   durchscheint; ein dunkler Schleier darüber hält den Text lesbar. */
+:root[data-theme="vice"] {
+  --bg: #150a24; --bg-2: #1b0d2e;
+  --panel: rgba(30, 13, 46, 0.78); --panel-2: rgba(52, 22, 74, 0.82); --panel-3: rgba(68, 30, 94, 0.86);
+  --line: rgba(255, 120, 180, 0.2); --line-soft: rgba(255, 120, 180, 0.11); --tag: rgba(255, 110, 170, 0.14);
+  --text: #fbeef6; --muted: #c9a3c0; --faint: #8a6a86;
+  --accent: #ff4f9a; --accent-2: #ffa24c; --on-accent: #26061a;
+}
+
+:root[data-theme="vice"] body {
+  background:
+    linear-gradient(180deg, rgba(14, 6, 26, 0.55), rgba(14, 6, 26, 0.35) 45%, rgba(14, 6, 26, 0.6)),
+    url("../img/vice.svg") center / cover no-repeat fixed,
+    var(--bg);
+}

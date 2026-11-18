@@ -32,7 +32,9 @@ export function renderAppearance () {
     tile.type = 'button'
     tile.title = t.label
     const preview = el('span', 'theme-preview')
-    preview.style.background = `radial-gradient(120% 90% at 100% 0%, ${accent2}55, transparent 60%), radial-gradient(110% 90% at 0% 100%, ${accent}40, transparent 60%), ${bg}`
+    preview.style.background = t.image
+      ? `url("${t.image}") center / cover, ${bg}`
+      : `radial-gradient(120% 90% at 100% 0%, ${accent2}55, transparent 60%), radial-gradient(110% 90% at 0% 100%, ${accent}40, transparent 60%), ${bg}`
     const panel = el('span', 'tp-panel')
     panel.style.background = surface
     const bar = el('span', 'tp-bar')
