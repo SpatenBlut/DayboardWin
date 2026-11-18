@@ -4,7 +4,7 @@
 import { api } from './api.js'
 import { state, saveConfig } from './state.js'
 import { $, el } from './util.js'
-import { THEMES, STYLES, themeOf, styleOf, wallpaperOf, applyAppearance } from './appearance.js'
+import { THEMES, STYLES, themeOf, styleOf, applyAppearance } from './appearance.js'
 import { BACKDROPS, backdropOf } from './backdrop.js'
 
 /** Theme oder Stil übernehmen: sofort zeigen und speichern (ohne „Speichern“). */
@@ -60,8 +60,6 @@ export function renderAppearance () {
     return tile
   }))
 
-  renderWallpaper()
-
   // Hintergrund gibt es nur bei Apple Glass – nur dort ist die Seite durchsichtig.
   const backdrops = $('backdrop-grid')
   const box = backdrops.parentElement
@@ -76,37 +74,4 @@ export function renderAppearance () {
     tile.addEventListener('click', () => setAppearance({ backdrop: b.id }))
     return tile
   }))
-}
-
-/** Eigenes Hintergrundbild: Vorschau, „Bild wählen …“ und „Entfernen“. */
-function renderWallpaper () {
-  const box = $('wallpaper-box')
-  if (!box) return
-  const current = wallpaperOf(state.config)
-  const preview = el('span', 'wallpaper-preview')
-  if (current) preview.style.backgroundImage = `url("https://wall.dayboard/${current}")`
-  else preview.textContent = 'Kein Bild'
-  const pick = el('button', 'btn btn-primary', current ? 'Anderes Bild …' : 'Bild wählen …')
-  pick.type = 'button'
-  pick.addEventListener('click', async () => {
-    try {
-      const name = await api.pickWallpaper()
-      if (name) await setAppearance({ wallpaper: name })
-    } catch (err) {
-      api.log(`Hintergrundbild: ${err.message}`)
-      preview.textContent = err.message
-    }
-  })
-  const actions = el('div', 'wallpaper-actions')
-  actions.appendChild(pick)
-  if (current) {
-    const remove = el('button', 'btn btn-ghost', 'Entfernen')
-    remove.type = 'button'
-    remove.addEventListener('click', async () => {
-      await setAppearance({ wallpaper: '' })
-      api.clearWallpaper().catch(() => {})
-    })
-    actions.appendChild(remove)
-  }
-  box.replaceChildren(preview, actions)
 }

@@ -157,9 +157,6 @@ export const api = {
   aiSelect: (path) => call('ai.select', path),
   aiRemove: (path) => call('ai.remove', path),
   aiPickFile: () => call('ai.pickFile'),
-  // Der Dateidialog wartet auf dich – deshalb ein langes Zeitlimit.
-  pickWallpaper: () => send(30 * 60_000, 'appearance.pickWallpaper', []),
-  clearWallpaper: () => call('appearance.clearWallpaper'),
   aiOpenFolder: () => call('ai.openFolder'),
   openTicket: (url, key) => call('ticket.open', url, key),
   openInBrowser: (url) => call('ticket.openInBrowser', url),

@@ -37,29 +37,42 @@
   --accent: #ff8a4c; --accent-2: #f6c453; --on-accent: #1f0e04;
 }
 
-/* Vice: Sonnenuntergang in Pink und Orange mit Palmen-Hintergrundbild (img/vice.svg).
-   Die Flächen sind leicht durchsichtig, damit das Bild zwischen und hinter ihnen
-   durchscheint; ein dunkler Schleier darüber hält den Text lesbar. */
+/* Vice: helle Pastellfarben in Pink, Orange und Lila. Hinter der Oberfläche wechseln
+   die Bilder aus img/vice/ jede Minute mit sanfter Überblendung (js/vice-wall.js).
+   Flächen sind halb durchsichtig und weichgezeichnet, damit das Bild durchscheint
+   und der Text trotzdem lesbar bleibt. */
 :root[data-theme="vice"] {
-  --bg: #150a24; --bg-2: #1b0d2e;
-  --panel: rgba(34, 14, 52, 0.6); --panel-2: rgba(60, 24, 84, 0.7); --panel-3: rgba(78, 32, 104, 0.78);
-  --line: rgba(255, 120, 180, 0.2); --line-soft: rgba(255, 120, 180, 0.11); --tag: rgba(255, 110, 170, 0.14);
-  --text: #fbeef6; --muted: #c9a3c0; --faint: #8a6a86;
-  --accent: #ff4f9a; --accent-2: #ffa24c; --on-accent: #26061a;
+  --bg: #2b2150; --bg-2: #33285c;
+  --panel: rgba(52, 36, 92, 0.52); --panel-2: rgba(78, 56, 126, 0.6); --panel-3: rgba(98, 72, 150, 0.7);
+  --line: rgba(255, 214, 240, 0.24); --line-soft: rgba(255, 214, 240, 0.13); --tag: rgba(255, 190, 230, 0.18);
+  --text: #fffafd; --muted: #eed6ee; --faint: #bca6cc;
+  --accent: #ff6fb0; --accent-2: #ffb36b; --on-accent: #2a0a1e;
 }
+:root[data-theme="vice"] body { background: var(--bg); }
+:root[data-theme="vice"] .hub-card { backdrop-filter: blur(14px) saturate(1.2); }
 
-:root[data-theme="vice"] body {
-  background:
-    linear-gradient(180deg, rgba(14, 6, 26, 0.28), rgba(14, 6, 26, 0.08) 45%, rgba(14, 6, 26, 0.35)),
-    url("../img/vice.svg") center / cover no-repeat fixed,
-    var(--bg);
+.vice-wall { display: none; }
+:root[data-theme="vice"] .vice-wall {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
 }
-
-/* Eigenes Hintergrundbild (Einstellungen → Darstellung): gilt mit jedem Theme und Stil.
-   Nur ein leichter Schleier, damit das Bild hell und klar bleibt. */
-:root[data-wallpaper="on"] body {
-  background:
-    linear-gradient(180deg, rgba(8, 4, 16, 0.25), rgba(8, 4, 16, 0.05) 45%, rgba(8, 4, 16, 0.3)),
-    var(--wallpaper) center / cover no-repeat fixed,
-    var(--bg);
+.vice-wall > div {
+  position: absolute;
+  inset: 0;
+  background: center / cover no-repeat;
+  opacity: 0;
+  transition: opacity 2.5s ease;
 }
+.vice-wall > div.on { opacity: 1; }
+/* Leichter Schleier oben und unten – hell bleibt hell, Text bleibt lesbar */
+.vice-wall::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(180deg, rgba(30, 16, 60, 0.32), rgba(30, 16, 60, 0.08) 40%, rgba(30, 16, 60, 0.3));
+}
+@media (prefers-reduced-motion: reduce) { .vice-wall > div { transition: none; } }

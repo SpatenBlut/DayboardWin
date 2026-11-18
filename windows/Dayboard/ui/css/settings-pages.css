@@ -292,8 +292,3 @@
 .ai-prompt-text:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
 .ai-prompt .test-row { margin: 10px 14px 14px; }
 .ai-prompt .btn:disabled { opacity: 0.5; cursor: default; }
-
-/* Eigenes Hintergrundbild (Einstellungen → Darstellung) */
-.wallpaper-box { display: flex; align-items: center; gap: 14px; padding-top: 10px; }
-.wallpaper-preview { flex: 0 0 160px; height: 90px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--bg) center / cover no-repeat; color: var(--faint); font-size: 11.5px; text-align: center; overflow: hidden; }
-.wallpaper-actions { display: flex; gap: 8px; flex-wrap: wrap; }

@@ -7,6 +7,14 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.14.10',
+    date: '18.11.2026',
+    items: [
+      ['„Vice“ mit GTA-VI-Bildern', 'Das Theme „Vice“ zeigt jetzt sieben offizielle GTA-VI-Wallpaper im Hintergrund und wechselt jede Minute mit sanfter Überblendung. Die Farben sind heller und passen zu den Pastelltönen der Bilder, die Kacheln sind halb durchsichtig und leicht weichgezeichnet.'],
+      ['Eigenes Hintergrundbild entfernt', 'Die Bildauswahl aus 3.14.9 ist wieder weg, die Bilder gehören jetzt fest zu „Vice“.']
+    ]
+  },
+  {
     version: '3.14.9',
     date: '18.11.2026',
     items: [

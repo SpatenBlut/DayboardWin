@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://wall.dayboard;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;" />
   <title>HUB</title>
   <!-- Reihenfolge zählt: Themes und Stile überschreiben die Grundregeln davor. -->
   <link rel="stylesheet" href="css/base.css" />
@@ -27,6 +27,8 @@
   <svg class="svg-defs" aria-hidden="true" focusable="false"><defs id="lg-defs"></defs></svg>
   <!-- Bewegtes Licht in den Theme-Farben hinter dem Glas (nur Apple Glass, js/backdrop.js) -->
   <canvas class="backdrop" id="backdrop" aria-hidden="true" hidden></canvas>
+  <!-- Wechselnde Hintergrundbilder des Themes „Vice“ (js/vice-wall.js) -->
+  <div class="vice-wall" id="vice-wall" aria-hidden="true"></div>
 
   <header class="titlebar">
     <button class="brand" id="go-hub" type="button" title="Zum HUB"><svg class="brand-mark" width="20" height="20" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="bm-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa7ff"/><stop offset="1" stop-color="#6a4cf5"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#bm-bg)"/><rect x="56" y="56" width="84" height="84" rx="22" fill="#fff"/><rect x="152" y="56" width="48" height="84" rx="18" fill="#fff" opacity=".75"/><rect x="56" y="152" width="48" height="48" rx="16" fill="#fff" opacity=".75"/><rect x="116" y="152" width="84" height="48" rx="16" fill="#fff" opacity=".9"/></svg>HUB</button>

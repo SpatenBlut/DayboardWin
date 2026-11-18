@@ -6,6 +6,7 @@
 import { api } from './api.js'
 import { backdropOf, setBackdrop } from './backdrop.js'
 import { setLiquidGlass } from './liquidglass.js'
+import { setViceWall } from './vice-wall.js'
 
 const CACHE_KEY = 'dayboard.appearance'
 
@@ -17,7 +18,7 @@ export const THEMES = [
   { id: 'violet', label: 'Lila Nacht', colors: ['#100e17', '#272236', '#a78bfa', '#f472b6'] },
   { id: 'nord', label: 'Nord', colors: ['#1d222b', '#2f3644', '#88c0d0', '#b48ead'] },
   { id: 'copper', label: 'Kupfer', colors: ['#12100e', '#2a2420', '#ff8a4c', '#f6c453'] },
-  { id: 'vice', label: 'Vice', colors: ['#150a24', '#341648', '#ff4f9a', '#ffa24c'], image: 'img/vice.svg' }
+  { id: 'vice', label: 'Vice', colors: ['#2b2150', '#4e387e', '#ff6fb0', '#ffb36b'], image: 'img/vice/5.jpg' }
 ]
 
 export const STYLES = [
@@ -29,20 +30,6 @@ export const STYLES = [
 
 export const themeOf = (cfg) => (THEMES.some((t) => t.id === cfg?.theme) ? cfg.theme : 'midnight')
 export const styleOf = (cfg) => (STYLES.some((s) => s.id === cfg?.style) ? cfg.style : 'standard')
-/** Eigenes Hintergrundbild: nur der Dateiname im Datenordner, geladen über https://wall.dayboard/. */
-export const wallpaperOf = (cfg) => (/^wallpaper-[\w.-]+$/.test(cfg?.wallpaper || '') ? cfg.wallpaper : '')
-
-/** Auch von boot.js vor dem ersten Bild genutzt (dort als Kopie, ohne Module). */
-export function applyWallpaper (name) {
-  const root = document.documentElement
-  if (name) {
-    root.style.setProperty('--wallpaper', `url("https://wall.dayboard/${name}")`)
-    root.dataset.wallpaper = 'on'
-  } else {
-    root.style.removeProperty('--wallpaper')
-    delete root.dataset.wallpaper
-  }
-}
 
 export function applyAppearance (cfg) {
   const theme = themeOf(cfg)
@@ -50,15 +37,14 @@ export function applyAppearance (cfg) {
   const root = document.documentElement
   root.dataset.theme = theme
   root.dataset.style = style
-  const wallpaper = wallpaperOf(cfg)
-  applyWallpaper(wallpaper)
   setLiquidGlass(style === 'glass')
-  // Bewegtes Licht hinter dem Glas – nur dort, wo die Seite durchsichtig ist.
-  setBackdrop(style === 'glass' ? backdropOf(cfg) : 'off')
+  setViceWall(theme === 'vice')
+  // Bewegtes Licht hinter dem Glas – nur dort, wo die Seite durchsichtig ist (bei „Vice“ liegen dort die Bilder).
+  setBackdrop(style === 'glass' && theme !== 'vice' ? backdropOf(cfg) : 'off')
   // Acrylglas von Windows hinter dem Fenster – die Seite ist dann durchsichtig.
   api.setGlass(style === 'glass').catch(() => {})
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ theme, style, wallpaper }))
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ theme, style }))
   } catch {
     // Ohne Zwischenspeicher blitzt beim Start höchstens kurz der Standard auf.
   }
