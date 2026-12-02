@@ -7,7 +7,7 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
-    version: '3.15.0',
+    version: '3.15.1',
     date: '02.12.2026',
     items: [
       ['Fokus-Modus', 'Strg+Umschalt+F (oder Rechtsklick auf den Desktop → Fokus-Modus) macht den Desktop zum ganzen Bildschirm, auch über der Windows-Taskleiste. Alt+Tab wechselt dort zwischen den HUB-Fenstern statt zwischen den Windows-Fenstern; Alt+Umschalt+Tab geht rückwärts, Esc bricht den Wechsel ab. Strg+Tab geht auch. Beenden: nochmals Strg+Umschalt+F oder der Knopf „Fokus“ in der Taskleiste.'],
