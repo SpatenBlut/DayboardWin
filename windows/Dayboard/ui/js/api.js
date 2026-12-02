@@ -180,5 +180,9 @@ export const api = {
   close: () => call('window.close'),
   setGlass: (on) => call('window.setGlass', !!on),
   startResize: (edge) => call('window.startResize', edge),
+  // Fokus-Modus: Fenster randlos über den ganzen Bildschirm, Alt+Tab wechselt im HUB.
+  // Ereignisse: 'focus.switch' {dir}, 'focus.commit', 'focus.cancel', 'focus.exited'.
+  setFocusMode: (on) => call('window.focusMode', !!on),
+  isFocusMode: () => call('window.isFocusMode'),
   log: (text) => call('log', String(text))
 }

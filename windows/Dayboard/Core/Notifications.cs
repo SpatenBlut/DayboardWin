@@ -48,8 +48,14 @@ public static partial class Notifications
         return new JsonArray();
     }
 
-    public static void Update(IReadOnlyList<JsonObject> issues, Dictionary<string, JsonArray> comments, (string Name, string Key)? me)
+    /// <summary>
+    /// Gleicht den Abruf mit dem Gemerkten ab und gibt die neu entstandenen Meldungen
+    /// zurück (neueste zuerst). Eigenes zählt nie: weder eigene Kommentare noch selbst
+    /// gemeldete Tickets.
+    /// </summary>
+    public static List<JsonObject> Update(IReadOnlyList<JsonObject> issues, Dictionary<string, JsonArray> comments, (string Name, string Key) me)
     {
+        var added = new List<JsonObject>();
         var state = Load();
         // Vergleichsstand: nur schreiben, wenn sich wirklich etwas geändert hat –
         // sonst entstünde bei jedem Jira-Abruf ein Schreibvorgang samt .bak.
@@ -66,8 +72,12 @@ public static partial class Notifications
             n["read"] = false;
             n["at"] = now;
             items.Insert(0, n);
+            added.Insert(0, (JsonObject)n.DeepClone());
         }
 
+        bool ReportedByMe(JsonObject issue) =>
+            (issue.Str("reporterName") is { Length: > 0 } name && name == me.Name) ||
+            (issue.Str("reporterKey") is { Length: > 0 } reporterKey && reporterKey == me.Key);
 
         foreach (var issue in issues)
         {
@@ -78,7 +88,7 @@ public static partial class Notifications
 
             if (known is null)
             {
-                Add(new JsonObject { ["type"] = "ticket", ["key"] = key, ["summary"] = issue.Str("summary"), ["text"] = issue.Str("summary") });
+                if (!ReportedByMe(issue)) Add(new JsonObject { ["type"] = "ticket", ["key"] = key, ["summary"] = issue.Str("summary"), ["text"] = issue.Str("summary") });
             }
             else
             {
@@ -86,7 +96,7 @@ public static partial class Notifications
                 var fresh = list.Where(x => long.TryParse(x.Str("id"), out var v) && v > last).ToList();
                 foreach (var comment in fresh)
                 {
-                    if (me is { } self && JiraClient.IsMine(comment, self)) continue;
+                    if (JiraClient.IsMine(comment, me)) continue;
                     var text = PlainText(comment.Str("body"));
                     Add(new JsonObject
                     {
@@ -104,5 +114,6 @@ public static partial class Notifications
         state["initialized"] = true;
         while (items.Count > MaxItems) items.RemoveAt(items.Count - 1);
         if (state.ToJsonString() != before) Store.Write(Store.NotificationsFile, state);
+        return added;
     }
 }

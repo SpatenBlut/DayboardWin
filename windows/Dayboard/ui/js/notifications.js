@@ -1,6 +1,6 @@
 // Glocke: neue Tickets und neue Kommentare anderer Personen.
 
-import { api } from './api.js'
+import { api, on } from './api.js'
 import { $, el, relativeTime } from './util.js'
 import { openPopover, closePopover, isPopoverOpen } from './popover.js'
 import { showTicketInTool } from './tickets-tool.js'
@@ -82,6 +82,15 @@ export async function loadNotifications () {
 export function initNotifications () {
   $('bell').addEventListener('click', (e) => {
     if (!isPopoverOpen('bell-pop')) openBell(e.currentTarget)
+  })
+  // Klick auf die Meldung unten links am Bildschirm (Host): als gelesen merken, Ticket zeigen.
+  on('notification.open', async ({ id, key }) => {
+    try {
+      notifications = await api.markNotificationsRead(id)
+      renderBadge()
+    } catch { /* die Glocke bleibt dann einfach stehen */ }
+    closePopover()
+    showTicketInTool(key)
   })
   loadNotifications()
 }

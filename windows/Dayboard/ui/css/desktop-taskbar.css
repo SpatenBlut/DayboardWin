@@ -1,0 +1,391 @@
+/* ---------------------------------------------------------- taskleiste
+   Desktop-Taskleiste und Fokus-Modus (js/desktop-taskbar.js, js/desktop-focus.js).
+   Wie Windows 11: Leiste über die ganze Breite, Milchglas, Symbole mittig,
+   Start-Knopf vorne in der Mitte, rechts Fokus-Modus und Uhr. Höhe: --tb-h
+   (desktop.css) – die Fensterfläche endet darüber. */
+
+.tb-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  height: var(--tb-h, 48px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  backdrop-filter: blur(28px) saturate(160%);
+  border-top: 1px solid var(--line-soft);
+  user-select: none;
+}
+.tb-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.tb-side { display: flex; align-items: center; min-width: 0; padding-left: 6px; }
+.tb-center { display: flex; align-items: center; gap: 4px; height: 100%; }
+.tb-apps { display: flex; align-items: center; gap: 4px; }
+.tb-tray { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; height: 100%; }
+
+/* ---- Start und Fenster-Symbole */
+
+.tb-start,
+.tb-app {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.tb-start { color: var(--accent); }
+.tb-start:hover,
+.tb-app:hover,
+.tb-start.active { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.tb-app.active { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.tb-app.active:hover { background: color-mix(in srgb, var(--text) 13%, transparent); }
+.tb-start svg { display: block; transition: transform 0.22s var(--spring); }
+.tb-start:hover svg { transform: rotate(-4deg) scale(1.04); }
+.tb-start:active svg { transform: scale(0.86); }
+
+.tb-icon { width: 20px; height: 20px; color: var(--text); transition: transform 0.22s var(--spring), opacity 0.2s, filter 0.2s; }
+.tb-app:hover .tb-icon { transform: translateY(-1px); }
+.tb-app:active .tb-icon { transform: scale(0.86); }
+.tb-app.min .tb-icon { opacity: 0.6; }
+.tb-app.active .tb-icon { color: var(--accent); }
+
+/* Strich unter offenen Fenstern: breiter Akzent beim aktiven, gedimmter Punkt bei minimierten */
+.tb-ind {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: width 0.28s var(--spring), background 0.2s, opacity 0.2s;
+}
+.tb-app.open .tb-ind { width: 6px; opacity: 1; }
+.tb-app.active .tb-ind { width: 16px; background: var(--accent); }
+.tb-app.min .tb-ind { width: 4px; opacity: 0.45; }
+
+/* ---- Links: automatisch anordnen */
+
+.tb-layout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.tb-layout svg { flex: none; }
+.tb-layout:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.tb-layout.on { color: var(--text); }
+.tb-layout.on svg { color: var(--accent); }
+.tb-layout-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-switch {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  transition: background 0.2s;
+}
+.tb-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 0.25s var(--spring);
+}
+.tb-layout.on .tb-switch { background: var(--accent); }
+.tb-layout.on .tb-switch::after { background: var(--on-accent); transform: translateX(12px); }
+
+/* ---- Rechts: Fokus-Modus, Uhr, Desktop anzeigen */
+
+.tb-tray-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.tb-tray-btn svg { flex: none; }
+.tb-tray-btn:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.tb-focus.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.tb-focus.on:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+
+.tb-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.tb-clock:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.tb-date { color: var(--muted); }
+
+.tb-peek {
+  align-self: stretch;
+  width: 10px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line-soft);
+  background: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.tb-peek:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+
+/* Schmale Fenster: nur Symbole, keine Beschriftung */
+@media (max-width: 980px) {
+  .tb-layout-text,
+  .tb-focus-text { display: none; }
+}
+@media (max-width: 720px) {
+  .tb-date { display: none; }
+  .tb-switch { display: none; }
+}
+
+/* ---- Tooltip über einem Symbol */
+
+.tb-tip {
+  position: fixed;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--pop-bg);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  color: var(--text);
+  font-size: 12px;
+  pointer-events: none;
+  animation: tb-tip-in 0.14s var(--ease) both;
+}
+.tb-tip strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-tip span { color: var(--muted); font-size: 11px; }
+@keyframes tb-tip-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* ---- Menü eines Symbols */
+
+.tb-menu { display: flex; flex-direction: column; min-width: 236px; }
+
+/* ---- Startmenü: mittig über der Leiste */
+
+.popover.tb-start-pop { width: min(500px, calc(100vw - 16px)); padding: 0; overflow: hidden; border-radius: 10px; }
+.tb-start-menu { display: flex; flex-direction: column; }
+.tb-start-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 14px 18px 4px; }
+.tb-start-head strong { font-size: 13px; font-weight: 650; }
+.tb-start-head span { color: var(--faint); font-size: 11.5px; }
+.tb-start-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; max-height: min(52vh, 420px); padding: 8px 12px 12px; overflow-y: auto; }
+.tb-start-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 12px 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.tb-start-app:hover,
+.tb-start-app:focus-visible { background: color-mix(in srgb, var(--text) 8%, transparent); outline: none; }
+.tb-start-icon { width: 26px; height: 26px; margin: 7px 0 2px; color: var(--text); transition: transform 0.22s var(--spring); }
+.tb-start-app:hover .tb-start-icon { transform: translateY(-2px); }
+.tb-start-app:active .tb-start-icon { transform: scale(0.9); }
+.tb-start-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-start-app.open::after { content: ""; position: absolute; top: 9px; right: 12px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.tb-start-foot {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line-soft);
+  background: color-mix(in srgb, var(--panel-2) 35%, transparent);
+}
+.tb-start-act {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.tb-start-act svg { flex: none; }
+.tb-start-act span { overflow: hidden; text-overflow: ellipsis; }
+.tb-start-act:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+.tb-start-act.on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.tb-start-act:disabled { opacity: 0.45; cursor: default; }
+
+/* ---- Fokus-Modus: der Desktop füllt das ganze Fenster (Host: ganzer Bildschirm) */
+
+:root[data-focus="1"]:not([data-focus-away]) .titlebar { display: none; }
+:root[data-focus="1"]:not([data-focus-away]) .hub { padding: 0; }
+:root[data-focus="1"] .hub-desktop { --tb-h: 48px; border-radius: 0; box-shadow: none; }
+/* Ohne Fokus-Modus keine Taskleiste – und darum auch kein Minimieren (nichts, wohin das Fenster ginge). */
+:root:not([data-focus="1"]) .tb-bar,
+:root:not([data-focus="1"]) .dw-ctl-min { display: none; }
+:root[data-focus="1"] .resize-edge { display: none; }
+:root[data-focus="1"] .update-toast { bottom: calc(48px + 14px); }
+
+/* ---- Fensterwechsel (Alt+Tab / Strg+Tab im Fokus-Modus) */
+
+.fx-switch {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(4px);
+  animation: dw-fade 0.12s both;
+}
+.fx-switch.closing { animation: fx-out 0.12s ease-in both; pointer-events: none; }
+@keyframes fx-out { to { opacity: 0; } }
+.fx-panel {
+  max-width: min(94vw, 1120px);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--pop-bg);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  animation: fx-in 0.18s var(--spring) both;
+}
+@keyframes fx-in { from { opacity: 0; transform: scale(0.96); } }
+.fx-cards { display: flex; gap: 10px; padding: 2px; overflow-x: auto; }
+.fx-card {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 168px;
+  padding: 10px 10px 9px;
+  border: 2px solid transparent;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel-2) 60%, transparent);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s, transform 0.18s var(--spring);
+}
+.fx-card:hover { background: color-mix(in srgb, var(--panel-3) 70%, transparent); }
+.fx-card.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel-2)); transform: translateY(-2px); }
+/* Skizze: wo das Fenster auf dem Desktop liegt */
+.fx-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+  overflow: hidden;
+}
+.fx-rect {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--panel-3) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.fx-card.sel .fx-rect { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+.fx-rect.min { background: none; box-shadow: inset 0 0 0 1px var(--line); border: 1px dashed var(--line); }
+.fx-icon { width: 24px; height: 24px; color: var(--text); }
+.fx-card.sel .fx-icon { color: var(--accent); }
+.fx-title { max-width: 100%; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-sub { min-height: 14px; color: var(--faint); font-size: 11px; }
+.fx-hint { margin-top: 12px; color: var(--faint); font-size: 11px; text-align: center; }
+.fx-empty { margin: 6px 14px; color: var(--muted); font-size: 12.5px; }
+
+/* ---- Stile */
+
+[data-style="glass"] .tb-bar {
+  background: color-mix(in srgb, var(--lg-dense) 85%, transparent);
+  backdrop-filter: blur(30px) saturate(180%);
+  border-top: none;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+}
+[data-style="glass"] .tb-start,
+[data-style="glass"] .tb-app,
+[data-style="glass"] .tb-layout,
+[data-style="glass"] .tb-tray-btn,
+[data-style="glass"] .tb-clock { border-radius: 9px; }
+[data-style="glass"] .tb-peek { border-left-color: rgba(255, 255, 255, 0.1); }
+[data-style="glass"] .tb-tip { border: none; background: var(--lg-dense); backdrop-filter: blur(24px) saturate(180%); box-shadow: var(--lg-edge), 0 12px 30px rgba(0, 0, 0, 0.4); }
+[data-style="glass"] .popover.tb-start-pop { border-radius: 16px; }
+[data-style="glass"] .tb-start-foot { border-top-color: rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03); }
+[data-style="glass"] .tb-start-act { border-color: transparent; background: rgba(255, 255, 255, 0.06); box-shadow: var(--lg-edge-soft); border-radius: 9px; }
+[data-style="glass"] .tb-start-act.on { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--text); }
+[data-style="glass"] .tb-start-app { border-radius: 10px; }
+[data-style="glass"] .fx-panel { border: none; border-radius: 18px; background: var(--lg-dense); backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--lg-edge), 0 30px 80px rgba(0, 0, 0, 0.5); }
+[data-style="glass"] .fx-card { border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+[data-style="glass"] .fx-card.sel { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+[data-style="flat"] .tb-bar { background: var(--panel); backdrop-filter: none; border-top-color: var(--line); }
+[data-style="flat"] .tb-tip,
+[data-style="flat"] .fx-panel { background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+[data-style="flat"] .fx-switch { backdrop-filter: none; }
+[data-style="flat"] .fx-card.sel { transform: none; }

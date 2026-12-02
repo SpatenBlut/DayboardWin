@@ -1,0 +1,213 @@
+/* Inhalte der Desktop-Fenster (js/desktop-widgets.js): Sortierung, eingebettete Werkzeuge */
+
+/* ---- Gemeinsam: Fenster mit Werkzeugleiste oben und scrollender Liste darunter */
+
+.dwx-pane { display: flex; flex-direction: column; overflow: hidden; }
+.dwx-pane > .dw-list { flex: 1; min-height: 0; overflow: auto; }
+
+/* Zeilen dezenter gerundet – die Fenster selbst sind es auch */
+.dw-body .dw-ticket,
+.dw-body .dw-todo,
+.dw-body .dw-meeting,
+.dw-body .dw-todo-add input { border-radius: 8px; }
+.dw-body .cal-today,
+.dw-body .cal-days { border-radius: 7px; }
+.dw-body .cal-days button { border-radius: 5px; }
+
+.dwx-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 7px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.dwx-search,
+.dwx-pill,
+.dwx-chip,
+.dwx-icon {
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.dwx-search { flex: 1 1 150px; min-width: 0; padding: 0 9px; font-size: 12.5px; }
+.dwx-search::placeholder { color: var(--faint); }
+.dwx-search:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+
+.dwx-pill,
+.dwx-chip,
+.dwx-icon { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.dwx-icon { justify-content: center; width: 28px; padding: 0; }
+.dwx-pill:hover,
+.dwx-chip:hover,
+.dwx-icon:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); color: var(--text); }
+.dwx-pill:focus-visible,
+.dwx-chip:focus-visible,
+.dwx-icon:focus-visible,
+.dwx-seg button:focus-visible,
+.dwx-prio:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+.dwx-pill.active { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); color: var(--text); }
+.dwx-pill-label { color: var(--text); font-weight: 600; }
+.dwx-pill svg:first-child { color: var(--accent); }
+
+.dwx-icon svg { transition: transform 0.25s var(--spring); }
+.dwx-icon.rev svg { transform: rotate(180deg); }
+.dwx-icon[aria-pressed="true"],
+.dwx-chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--panel-2));
+  color: var(--text);
+}
+.dwx-chip b {
+  min-width: 16px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+.dwx-chip b[hidden] { display: none; }
+
+.dwx-count { margin-left: auto; padding: 0 2px; color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.dwx-seg { flex: 0 0 auto; display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--panel-2); }
+.dwx-seg button { height: 24px; padding: 0 10px; border: none; border-radius: 5px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; }
+.dwx-seg button:hover { color: var(--text); }
+.dwx-seg button.active { background: var(--panel-3); color: var(--text); font-weight: 600; }
+
+.dwx-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.dwx-link { padding: 0; border: none; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.dwx-link:hover { text-decoration: underline; }
+
+.dwx-sort-pop { min-width: 190px; }
+
+/* ---- Tickets */
+
+.dwt-row { position: relative; padding: 7px 9px 7px 12px; }
+/* Priorität als farbige Kante */
+.dwt-row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--dwt-prio, transparent);
+}
+.dwt-row .dw-ticket-who { flex: 0 1 auto; min-width: 0; }
+.dwt-time { flex: 0 0 auto; margin-left: auto; padding-left: 6px; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dwt-row.is-unread .dw-ticket-title { font-weight: 600; }
+.dwt-row.is-unread .dwt-time { color: var(--accent); }
+
+/* ---- Todos */
+
+.dw-todos .dwx-bar { padding: 6px 8px 2px; border-bottom: none; }
+.dw-todos .dw-todo.dwx-todo { position: relative; gap: 9px; padding: 6px 8px 6px 16px; border-left: none; overflow: hidden; }
+/* Die Kante ist ein Knopf: Klick wechselt tief → mittel → hoch */
+.dwx-prio {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 11px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.dwx-prio::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--line);
+  transition: width 0.15s, background 0.15s;
+}
+.dwx-prio:hover::before { width: 7px; }
+.dwx-todo.prio-mid .dwx-prio::before { background: var(--amber); }
+.dwx-todo.prio-high .dwx-prio::before { background: var(--red); }
+
+/* ---- Termine */
+
+.dw-meeting.dwm { position: relative; align-items: center; padding: 7px 10px; overflow: hidden; border: 1px solid transparent; font: inherit; font-size: 12.8px; }
+.dwm .dw-meeting-time { display: flex; flex-direction: column; gap: 1px; line-height: 1.2; }
+.dwm .dw-meeting-time b { color: var(--text); font-weight: 600; }
+.dwm .dw-meeting-time i { color: var(--faint); font-style: normal; font-size: 11px; }
+.dwm.allday .dw-meeting-time b { color: var(--muted); font-weight: 500; }
+.dwm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dwm-main .dw-meeting-title { display: block; }
+.dwm-loc { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dwm-badge {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--panel-3);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dwm.next { border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.dwm.next .dwm-badge { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.dwm.now { border-color: color-mix(in srgb, var(--accent) 55%, transparent); padding-bottom: 10px; }
+.dwm.now .dw-meeting-title { font-weight: 650; }
+.dwm.now .dwm-badge { background: var(--accent); color: var(--on-accent); }
+.dwm-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.dwm-progress i { display: block; height: 100%; background: var(--accent); transition: width 0.6s var(--spring); }
+
+/* ---- Apple-Glass */
+
+[data-style="glass"] .dw-body .dw-ticket,
+[data-style="glass"] .dw-body .dw-todo,
+[data-style="glass"] .dw-body .dw-meeting { border-radius: 10px; }
+[data-style="glass"] .dwx-bar { border-bottom-color: rgba(255, 255, 255, 0.08); }
+[data-style="glass"] .dwx-search,
+[data-style="glass"] .dwx-pill,
+[data-style="glass"] .dwx-chip,
+[data-style="glass"] .dwx-icon {
+  border-color: transparent;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: var(--lg-edge-soft);
+}
+[data-style="glass"] .dwx-search { padding: 0 12px; }
+[data-style="glass"] .dwx-search:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+[data-style="glass"] .dwx-pill:hover,
+[data-style="glass"] .dwx-chip:hover,
+[data-style="glass"] .dwx-icon:hover { background: rgba(255, 255, 255, 0.14); }
+[data-style="glass"] .dwx-icon[aria-pressed="true"],
+[data-style="glass"] .dwx-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+[data-style="glass"] .dwx-seg { border-radius: 999px; background: rgba(255, 255, 255, 0.06); }
+[data-style="glass"] .dwx-seg button { border-radius: 999px; }
+[data-style="glass"] .dwx-seg button.active { background: rgba(255, 255, 255, 0.16); }
+[data-style="glass"] .dw-todos .dw-todo.dwx-todo { border-left: none; }
+[data-style="glass"] .dwm-badge { background: rgba(255, 255, 255, 0.1); }
+[data-style="glass"] .dwm.next .dwm-badge { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+[data-style="glass"] .dwm.now .dwm-badge { background: var(--accent); }
+[data-style="glass"] .dw-meeting.dwm.now { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* ---- Flat */
+
+[data-style="flat"] .dwx-search,
+[data-style="flat"] .dwx-pill,
+[data-style="flat"] .dwx-chip,
+[data-style="flat"] .dwx-icon { border-radius: 6px; box-shadow: none; }
+[data-style="flat"] .dw-body .dw-ticket,
+[data-style="flat"] .dw-body .dw-todo,
+[data-style="flat"] .dw-body .dw-meeting { border-radius: 6px; }
+[data-style="flat"] .dwm-badge { border-radius: 4px; }

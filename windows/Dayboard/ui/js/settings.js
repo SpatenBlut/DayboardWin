@@ -1,5 +1,5 @@
 // Einstellungen – ein Reiter im HUB (hub.js). Links eine Seitenleiste mit den
-// Seiten des HUB (Darstellung, Verbindungen und Tokens, KI, System, Info) und der
+// Seiten des HUB (Darstellung, Verbindungen und Tokens, Aktualisierung, KI, System, Info) und der
 // Bereiche (Tickets & Kalender: Ticket-Stati, Tickets, Kalender), rechts die
 // gewählte Seite. Alle Änderungen wirken erst mit „Speichern“; wer den Reiter
 // mit Ungespeichertem verlässt, wird gefragt (guardLeave).
@@ -17,14 +17,28 @@ import { renderAiPage, renderAiConnections } from './settings-ai.js'
 
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 
+/** Angebotene Abstände fürs automatische Aktualisieren (Minuten) – auch im Menü am Aktualisieren-Knopf (main.js). */
+const REFRESH_STEPS = [1, 2, 5, 10, 15, 30, 60]
+
+export const refreshLabel = (minutes) => minutes === 1 ? 'Jede Minute' : minutes === 60 ? 'Jede Stunde' : `Alle ${minutes} Minuten`
+
+/** Gespeicherter Abstand in Minuten (1–120, sonst 10). */
+export const refreshMinutes = () => clamp(state.config?.refreshMinutes, 1, 120, 10)
+
+/** Die festen Abstände; ein früher frei eingetippter Wert (z. B. 20) bleibt als eigener Eintrag wählbar. */
+export function refreshSteps (current = refreshMinutes()) {
+  return REFRESH_STEPS.includes(current) ? REFRESH_STEPS : [...REFRESH_STEPS, current].sort((a, b) => a - b)
+}
+
 const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
 
 // group: Überschrift in der Seitenleiste – erst der HUB, dann je Werkzeug.
 const PAGES = [
   { id: 'appearance', group: 'HUB', label: 'Darstellung', desc: 'Farben und Stil der Oberfläche – wirkt sofort.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 0 0 12.4z" fill="currentColor" stroke="none"/>') },
   { id: 'connections', group: 'HUB', label: 'Verbindungen', desc: 'Zugänge und Tokens für Jira, Confluence, Claude, Cloud-Anbieter und Websuche.', icon: svg('<rect x="2.6" y="7" width="10.8" height="7" rx="1.8"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/><circle cx="8" cy="10.5" r=".9" fill="currentColor" stroke="none"/>') },
+  { id: 'sync', group: 'HUB', label: 'Aktualisierung', desc: 'Wie oft der HUB Tickets, Termine und Benachrichtigungen neu holt.', icon: svg('<path d="M13.4 6.4A5.6 5.6 0 0 0 3.2 5.1"/><path d="M2.6 2.4v3h3"/><path d="M2.6 9.6a5.6 5.6 0 0 0 10.2 1.3"/><path d="M13.4 13.6v-3h-3"/>') },
   { id: 'ai', group: 'HUB', label: 'KI', desc: 'Welches Modell antwortet, wie es läuft und mit welchen Anweisungen. Zugänge stehen unter Verbindungen.', icon: svg('<path d="M8 1.8l1.5 4.7L14.2 8l-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z"/>') },
-  { id: 'system', group: 'HUB', label: 'System', desc: 'Start mit Windows, Updates und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
+  { id: 'system', group: 'HUB', label: 'System', desc: 'Dein Name, Start mit Windows, Updates und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
   { id: 'info', group: 'HUB', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
   { id: 'status', group: 'Tickets & Kalender', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
   { id: 'jira', group: 'Tickets & Kalender', label: 'Tickets', desc: 'Welche Jira-Tickets der HUB als deine Queue zeigt.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
@@ -130,6 +144,13 @@ function build () {
       vaultRow()),
     hint('In Obsidian öffnest du ihn mit „Ordner als Vault öffnen“.'))
 
+  // Aktualisierung: gilt für Tickets, Termine und Benachrichtigungen zusammen – darum eine eigene Seite.
+  page.sync.append(
+    card(
+      field('Automatisch aktualisieren', select('cfg-refresh', refreshSteps().map((m) => [m, refreshLabel(m)]), refreshMinutes())),
+      syncRow()),
+    hint('So oft holt der HUB Tickets, Termine und Benachrichtigungen neu. Schneller geht es mit einem Rechtsklick auf den Aktualisieren-Knopf oben rechts; Strg+R lädt sofort neu.'))
+
   // KI: wirkt sofort, eigener Stand vom Host. Die Zugänge stehen bei den Verbindungen.
   renderAiConnections(page.connections)
   renderAiPage(page.ai)
@@ -171,8 +192,7 @@ function build () {
       field('Zeitraum', select('cfg-range-mode', [['week', 'Feste Wochentage'], ['days', 'Ab heute']], cal.rangeMode === 'days' ? 'days' : 'week')),
       weekRow,
       daysRow,
-      rangeHint),
-    card(field('Auto-Refresh (Minuten)', input('cfg-refresh', cfg.refreshMinutes || 10, { type: 'number' }))))
+      rangeHint))
 
   // System
   page.system.append(
@@ -193,6 +213,70 @@ function build () {
   page.info.append(card(about), card(data))
 
   return layout
+}
+
+/** „Jetzt aktualisieren“ und daneben der letzte Abruf – derselbe Text wie in der Titelleiste. */
+function syncRow () {
+  const wrap = el('div', 'test-row')
+  const now = el('button', 'btn btn-ghost', 'Jetzt aktualisieren')
+  now.type = 'button'
+  now.addEventListener('click', (e) => {
+    e.preventDefault() // die Zeile steht in keinem Feld, aber sicher ist sicher
+    $('refresh')?.click()
+  })
+  const info = el('span', 'test-result')
+  info.id = 'cfg-sync-info'
+  const source = $('synced')
+  const show = () => {
+    const text = source ? source.textContent.trim() : ''
+    const next = !text ? 'Noch nicht aktualisiert' : /^aktualisiert/.test(text) ? `Zuletzt ${text}` : text
+    const cls = `test-result${source && (source.classList.contains('problem') || source.classList.contains('stale')) ? ' problem' : ''}`
+    // Nur bei Änderung schreiben – der MutationObserver der Einstellungen hört mit.
+    if (info.textContent !== next) info.textContent = next
+    if (info.className !== cls) info.className = cls
+  }
+  show()
+  if (source) {
+    let seen = false // erst trennen, wenn die Zeile einmal im Dokument stand
+    const watch = new MutationObserver(() => {
+      if (info.isConnected) seen = true
+      // Einstellungen inzwischen neu aufgebaut oder verlassen: nicht weiter mithören.
+      else if (seen) return watch.disconnect()
+      show()
+    })
+    watch.observe(source, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] })
+  }
+  wrap.append(now, info)
+  return wrap
+}
+
+/**
+ * Der Abstand wurde ausserhalb der Einstellungen geändert (Menü am Aktualisieren-Knopf):
+ * offenes Feld nachziehen, ohne dass die Seite deswegen als ungespeichert gilt.
+ */
+export function refreshMinutesChanged () {
+  const node = $('cfg-refresh')
+  if (!mounted || !node) return
+  const value = String(refreshMinutes())
+  if (![...node.options].some((o) => o.value === value)) {
+    const option = el('option', null, refreshLabel(Number(value)))
+    option.value = value
+    node.appendChild(option)
+  }
+  node.value = value
+  node.dispatchEvent(new Event('change')) // Beschriftung des Auswahlfelds
+  if (snapshot === null) return
+  try {
+    const before = JSON.parse(snapshot)
+    const fields = JSON.parse(before.sync || '[]')
+    const entry = fields.find((f) => f[0] === 'cfg-refresh')
+    if (entry) {
+      entry[1] = value
+      before.sync = JSON.stringify(fields)
+      snapshot = JSON.stringify(before)
+    }
+  } catch { /* dann zeigt die Seite höchstens „ungespeichert“ */ }
+  updateFoot()
 }
 
 /** Wo der Vault liegt und wie viele Notizen die KI darin sieht. */

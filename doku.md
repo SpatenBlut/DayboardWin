@@ -287,8 +287,15 @@ Nach jedem Jira-Abruf werden die Benachrichtigungen aktualisiert.
 - Datei `notifications.json`: `{ initialized, seen: { KEY: { lastComment } }, items: [...] }`.
 - Nach jedem Jira-Abruf: Kommentare aller Tickets laden. Neues Ticket (Key
   nicht in `seen`) → Meldung `ticket`. Kommentar mit höherer ID als
-  `lastComment` und **nicht vom aktuellen Benutzer** → Meldung `comment`
-  (Text von Jira-Markup bereinigt, max. 160 Zeichen).
+  `lastComment` → Meldung `comment` (Text von Jira-Markup bereinigt, max. 160 Zeichen).
+- **Eigenes zählt nie:** eigene Kommentare und selbst gemeldete Tickets
+  (`reporterName`/`reporterKey` am Ticket) ergeben keine Meldung. Ist der eigene
+  Benutzer unbekannt (`/myself` schlug fehl), wird gar nicht abgeglichen – der
+  nächste Abruf holt es nach.
+- `Update` gibt die neuen Meldungen zurück; der Host zeigt die neueste als kleines
+  Fenster unten links auf dem Hauptbildschirm ([Toast.cs](windows/Dayboard/Host/Toast.cs):
+  immer im Vordergrund, ohne Fokus, 8 s, „+ n weitere“). Klick → Ereignis
+  `notification.open` `{ id, key }`, die Oberfläche markiert gelesen und öffnet das Ticket.
 - Der **erste** Abgleich legt nur die Ausgangslage fest (keine Meldungsflut).
 - Höchstens 100 Meldungen; `MarkRead(id)` (leer = alle), `Clear()`.
 

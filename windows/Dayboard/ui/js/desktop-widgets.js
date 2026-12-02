@@ -1,16 +1,17 @@
 // Fenster-Inhalte für den Desktop (desktop.js). Jedes Widget baut sich in den
-// Fensterkörper und meldet sich für Datenänderungen an (onData); create()
+// Fensterkörper und meldet sich für Datenänderungen an (onData); create(body, ctx)
 // liefert { show?, destroy? }. Kalender, Tickets, Todos und Termine nutzen
 // dieselben Daten wie das Werkzeug „Tickets“ – Änderungen hier sind dort
 // sofort sichtbar und umgekehrt.
 
 import { api } from './api.js'
-import { state, entryOf, saveTodos, newTodo, onData, isUnread } from './state.js'
-import { el, icon, fmtTime, dayLabel, startOfDay, mondayOf, addDays } from './util.js'
-import { openPopover } from './popover.js'
-import { statusChip } from './tickets.js'
+import { state, entryOf, saveTodos, newTodo, onData, isUnread, ownStatuses } from './state.js'
+import { el, icon, ICONS, fmtTime, fmtShortDate, relativeTime, dayLabel, startOfDay, mondayOf, addDays } from './util.js'
+import { openPopover, menuItem, menuHead } from './popover.js'
+import { statusChip, prioClass } from './tickets.js'
 import { showTicketInTool } from './tickets-tool.js'
 import { tasksPanel, todoCheck } from './tasks.js'
+import { TOOL_WIDGETS } from './desktop-tools.js'
 
 const svg = (paths) => `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
 
@@ -253,31 +254,219 @@ function calendarWidget (body) {
   }
 }
 
+/* ============================================================ werkzeuge */
+
+/** Einstellung eines Fensters aus localStorage; fehlt sie oder ist sie kaputt, gilt der Standard. */
+function loadPref (key, fallback) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || 'null')
+    return raw && typeof raw === 'object' ? { ...fallback, ...raw } : { ...fallback }
+  } catch {
+    return { ...fallback }
+  }
+}
+
+function savePref (key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* nur Komfort */ }
+}
+
+const lower = (text) => (text || '').toLocaleLowerCase('de-CH')
+const timeOf = (value) => Date.parse(value || '') || 0
+
+const SORT_ICON = svg('<path d="M3 4.5h10M4.8 8h6.4M6.6 11.5h2.8"/>')
+const DIR_ICON = svg('<path d="M8 3v10M4.2 9.4L8 13l3.8-3.6"/>')
+
+/** Knopf „Sortieren nach …“ mit Symbol, aktuellem Namen und Pfeil. Liefert { node, setLabel }. */
+function sortPill (title) {
+  const node = el('button', 'dwx-pill')
+  node.type = 'button'
+  node.title = title
+  node.setAttribute('aria-haspopup', 'menu')
+  const label = el('span', 'dwx-pill-label')
+  node.append(icon(SORT_ICON), label, icon(ICONS.down))
+  return { node, setLabel: (text) => { label.textContent = text } }
+}
+
+/** Menü mit einer Auswahl; die aktuelle trägt den Haken. */
+function openSortMenu (anchor, options, current, onPick) {
+  const box = el('div')
+  box.appendChild(menuHead('Sortieren nach'))
+  for (const opt of options) {
+    box.appendChild(menuItem(opt.label, () => onPick(opt.id), { mark: opt.id === current ? '✓' : '' }))
+  }
+  openPopover(box, { anchor, className: 'dwx-sort-pop' })
+}
+
 /* ============================================================== tickets */
 
+const TICKET_SORT_KEY = 'desktop.tickets.sort'
+const PRIO_RANK = { blocker: 0, highest: 0, critical: 1, high: 2, medium: 3, normal: 3, low: 4, lowest: 5, minor: 5, trivial: 6 }
+
+const prioRank = (issue) => PRIO_RANK[(issue.priority || '').toLowerCase()] ?? 9
+const ticketNo = (issue) => Number(String(issue.key || '').split('-')[1]) || 0
+/** Letzte Bewegung am Ticket: Änderung in Jira oder der neueste Kommentar. */
+const activityOf = (issue) => Math.max(timeOf(issue.updated), timeOf(issue.lastComment?.created), timeOf(issue.created))
+
+/** Stelle in der Liste der Einstellungen; ohne Status zählt „Kein Status“, ein gelöschter Status ganz hinten. */
+function ownStatusRank (issue) {
+  const id = entryOf(issue.key).status
+  const rank = ownStatuses().findIndex((s) => (id ? s.id === id : s.default))
+  return rank < 0 ? 999 : rank
+}
+
+/** cmp: natürliche Reihenfolge; der Umkehr-Knopf dreht sie. */
+const TICKET_SORTS = [
+  { id: 'newest', label: 'Neueste zuerst', short: 'Neueste', cmp: (a, b) => timeOf(b.created) - timeOf(a.created) },
+  { id: 'oldest', label: 'Älteste zuerst', short: 'Älteste', cmp: (a, b) => timeOf(a.created) - timeOf(b.created) },
+  { id: 'activity', label: 'Letzte Aktivität', short: 'Aktivität', cmp: (a, b) => activityOf(b) - activityOf(a) },
+  { id: 'priority', label: 'Priorität', short: 'Priorität', cmp: (a, b) => prioRank(a) - prioRank(b) },
+  { id: 'own', label: 'Mein Status', short: 'Mein Status', cmp: (a, b) => ownStatusRank(a) - ownStatusRank(b) },
+  { id: 'key', label: 'Ticket-Nr.', short: 'Ticket-Nr.', cmp: (a, b) => ticketNo(a) - ticketNo(b) },
+  { id: 'reporter', label: 'Melder A–Z', short: 'Melder', cmp: (a, b) => lower(a.reporter).localeCompare(lower(b.reporter), 'de-CH') }
+]
+
+const PRIO_COLOR = { 'p-high': 'var(--red)', 'p-mid': 'var(--amber)', 'p-low': 'var(--key)' }
+
 function ticketsWidget (body) {
-  body.classList.add('dw-list')
-  const render = () => {
-    const issues = [...state.issues].sort((a, b) => (Date.parse(b.created || '') || 0) - (Date.parse(a.created || '') || 0))
-    if (!issues.length) {
-      body.replaceChildren(el('p', 'dw-muted', state.config?.jira?.token ? 'Keine offenen Tickets in der Queue.' : 'Jira noch nicht verbunden.'))
+  body.classList.add('dwx-pane')
+  const pref = loadPref(TICKET_SORT_KEY, { by: 'newest', rev: false, unread: false })
+  let query = ''
+
+  const bar = el('div', 'dwx-bar')
+  const search = el('input', 'dwx-search')
+  search.type = 'search'
+  search.placeholder = 'Filtern: Nr., Titel, Melder, Notiz …'
+  search.setAttribute('aria-label', 'Tickets filtern')
+  search.autocomplete = 'off'
+  search.spellcheck = false
+  const sort = sortPill('Sortieren nach')
+  const dir = el('button', 'dwx-icon')
+  dir.type = 'button'
+  dir.setAttribute('aria-label', 'Reihenfolge umkehren')
+  dir.appendChild(icon(DIR_ICON))
+  const unread = el('button', 'dwx-chip')
+  unread.type = 'button'
+  unread.title = 'Nur ungelesene Tickets zeigen'
+  const unreadCount = el('b')
+  unread.append(el('span', null, 'Nur ungelesene'), unreadCount)
+  const count = el('span', 'dwx-count')
+  bar.append(search, sort.node, dir, unread, count)
+
+  const list = el('div', 'dw-list')
+  body.append(bar, list)
+
+  const sortDef = () => TICKET_SORTS.find((s) => s.id === pref.by) || TICKET_SORTS[0]
+
+  function matches (issue, terms) {
+    if (!terms.length) return true
+    const entry = entryOf(issue.key)
+    const notes = (entry.notes || []).map((n) => n.text).join(' ')
+    const hay = lower(`${issue.key} ${issue.summary || ''} ${issue.reporter || ''} ${entry.note || ''} ${notes}`)
+    return terms.every((t) => hay.includes(t))
+  }
+
+  function ticketRow (issue, byCreated) {
+    const row = el('div', 'dw-ticket dwt-row')
+    if (isUnread(issue)) row.classList.add('is-unread')
+    const prio = PRIO_COLOR[prioClass(issue.priority || '')]
+    if (prio) row.style.setProperty('--dwt-prio', prio)
+    const entry = entryOf(issue.key)
+    const main = el('div', 'dw-ticket-main')
+    const top = el('div', 'dw-ticket-top')
+    top.append(el('span', 'dw-key', issue.key), el('span', 'dw-ticket-who', issue.reporter || ''))
+    const stamp = byCreated ? timeOf(issue.created) : activityOf(issue)
+    if (stamp) {
+      const when = new Date(stamp)
+      const time = el('span', 'dwt-time', relativeTime(when))
+      time.title = `${byCreated ? 'Erstellt' : 'Letzte Aktivität'}: ${fmtShortDate(when)} ${fmtTime(when)}`
+      top.appendChild(time)
+    }
+    main.append(top, el('div', 'dw-ticket-title', issue.summary || ''))
+    if (entry.note) main.appendChild(el('div', 'dw-ticket-note', entry.note))
+    row.append(main, statusChip(issue, render))
+    row.title = `${issue.priority ? `Priorität: ${issue.priority}\n` : ''}Klick: im Werkzeug „Tickets“ öffnen`
+    row.addEventListener('click', () => showTicketInTool(issue.key))
+    return row
+  }
+
+  function render () {
+    const def = sortDef()
+    sort.setLabel(def.short)
+    dir.classList.toggle('rev', !!pref.rev)
+    dir.setAttribute('aria-pressed', String(!!pref.rev))
+    dir.title = pref.rev ? 'Reihenfolge umgekehrt – Klick stellt sie zurück' : 'Reihenfolge umkehren'
+
+    const all = state.issues
+    const unreadTotal = all.filter(isUnread).length
+    unread.setAttribute('aria-pressed', String(!!pref.unread))
+    unreadCount.textContent = unreadTotal ? String(unreadTotal) : ''
+    unreadCount.hidden = !unreadTotal
+
+    if (!all.length) {
+      count.textContent = ''
+      list.replaceChildren(el('p', 'dw-muted', state.config?.jira?.token ? 'Keine offenen Tickets in der Queue.' : 'Jira noch nicht verbunden.'))
       return
     }
-    body.replaceChildren(...issues.map((issue) => {
-      const row = el('div', 'dw-ticket')
-      if (isUnread(issue)) row.classList.add('is-unread')
-      const entry = entryOf(issue.key)
-      const main = el('div', 'dw-ticket-main')
-      const top = el('div', 'dw-ticket-top')
-      top.append(el('span', 'dw-key', issue.key), el('span', 'dw-ticket-who', issue.reporter || ''))
-      main.append(top, el('div', 'dw-ticket-title', issue.summary))
-      if (entry.note) main.appendChild(el('div', 'dw-ticket-note', entry.note))
-      row.append(main, statusChip(issue, render))
-      row.title = 'Klick: im Werkzeug „Tickets“ öffnen'
-      row.addEventListener('click', () => showTicketInTool(issue.key))
-      return row
-    }))
+
+    const terms = lower(query).split(/\s+/).filter(Boolean)
+    const sign = pref.rev ? -1 : 1
+    const shown = all
+      .filter((issue) => (!pref.unread || isUnread(issue)) && matches(issue, terms))
+      .sort((a, b) => (def.cmp(a, b) * sign) || (timeOf(b.created) - timeOf(a.created)))
+
+    count.textContent = shown.length === all.length
+      ? `${all.length} ${all.length === 1 ? 'Ticket' : 'Tickets'}`
+      : `${shown.length} von ${all.length}`
+
+    if (!shown.length) {
+      const empty = el('p', 'dw-muted dwx-empty', pref.unread && !terms.length ? 'Alles gelesen.' : 'Keine Treffer.')
+      const reset = el('button', 'dwx-link', 'Filter zurücksetzen')
+      reset.type = 'button'
+      reset.addEventListener('click', () => {
+        query = ''
+        search.value = ''
+        pref.unread = false
+        savePref(TICKET_SORT_KEY, pref)
+        render()
+      })
+      empty.appendChild(reset)
+      list.replaceChildren(empty)
+      return
+    }
+    const byCreated = def.id === 'newest' || def.id === 'oldest'
+    list.replaceChildren(...shown.map((issue) => ticketRow(issue, byCreated)))
   }
+
+  search.addEventListener('input', () => {
+    query = search.value.trim()
+    render()
+  })
+  search.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !search.value) return
+    e.stopPropagation()
+    search.value = ''
+    query = ''
+    render()
+  })
+  sort.node.addEventListener('click', () => openSortMenu(sort.node, TICKET_SORTS, sortDef().id, (id) => {
+    pref.by = id
+    pref.rev = false
+    savePref(TICKET_SORT_KEY, pref)
+    list.scrollTop = 0
+    render()
+  }))
+  dir.addEventListener('click', () => {
+    pref.rev = !pref.rev
+    savePref(TICKET_SORT_KEY, pref)
+    list.scrollTop = 0
+    render()
+  })
+  unread.addEventListener('click', () => {
+    pref.unread = !pref.unread
+    savePref(TICKET_SORT_KEY, pref)
+    render()
+  })
+
   const off = onData(render)
   render()
   return { show: render, destroy: off }
@@ -285,18 +474,48 @@ function ticketsWidget (body) {
 
 /* ================================================================ todos */
 
+const TODO_VIEW_KEY = 'desktop.todos.view'
+const TODO_PRIOS = ['low', 'mid', 'high']
+const TODO_PRIO_LABEL = { low: 'tief', mid: 'mittel', high: 'hoch' }
+
+const todoPrio = (todo) => (TODO_PRIOS.includes(todo.priority) ? todo.priority : 'low')
+const doneLast = (a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0)
+
+const TODO_SORTS = [
+  { id: 'open', label: 'Offen zuerst', short: 'Offen zuerst', cmp: doneLast },
+  { id: 'prio', label: 'Priorität', short: 'Priorität', cmp: (a, b) => doneLast(a, b) || TODO_PRIOS.indexOf(todoPrio(b)) - TODO_PRIOS.indexOf(todoPrio(a)) },
+  { id: 'new', label: 'Neueste', short: 'Neueste', cmp: (a, b) => timeOf(b.created) - timeOf(a.created) }
+]
+
 function todosWidget (body) {
   body.classList.add('dw-todos')
+  const pref = loadPref(TODO_VIEW_KEY, { filter: 'all', sort: 'open' })
+
   const form = el('form', 'dw-todo-add')
   form.autocomplete = 'off'
   const input = el('input')
   input.placeholder = 'Neues Todo …  Enter'
   input.setAttribute('aria-label', 'Neues Todo')
   form.appendChild(input)
+
+  const bar = el('div', 'dwx-bar')
+  const seg = el('div', 'dwx-seg')
+  seg.setAttribute('role', 'group')
+  seg.setAttribute('aria-label', 'Welche Todos zeigen')
+  const onlyOpen = el('button', null, 'Offen')
+  const everything = el('button', null, 'Alle')
+  onlyOpen.type = 'button'
+  everything.type = 'button'
+  seg.append(onlyOpen, everything)
+  const sort = sortPill('Sortieren nach')
+  const count = el('span', 'dwx-count')
+  bar.append(seg, sort.node, count)
+
   const list = el('div', 'dw-list')
-  body.append(form, list)
+  body.append(form, bar, list)
 
   const changed = () => saveTodos() // meldet die Änderung auch allen anderen Fenstern
+  const sortDef = () => TODO_SORTS.find((s) => s.id === pref.sort) || TODO_SORTS[0]
 
   form.addEventListener('submit', (e) => {
     e.preventDefault()
@@ -307,27 +526,64 @@ function todosWidget (body) {
     changed()
   })
 
-  const render = () => {
-    const todos = [...state.todos].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0))
+  function todoRow (todo) {
+    const level = todoPrio(todo)
+    const row = el('div', `dw-todo dwx-todo${todo.done ? ' done' : ''} prio-${level}`)
+    const next = TODO_PRIOS[(TODO_PRIOS.indexOf(level) + 1) % TODO_PRIOS.length]
+    const prio = el('button', 'dwx-prio')
+    prio.type = 'button'
+    prio.title = `Priorität: ${TODO_PRIO_LABEL[level]} – Klick: ${TODO_PRIO_LABEL[next]}`
+    prio.setAttribute('aria-label', `Priorität ${TODO_PRIO_LABEL[level]}, wechseln auf ${TODO_PRIO_LABEL[next]}`)
+    prio.addEventListener('click', () => {
+      todo.priority = next
+      changed()
+    })
+    const del = el('button', 'dw-btn dw-del')
+    del.type = 'button'
+    del.title = 'Löschen'
+    del.setAttribute('aria-label', 'Löschen')
+    del.appendChild(icon(svg('<path d="M4 4l8 8M12 4l-8 8"/>')))
+    del.addEventListener('click', () => {
+      state.todos = state.todos.filter((t) => t.id !== todo.id)
+      changed()
+    })
+    row.append(prio, todoCheck(todo), el('span', 'dw-todo-text', todo.text), del)
+    return row
+  }
+
+  function render () {
+    const def = sortDef()
+    sort.setLabel(def.short)
+    const openOnly = pref.filter === 'open'
+    onlyOpen.classList.toggle('active', openOnly)
+    everything.classList.toggle('active', !openOnly)
+    onlyOpen.setAttribute('aria-pressed', String(openOnly))
+    everything.setAttribute('aria-pressed', String(!openOnly))
+
+    const open = state.todos.filter((t) => !t.done).length
+    count.textContent = state.todos.length ? `${open} offen${openOnly ? '' : ` · ${state.todos.length} total`}` : ''
+
+    const todos = state.todos.filter((t) => !openOnly || !t.done).sort(def.cmp)
     if (!todos.length) {
-      list.replaceChildren(el('p', 'dw-muted', 'Nichts offen.'))
+      list.replaceChildren(el('p', 'dw-muted', state.todos.length ? 'Nichts offen.' : 'Noch keine Todos.'))
       return
     }
-    list.replaceChildren(...todos.map((todo) => {
-      const row = el('div', `dw-todo${todo.done ? ' done' : ''} prio-${todo.priority || 'low'}`)
-      const del = el('button', 'dw-btn dw-del')
-      del.type = 'button'
-      del.title = 'Löschen'
-      del.setAttribute('aria-label', 'Löschen')
-      del.appendChild(icon(svg('<path d="M4 4l8 8M12 4l-8 8"/>')))
-      del.addEventListener('click', () => {
-        state.todos = state.todos.filter((t) => t.id !== todo.id)
-        changed()
-      })
-      row.append(todoCheck(todo), el('span', 'dw-todo-text', todo.text), del)
-      return row
-    }))
+    list.replaceChildren(...todos.map(todoRow))
   }
+
+  const setFilter = (value) => {
+    pref.filter = value
+    savePref(TODO_VIEW_KEY, pref)
+    render()
+  }
+  onlyOpen.addEventListener('click', () => setFilter('open'))
+  everything.addEventListener('click', () => setFilter('all'))
+  sort.node.addEventListener('click', () => openSortMenu(sort.node, TODO_SORTS, sortDef().id, (id) => {
+    pref.sort = id
+    savePref(TODO_VIEW_KEY, pref)
+    render()
+  }))
+
   const off = onData(render)
   render()
   return { show: render, destroy: off }
@@ -335,8 +591,20 @@ function todosWidget (body) {
 
 /* ============================================================== termine */
 
+/** „25 Min.“, „1 Std. 10 Min.“, „3 Tg.“ – aufgerundet, nie 0. */
+function fmtSpan (ms) {
+  const min = Math.max(1, Math.ceil(ms / 60_000))
+  if (min < 60) return `${min} Min.`
+  if (min < 1440) {
+    const h = Math.floor(min / 60)
+    const m = min % 60
+    return m ? `${h} Std. ${m} Min.` : `${h} Std.`
+  }
+  return `${Math.round(min / 1440)} Tg.`
+}
+
 function meetingsWidget (body) {
-  body.classList.add('dw-list')
+  body.classList.add('dw-list', 'dwm-list')
   const render = () => {
     const now = Date.now()
     const upcoming = state.events
@@ -346,60 +614,98 @@ function meetingsWidget (body) {
       body.replaceChildren(el('p', 'dw-muted', 'Keine anstehenden Termine.'))
       return
     }
+    // Der nächste Termin, der noch nicht läuft, bekommt den Countdown.
+    const nextUp = upcoming.find((ev) => !ev.allDay && Date.parse(ev.start) > now) || null
     const nodes = []
     let day = null
     for (const ev of upcoming) {
       const start = new Date(ev.start)
+      const end = new Date(ev.end)
       const key = startOfDay(start).getTime()
       if (key !== day) {
         day = key
         nodes.push(el('div', 'dw-day', dayLabel(start)))
       }
-      const running = Date.parse(ev.start) <= now
-      const row = el('button', `dw-meeting${running ? ' now' : ''}`)
+      const running = !ev.allDay && start.getTime() <= now
+      const row = el('button', `dw-meeting dwm${running ? ' now' : ''}${ev === nextUp ? ' next' : ''}${ev.allDay ? ' allday' : ''}`)
       row.type = 'button'
-      row.append(el('span', 'dw-meeting-time', ev.allDay ? 'ganzt.' : fmtTime(start)),
-        el('span', 'dw-meeting-title', ev.summary || '(ohne Titel)'))
+
+      const time = el('span', 'dw-meeting-time')
+      if (ev.allDay) time.appendChild(el('b', null, 'ganzt.'))
+      else time.append(el('b', null, fmtTime(start)), el('i', null, fmtTime(end)))
+
+      const main = el('span', 'dwm-main')
+      main.appendChild(el('span', 'dw-meeting-title', ev.summary || '(ohne Titel)'))
+      if (ev.location) {
+        const loc = el('span', 'dwm-loc', ev.location)
+        loc.title = ev.location
+        main.appendChild(loc)
+      }
+      row.append(time, main)
+
+      if (running) {
+        row.appendChild(el('span', 'dwm-badge', `Jetzt · noch ${fmtSpan(end.getTime() - now)}`))
+        const total = end.getTime() - start.getTime()
+        const bar = el('span', 'dwm-progress')
+        const fill = el('i')
+        fill.style.width = `${total > 0 ? Math.min(100, Math.max(0, ((now - start.getTime()) / total) * 100)).toFixed(1) : 0}%`
+        bar.appendChild(fill)
+        row.appendChild(bar)
+      } else if (ev === nextUp) {
+        row.appendChild(el('span', 'dwm-badge', `in ${fmtSpan(start.getTime() - now)}`))
+      }
       row.addEventListener('click', () => eventPopover(ev, row))
       nodes.push(row)
     }
     body.replaceChildren(...nodes)
   }
   const off = onData(render)
+  // Restzeit und Countdown laufen mit, solange das Fenster zu sehen ist.
+  const timer = setInterval(() => { if (body.isConnected && !body.closest('[hidden]')) render() }, 30_000)
   render()
-  return { show: render, destroy: off }
+  return {
+    show: render,
+    destroy: () => {
+      clearInterval(timer)
+      off()
+    }
+  }
 }
 
 /* ============================================================ register */
 
+// create(body, ctx) → { show?, destroy?, resize?, title? }; ctx = { setTitle(text), focus() } ist freiwillig.
 export const WIDGETS = {
   calendar: {
     title: 'Kalender',
     hint: 'Woche',
     icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/>'),
-    create: calendarWidget
+    create: (body, ctx) => calendarWidget(body, ctx)
   },
   tickets: {
     title: 'Tickets',
     hint: 'Queue',
-    icon: svg('<rect x="2" y="3" width="12" height="2.6" rx="1"/><rect x="2" y="6.8" width="12" height="2.6" rx="1"/><rect x="2" y="10.6" width="8" height="2.6" rx="1"/>'),
-    create: ticketsWidget
+    // Queue als Eingangskorb – das Listen-/Tabellen-Symbol gehört dem grossen Tickets-Werkzeug.
+    icon: svg('<path d="M2 9.4l1.5-5A1.6 1.6 0 0 1 5 3.2h6a1.6 1.6 0 0 1 1.5 1.2L14 9.4v3.1a1.3 1.3 0 0 1-1.3 1.3H3.3A1.3 1.3 0 0 1 2 12.5z"/><path d="M2 9.4h3.3l1 1.7h3.4l1-1.7H14"/>'),
+    create: (body, ctx) => ticketsWidget(body, ctx)
   },
   todos: {
     title: 'Todos',
     icon: svg('<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3"/><path d="M5.2 8.2l2 2 3.8-4"/>'),
-    create: todosWidget
+    create: (body, ctx) => todosWidget(body, ctx)
   },
   tasks: {
     title: 'Deine Aufgaben',
     hint: 'KI und eigene',
     icon: svg('<path d="M2.6 4.4l1.3 1.3 2.2-2.6M2.6 10.4l1.3 1.3 2.2-2.6M8.6 4.8h5M8.6 10.8h5"/>'),
-    create: tasksPanel
+    create: (body) => tasksPanel(body)
   },
   meetings: {
     title: 'Termine',
     hint: 'als Liste',
     icon: svg('<circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2.4 1.6"/>'),
-    create: meetingsWidget
-  }
+    create: (body, ctx) => meetingsWidget(body, ctx)
+  },
+  // Eingebettete Werkzeuge (KI-Chat, Ticket-KI, Tickets-Werkzeug) aus desktop-tools.js
+  ...TOOL_WIDGETS
 }

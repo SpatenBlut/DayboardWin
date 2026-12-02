@@ -12,7 +12,7 @@ import { state, setEntry, addNote, saveTodos, newTodo, statusDef, dataChanged, e
 import { applyAppearance } from './appearance.js'
 import { $, el, relativeTime } from './util.js'
 import { select } from './settings-parts.js'
-import { onView, currentView, showView, renderTiles, openSettings } from './hub.js'
+import { onView, currentView, currentTab, showView, renderTiles, openSettings } from './hub.js'
 import { num, markdown, metaRow, stat, card, chip } from './chat-render.js'
 import { thinkPicker, renderUsage, sideToggle, readLocal, writeLocal, fitChatInput, nearBottom, newChatId, chatTitle, renderChatList } from './chat-composer.js'
 import { attachments, userParts, withImages, slashMenu, sendQueue, restoreQueued, improveCommand } from './chat-input.js'
@@ -507,12 +507,42 @@ function syncTicketPane () {
   ticketPane.open(chat.ticket, issue)
 }
 
+/* Desktop-Fenster: desktop-tools.js kann die Ticket-KI in ein Desktop-Fenster
+   umhängen (Klasse „in-desktop“ an #ticket-ai). Ist dieses Fenster zu sehen,
+   öffnet sie dort statt als Vollansicht; Tastenkürzel gelten, solange der Fokus
+   im Fenster liegt. */
+
+/** Steckt die Ticket-KI in einem Desktop-Fenster, das gerade zu sehen ist? */
+const onDesktop = () => !!$('ticket-ai')?.classList.contains('in-desktop') && currentView() === 'hub' && currentTab() === 'desktop'
+const keyHere = (e) => currentView() === 'ticket-ai' || (e.target instanceof Element && !!e.target.closest('#ticket-ai.in-desktop'))
+let embedActivate = null
+
+/** Im sichtbaren Desktop-Fenster bleiben – desktop-tools.js holt das Fenster nach vorne. */
+function revealOnDesktop () {
+  if (!onDesktop()) return false
+  $('ticket-ai').dispatchEvent(new CustomEvent('desktop-tool-reveal', { bubbles: true }))
+  return true
+}
+
+/** Für desktop-tools.js: laden wie beim Öffnen der Vollansicht, aber ohne Ansichtswechsel und ohne den Fokus zu holen. */
+export function activateTicketAiEmbedded () {
+  embedActivate?.()
+}
+
+/** Für desktop-tools.js: aus dem Fenster in die Vollansicht – der Chat bleibt samt angehängtem Ticket (kein „neuer Chat“ wie über die HUB-Kachel). */
+export function showTicketAiFull () {
+  openingWithTicket = true
+  showView('ticket-ai')
+}
+
 /** Von aussen (Ticket-Detail): Werkzeug öffnen, Ticket anhängen – in einem neuen Chat, falls das Thema wechselt. */
 export async function openInTicketAi (key) {
   if (chat.messages.length && chat.ticket !== key) await newChat()
   chat.ticket = key
-  openingWithTicket = true
-  showView('ticket-ai')
+  if (!revealOnDesktop()) {
+    openingWithTicket = true
+    showView('ticket-ai')
+  }
   renderAttached()
   $('ta-input').focus()
 }
@@ -1036,8 +1066,11 @@ function recordAnswer (text) {
  * genaueren Frage der KI. Er wird beim ersten Klick angelegt, danach öffnet derselbe Chat wieder.
  */
 export async function openQuestionChat (todo) {
-  openingWithTicket = true
-  showView('ticket-ai')
+  // Liegt die Ticket-KI in einem sichtbaren Desktop-Fenster, dort öffnen.
+  if (!revealOnDesktop()) {
+    openingWithTicket = true
+    showView('ticket-ai')
+  }
   if (todo.chat) {
     await openChat(todo.chat)
     if (chat.id === todo.chat) return
@@ -1064,7 +1097,7 @@ export async function openQuestionChat (todo) {
     todo.chat = chat.id
     saveTodos()
   }
-  if (currentView() === 'ticket-ai') $('ta-input').focus()
+  if (currentView() === 'ticket-ai' || onDesktop()) $('ta-input').focus()
 }
 
 async function newChat () {
@@ -1080,13 +1113,14 @@ async function newChat () {
   renderSide()
   renderList()
   renderAttached()
-  if (currentView() === 'ticket-ai') $('ta-input').focus()
+  // Auch im sichtbaren Desktop-Fenster (Strg+L, „Neuer Chat“) gleich weiterschreiben können.
+  if (currentView() === 'ticket-ai' || onDesktop()) $('ta-input').focus()
 }
 
 const autosize = () => fitChatInput($('ta-input'))
 
 function onKey (e) {
-  if (currentView() !== 'ticket-ai') return
+  if (!keyHere(e)) return
   if (e.key === 'Escape' && chat.current) {
     e.preventDefault()
     userStop()
@@ -1155,6 +1189,13 @@ export function initTicketAi () {
     input.focus()
   }
   onView((v) => { if (v === 'ticket-ai') activate() })
+  // Desktop-Fenster: ohne „neuer Chat ohne Ticket“ und ohne Fokus – das Fenster zeigt den Chat, wie er ist.
+  embedActivate = () => {
+    refresh()
+    refreshKnowledge()
+    loadList()
+    renderAttached()
+  }
   renderLog()
   renderSide()
   renderModel()

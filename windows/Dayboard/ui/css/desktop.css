@@ -1,9 +1,39 @@
 /* ---------------------------------------------------------------- desktop
-   Reiter „Desktop“ im HUB (js/desktop.js, js/desktop-widgets.js): Fenster
-   frei verschieben, einrasten, Rechtsklick öffnet Fenster. */
+   Reiter „Desktop“ im HUB (js/desktop.js): Fenster wie bei Windows 11 –
+   verschieben, an allen Kanten in der Grösse ändern, einrasten oder
+   automatisch kacheln. Taskleiste und Fokus-Modus: desktop-taskbar.css.
+   Fensterinhalte: unten in dieser Datei und in desktop-widgets.css. */
 
-.hub-desktop { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: var(--radius); }
+/* Desktop-Fenster sind bewusst weniger rund als die Karten im HUB. */
+:root { --dw-radius: 8px; --dw-ctl-radius: 5px; --dw-desk-radius: 10px; }
+:root[data-style="glass"] { --dw-radius: 12px; --dw-ctl-radius: 7px; --dw-desk-radius: 14px; }
+:root[data-style="flat"] { --dw-radius: 6px; --dw-ctl-radius: 4px; --dw-desk-radius: 6px; }
+
+/* ---- Fläche: oben die Fenster, unten die Taskleiste */
+
+.hub-desktop {
+  --tb-h: 0px; /* Taskleiste nur im Fokus-Modus (desktop-taskbar.css setzt dort 48px) – die Fensterfläche endet darüber */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--dw-desk-radius);
+  background: color-mix(in srgb, var(--bg-2) 50%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
 .hub-desktop[hidden] { display: none; }
+
+.dw-area { position: absolute; inset: 0 0 var(--tb-h) 0; overflow: hidden; isolation: isolate; }
+
+/* Während eines Zugs: überall derselbe Zeiger, keine Textauswahl, Inhalte bleiben ruhig. */
+body.dw-busy,
+body.dw-busy * { user-select: none !important; }
+body.dw-busy * { cursor: inherit !important; }
+body.dw-busy .dw-body,
+body.dw-busy .tb-bar { pointer-events: none; }
+
+/* ---- Leerer Desktop */
 
 .dw-empty {
   position: absolute;
@@ -17,103 +47,199 @@
   text-align: center;
   color: var(--faint);
   font-size: 12.5px;
-  border: 1.5px dashed var(--line);
-  border-radius: var(--radius);
+  animation: dw-fade 0.3s var(--ease) both;
 }
-.dw-empty strong { color: var(--muted); font-size: 16px; font-weight: 650; }
-.dw-empty span { max-width: 420px; line-height: 1.5; }
+.dw-empty strong { color: var(--muted); font-size: 15px; font-weight: 650; }
+.dw-empty > span { max-width: 440px; line-height: 1.5; }
+.dw-empty-apps { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 660px; margin-top: 14px; }
+.dw-empty-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 92px;
+  padding: 12px 4px 9px;
+  border: 0;
+  border-radius: var(--dw-radius);
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.dw-empty-app span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-empty-app:hover,
+.dw-empty-app:focus-visible { background: color-mix(in srgb, var(--panel-2) 70%, transparent); color: var(--text); outline: none; }
+.dw-empty-icon { width: 26px; height: 26px; transition: transform 0.2s var(--spring); }
+.dw-empty-app:hover .dw-empty-icon { transform: translateY(-2px); }
+.dw-empty-app:active .dw-empty-icon { transform: scale(0.92); }
+
+/* ---- App-Symbole: einfarbig (Linien-Symbol aus WIDGETS[…].icon in currentColor) */
+
+.dw-appicon { display: inline-grid; place-items: center; flex: none; line-height: 0; color: inherit; }
+.dw-appicon > svg { display: block; width: 100%; height: 100%; }
 
 /* ---- Fenster */
 
 .dw {
+  --r: var(--dw-radius);
   position: absolute;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 120px), var(--panel);
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  animation: dw-in 0.32s var(--spring) both;
+  border-radius: var(--r);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.26), 0 1px 3px rgba(0, 0, 0, 0.18);
+  animation: dw-in 0.26s var(--ease) both;
+  transition: box-shadow 0.2s, border-color 0.2s;
 }
-.dw.front { box-shadow: var(--shadow), 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
-.dw.animating { transition: left 0.3s var(--spring), top 0.3s var(--spring), width 0.3s var(--spring), height 0.3s var(--spring); }
-.dw.dragging { box-shadow: var(--shadow-lift); opacity: 0.96; }
-.dw.dragging,
-.dw.resizing { user-select: none; }
-.dw.closing { animation: dw-out 0.2s ease-in both; pointer-events: none; }
-@keyframes dw-in { from { opacity: 0; transform: scale(0.96) translateY(6px); } }
-@keyframes dw-out { to { opacity: 0; transform: scale(0.96); } }
+.dw.settled { animation: none; }
+.dw.active {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.38), 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+.dw.max { --r: 0px; border-color: transparent; box-shadow: none; }
+.dw.max.active { border-color: transparent; }
+.dw.min { visibility: hidden; pointer-events: none; }
+.dw.animating {
+  transition: left 0.3s var(--ease), top 0.3s var(--ease), width 0.3s var(--ease), height 0.3s var(--ease),
+    transform 0.3s var(--ease), border-radius 0.3s, box-shadow 0.2s, border-color 0.2s;
+}
+.dw.dragging { box-shadow: var(--shadow-lift); }
+/* Automatisch: angehoben, um es auf ein anderes Fenster zu ziehen */
+.dw.swap-drag {
+  opacity: 0.88;
+  transform: scale(0.5);
+  box-shadow: var(--shadow-lift);
+  transition: transform 0.2s var(--ease), opacity 0.2s;
+}
+.dw.drop-target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  pointer-events: none;
+  animation: dw-fade 0.12s both;
+}
+.dw.closing { animation: dw-out 0.18s ease-in both; pointer-events: none; }
+@keyframes dw-in { from { opacity: 0; transform: scale(0.97) translateY(6px); } }
+@keyframes dw-out { to { opacity: 0; transform: scale(0.97); } }
+@keyframes dw-fade { from { opacity: 0; } }
 
+/* Kopf: kompakt; aktives Fenster leicht hervorgehoben, inaktive gedimmt */
 .dw-head {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 38px;
-  padding: 0 6px 0 12px;
+  height: 34px;
+  padding: 0 4px 0 10px;
+  overflow: hidden;
   border-bottom: 1px solid var(--line-soft);
-  cursor: grab;
+  border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0;
+  background: color-mix(in srgb, var(--panel-2) 30%, transparent);
+  cursor: default;
   touch-action: none;
+  user-select: none;
+  transition: background 0.2s;
 }
-.dw.dragging .dw-head { cursor: grabbing; }
-.dw-title { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 13px; white-space: nowrap; }
-.dw-title svg { color: var(--accent); }
-.dw-tools { display: flex; gap: 2px; margin-left: auto; }
-.dw-btn {
+.dw.active .dw-head { background: color-mix(in srgb, var(--accent) 9%, var(--panel-2)); }
+.dw-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; font-weight: 600; transition: color 0.2s; }
+.dw.active .dw-title { color: var(--text); }
+.dw-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-head-icon { width: 16px; height: 16px; transition: opacity 0.2s, filter 0.2s; }
+.dw:not(.active) .dw-head-icon { opacity: 0.7; filter: saturate(0.6); }
+
+.dw-tools { display: flex; align-items: center; gap: 1px; margin-left: auto; }
+.dw-ctl {
   display: grid;
   place-items: center;
-  min-width: 26px;
+  width: 30px;
   height: 26px;
-  padding: 0 6px;
-  border: none;
-  border-radius: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dw-ctl-radius);
   background: none;
   color: var(--muted);
-  font-size: 15px;
-  line-height: 1;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.12s, color 0.12s, transform 0.12s;
 }
-.dw-btn:hover { background: var(--panel-2); color: var(--text); }
-.dw-close:hover { background: color-mix(in srgb, var(--red) 25%, transparent); color: var(--text); }
+.dw-ctl svg { display: block; }
+.dw:not(.active) .dw-ctl { color: var(--faint); }
+.dw-ctl:hover,
+.dw-ctl.active { background: var(--panel-3); color: var(--text); }
+.dw-ctl:active { transform: scale(0.92); }
+.dw-ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dw-ctl-close:hover { background: #c42b1c; color: #fff; }
 
-.dw-body { flex: 1; min-height: 0; overflow: auto; }
+.dw-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-radius: 0 0 calc(var(--r) - 1px) calc(var(--r) - 1px);
+}
 .dw-muted { margin: 0; padding: 18px 14px; color: var(--faint); font-size: 12.5px; }
 
-/* Griffe zum Ändern der Grösse */
-.dw-resize { position: absolute; z-index: 3; }
-.dw-resize.e { top: 10px; right: 0; bottom: 10px; width: 6px; cursor: ew-resize; }
-.dw-resize.w { top: 10px; left: 0; bottom: 10px; width: 6px; cursor: ew-resize; }
-.dw-resize.s { left: 10px; right: 10px; bottom: 0; height: 6px; cursor: ns-resize; }
-.dw-resize.se { right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; }
-.dw-resize.sw { left: 0; bottom: 0; width: 14px; height: 14px; cursor: nesw-resize; }
+/* Griffe zum Ändern der Grösse – an allen Kanten und Ecken, leicht über den Rand hinaus */
+.dw-resize { position: absolute; z-index: 5; }
+.dw-resize.n { top: -4px; left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+.dw-resize.s { bottom: -4px; left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+.dw-resize.e { top: 10px; right: -4px; bottom: 10px; width: 8px; cursor: ew-resize; }
+.dw-resize.w { top: 10px; left: -4px; bottom: 10px; width: 8px; cursor: ew-resize; }
+.dw-resize.nw { top: -4px; left: -4px; width: 12px; height: 12px; cursor: nwse-resize; }
+.dw-resize.ne { top: -4px; right: -4px; width: 12px; height: 12px; cursor: nesw-resize; }
+.dw-resize.sw { bottom: -4px; left: -4px; width: 12px; height: 12px; cursor: nesw-resize; }
+.dw-resize.se { bottom: -4px; right: -4px; width: 12px; height: 12px; cursor: nwse-resize; }
+.dw.max .dw-resize,
+.dw-area.auto .dw-resize { display: none; }
 
 /* Vorschau, wohin ein Fenster beim Loslassen einrastet */
 .dw-ghost {
   position: absolute;
-  z-index: 5;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: var(--dw-radius);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 52%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
   pointer-events: none;
-  transition: left 0.18s var(--spring), top 0.18s var(--spring), width 0.18s var(--spring), height 0.18s var(--spring);
-  animation: fade-in 0.15s both;
+  transition: left 0.16s var(--ease), top 0.16s var(--ease), width 0.16s var(--ease), height 0.16s var(--ease);
+  animation: dw-fade 0.14s both;
 }
 
-/* ---- Einrast-Menü: Raster wie bei Windows 11 */
+/* Trennlinien zwischen den Kacheln (automatisch anordnen) */
+.dw-split { position: absolute; z-index: 900; display: grid; place-items: center; touch-action: none; }
+.dw-split.v { cursor: col-resize; }
+.dw-split.h { cursor: row-resize; }
+.dw-split::after { content: ""; border-radius: 2px; background: var(--accent); opacity: 0; transition: opacity 0.15s, width 0.2s var(--ease), height 0.2s var(--ease); }
+.dw-split.v::after { width: 3px; height: min(56px, 30%); }
+.dw-split.h::after { width: min(56px, 30%); height: 3px; }
+.dw-split:hover::after { opacity: 0.75; }
+.dw-split.active::after { opacity: 1; }
+.dw-split.v.active::after { height: 100%; }
+.dw-split.h.active::after { width: 100%; }
+.dw-area.busy .dw-split { display: none; }
 
-.snap-menu { display: flex; flex-direction: column; min-width: 236px; }
+/* ---- Menüs: Einrasten (Raster wie bei Windows 11), Fenster öffnen */
+
+.snap-menu,
+.snap-grid { display: flex; flex-direction: column; }
+.snap-menu { min-width: 236px; }
 .snap-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 8px 6px; }
-.snap-btn { padding: 4px; border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer; }
+.snap-btn { padding: 4px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
 .snap-btn:hover,
 .snap-btn:focus-visible { background: var(--panel-2); border-color: var(--line); outline: none; }
 .snap-btn.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
-.snap-preview { position: relative; display: block; width: 44px; height: 30px; border-radius: 5px; border: 1.5px solid var(--faint); }
-.snap-fill { position: absolute; border-radius: 3px; background: var(--muted); transform: scale(0.84); transition: background 0.15s; }
+.snap-preview { position: relative; display: block; width: 44px; height: 30px; border-radius: 4px; border: 1.5px solid var(--faint); }
+.snap-fill { position: absolute; border-radius: 2px; background: var(--muted); transform: scale(0.84); transition: background 0.15s; }
 .snap-btn:hover .snap-fill,
 .snap-btn.on .snap-fill { background: var(--accent); }
+
+.dw-menu-app { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.dw-menu-icon { width: 16px; height: 16px; }
 
 /* ---- Tickets */
 
@@ -123,7 +249,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel-2);
   border: 1px solid var(--line-soft);
   cursor: pointer;
@@ -138,14 +264,32 @@
 .dw-ticket-title { font-size: 12.8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dw-ticket-note { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Kleine Knöpfe in Fensterinhalten (Kalender ‹ ›, Löschen) – auch in „Deine Aufgaben“ (tasks.js) */
+.dw-btn {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.dw-btn:hover { background: var(--panel-2); color: var(--text); }
+
 /* ---- Todos */
 
 .dw-todos { display: flex; flex-direction: column; overflow: hidden; }
 .dw-todo-add { padding: 8px 8px 2px; }
-.dw-todo-add input { width: 100%; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 12.5px; outline: none; }
+.dw-todo-add input { width: 100%; padding: 8px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 12.5px; outline: none; }
 .dw-todo-add input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
 .dw-todos .dw-list { flex: 1; min-height: 0; overflow: auto; }
-.dw-todo { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 10px; border-radius: 10px; border-left: 3px solid var(--line); background: var(--panel-2); }
+.dw-todo { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 10px; border-radius: 8px; border-left: 3px solid var(--line); background: var(--panel-2); }
 .dw-todo.prio-mid { border-left-color: var(--amber); }
 .dw-todo.prio-high { border-left-color: var(--red); }
 .dw-todo.done { opacity: 0.55; }
@@ -159,7 +303,7 @@
 /* ---- Termine */
 
 .dw-day { padding: 8px 6px 2px; color: var(--faint); font-size: 10.5px; font-weight: 650; letter-spacing: 0.5px; text-transform: uppercase; }
-.dw-meeting { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: none; border-radius: 9px; background: var(--panel-2); color: var(--text); text-align: left; font-size: 12.8px; cursor: pointer; }
+.dw-meeting { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: none; border-radius: 8px; background: var(--panel-2); color: var(--text); text-align: left; font-size: 12.8px; cursor: pointer; }
 .dw-meeting.now { background: color-mix(in srgb, var(--accent) 20%, var(--panel-2)); }
 .dw-meeting-time { flex: 0 0 46px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
 .dw-meeting-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -168,11 +312,11 @@
 
 .cal-body { display: flex; flex-direction: column; overflow: hidden; }
 .cal-bar { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
-.cal-today { padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 12px; cursor: pointer; }
+.cal-today { padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font-size: 12px; cursor: pointer; }
 .cal-today:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .cal-title { margin-left: 6px; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-days { display: flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: 8px; background: var(--panel-2); }
-.cal-days button { padding: 3px 9px; border: none; border-radius: 6px; background: none; color: var(--muted); font-size: 11.5px; cursor: pointer; }
+.cal-days { display: flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: 7px; background: var(--panel-2); }
+.cal-days button { padding: 3px 9px; border: none; border-radius: 5px; background: none; color: var(--muted); font-size: 11.5px; cursor: pointer; }
 .cal-days button.active { background: var(--panel-3); color: var(--text); font-weight: 600; }
 
 .cal-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -190,7 +334,7 @@
 .cal-allday { padding-right: 10px; border-bottom: 1px solid var(--line); }
 .cal-gutter-label { align-self: center; padding: 0 4px; color: var(--faint); font-size: 9.5px; text-align: right; }
 .cal-allday-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 22px; padding: 2px 3px; border-left: 1px solid var(--line-soft); }
-.cal-chip { padding: 2px 6px; border: none; border-radius: 5px; background: color-mix(in srgb, var(--accent-2) 30%, transparent); color: var(--text); font-size: 11px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.cal-chip { padding: 2px 6px; border: none; border-radius: 4px; background: color-mix(in srgb, var(--accent-2) 30%, transparent); color: var(--text); font-size: 11px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 
 .cal-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .cal-hours { position: relative; }
@@ -214,7 +358,7 @@
   overflow: hidden;
   border: none;
   border-left: 3px solid var(--accent);
-  border-radius: 6px;
+  border-radius: 5px;
   background: color-mix(in srgb, var(--accent) 24%, var(--panel));
   color: var(--text);
   text-align: left;
@@ -239,36 +383,46 @@
 
 /* ---- Stile */
 
-/* Fenster überlappen sich – darum dichtes Milchglas wie bei Menüs, nicht das
-   fast durchsichtige Glas der Panels: Was darunter liegt, bleibt nur als Farbe sichtbar. */
+/* Apple Glass: Fenster überlappen sich – darum dichtes Milchglas wie bei Menüs,
+   nicht das fast durchsichtige Glas der Panels. Rundung bleibt dezent (12px). */
+[data-style="glass"] .hub-desktop { background: color-mix(in srgb, var(--lg-hue) 3%, transparent); box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .dw {
   border: none;
-  border-radius: 24px;
   background: var(--lg-dense);
   backdrop-filter: blur(26px) saturate(170%);
   box-shadow: var(--lg-edge), var(--shadow);
 }
-[data-style="glass"] .dw.front { box-shadow: var(--lg-edge), var(--shadow), 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }
-[data-style="glass"] .dw-head { height: 42px; border-bottom-color: rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.03); }
-[data-style="glass"] .dw-btn { border-radius: 999px; }
-[data-style="glass"] .dw-ghost { border-radius: 24px; }
-[data-style="glass"] .dw-empty { border-color: rgba(255, 255, 255, 0.14); border-radius: 26px; }
+[data-style="glass"] .dw.active { box-shadow: var(--lg-edge), var(--shadow-lift), 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+[data-style="glass"] .dw.max { box-shadow: none; }
+[data-style="glass"] .dw-head { border-bottom-color: rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.03); }
+[data-style="glass"] .dw.active .dw-head { background: color-mix(in srgb, var(--lg-hue) 10%, transparent); }
+[data-style="glass"] .dw-ctl:hover,
+[data-style="glass"] .dw-ctl.active { background: rgba(255, 255, 255, 0.13); }
+[data-style="glass"] .dw-ctl-close:hover { background: #ff5f57; color: #fff; }
+[data-style="glass"] .dw-btn { border-radius: 7px; }
 [data-style="glass"] .dw-ticket,
 [data-style="glass"] .dw-todo,
 [data-style="glass"] .dw-meeting { background: color-mix(in srgb, var(--lg-hue) 6%, transparent); border-color: transparent; box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .dw-ticket,
-[data-style="glass"] .dw-todo { border-radius: 14px; }
+[data-style="glass"] .dw-todo { border-radius: 10px; }
 [data-style="glass"] .dw-todo { border-left: 3px solid var(--line); }
 [data-style="glass"] .dw-todo.prio-mid { border-left-color: var(--amber); }
 [data-style="glass"] .dw-todo.prio-high { border-left-color: var(--red); }
 [data-style="glass"] .dw-todo-add input,
-[data-style="glass"] .cal-today { border: none; border-radius: 999px; background: rgba(255, 255, 255, 0.08); box-shadow: var(--lg-edge-soft); }
-[data-style="glass"] .cal-days { border-radius: 999px; background: rgba(255, 255, 255, 0.06); }
-[data-style="glass"] .cal-days button { border-radius: 999px; }
+[data-style="glass"] .cal-today { border: none; border-radius: 8px; background: rgba(255, 255, 255, 0.08); box-shadow: var(--lg-edge-soft); }
+[data-style="glass"] .cal-days { border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
+[data-style="glass"] .cal-days button { border-radius: 6px; }
 [data-style="glass"] .cal-days button.active { background: rgba(255, 255, 255, 0.16); }
-[data-style="glass"] .cal-event { border-radius: 8px; background: color-mix(in srgb, var(--accent) 30%, transparent); }
+[data-style="glass"] .cal-event { border-radius: 6px; background: color-mix(in srgb, var(--accent) 30%, transparent); }
 [data-style="glass"] .cal-head,
 [data-style="glass"] .cal-bar,
 [data-style="glass"] .cal-allday { border-color: rgba(255, 255, 255, 0.08); }
 
+/* Flach: keine Schatten, aktives Fenster nur mit Akzentrahmen */
+[data-style="flat"] .hub-desktop { background: none; box-shadow: inset 0 0 0 1px var(--line); }
 [data-style="flat"] .dw { background: var(--panel); box-shadow: none; }
+[data-style="flat"] .dw.active { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+[data-style="flat"] .dw.max { box-shadow: none; }
+[data-style="flat"] .dw.dragging,
+[data-style="flat"] .dw.swap-drag { box-shadow: 0 0 0 1px var(--accent); }
+[data-style="flat"] .dw-ghost { box-shadow: none; }

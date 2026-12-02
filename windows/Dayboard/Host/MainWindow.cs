@@ -39,10 +39,13 @@ public sealed class MainWindow : Window
     private bool _glass;
     // Schliessen in zwei Schritten: erst die Oberfläche Offenes sichern lassen, dann wirklich zu.
     private bool _closeRequested;
+    // Fokus-Modus: randlos über den ganzen Bildschirm, Alt+Tab wechselt im HUB.
+    private readonly FocusMode _focus;
 
     public MainWindow(Updater updater)
     {
         _updater = updater;
+        _focus = new FocusMode(this, (name, data) => _bridge?.Emit(name, data));
         Title = "HUB";
         Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/assets/dayboard.ico"));
         MinWidth = 720;
@@ -70,6 +73,7 @@ public sealed class MainWindow : Window
             Native.FitMaximizedToWorkArea(this);
             Native.KeepBackdropActive(this, () => _glass);
             Native.SetAcrylic(this, _glass);
+            _focus.Attach();
         };
         Loaded += async (_, _) =>
         {
@@ -102,14 +106,17 @@ public sealed class MainWindow : Window
                 return;
             }
             _boundsTimer.Stop();
-            WindowBounds.Save(this, WindowFile);
+            SaveBounds();
+            _focus.Dispose();
             _bridge?.FlushOnExit();
         };
+        // Tastaturhook sicher entfernen, auch wenn das Fenster anders zugeht.
+        Closed += (_, _) => _focus.Dispose();
 
         _boundsTimer.Tick += (_, _) =>
         {
             _boundsTimer.Stop();
-            WindowBounds.Save(this, WindowFile);
+            SaveBounds();
         };
 
         _updater.UpdateReady += version => Dispatcher.BeginInvoke(() => _bridge?.Emit("update.ready", version));
@@ -142,8 +149,16 @@ public sealed class MainWindow : Window
         _boundsTimer.Start();
     }
 
+    /// <summary>Fenstergrösse speichern – im Fokus-Modus die Lage von vorher, nie das Vollbild.</summary>
+    private void SaveBounds()
+    {
+        if (_focus.Active) WindowBounds.Save(WindowFile, _focus.SavedBounds, _focus.SavedMaximized);
+        else WindowBounds.Save(this, WindowFile);
+    }
+
     private void OnStateChanged()
     {
+        _focus.OnStateChanged();
         UpdateMaximizedInset();
         _bridge?.Emit("window.state", WindowState == WindowState.Maximized ? "maximized" : "normal");
         RememberBounds();
@@ -280,6 +295,15 @@ public sealed class MainWindow : Window
         Native.SetAcrylic(this, on);
     }
 
-    public void ToggleMaximize() =>
+    public void ToggleMaximize()
+    {
+        // Im Fokus-Modus ist das Fenster schon bildschirmfüllend.
+        if (_focus.Active) return;
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    /// <summary>Fokus-Modus ein/aus (siehe <see cref="FocusMode"/>). Liefert den neuen Zustand.</summary>
+    public bool SetFocusMode(bool on) => _focus.Set(on);
+
+    public bool IsFocusMode => _focus.Active;
 }

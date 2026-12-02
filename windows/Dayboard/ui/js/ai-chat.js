@@ -701,8 +701,19 @@ async function newChat () {
 
 const autosize = () => fitChatInput($('ac-input'))
 
+/* Desktop-Fenster: desktop-tools.js kann den Chat in ein Desktop-Fenster umhängen
+   (Klasse „in-desktop“ an #ai-chat). Tastenkürzel gelten dann, solange der Fokus
+   im Fenster liegt. */
+const keyHere = (e) => currentView() === 'chat' || (e.target instanceof Element && !!e.target.closest('#ai-chat.in-desktop'))
+let embedActivate = null
+
+/** Für desktop-tools.js: laden wie beim Öffnen der Vollansicht, aber ohne Ansichtswechsel und ohne den Fokus zu holen. */
+export function activateChatEmbedded () {
+  embedActivate?.()
+}
+
 function onKey (e) {
-  if (currentView() !== 'chat') return
+  if (!keyHere(e)) return
   if (e.key === 'Escape' && chat.current) {
     e.preventDefault()
     userStop()
@@ -768,6 +779,10 @@ export function initAiChat () {
     input.focus()
   }
   onView((v) => { if (v === 'chat') activate() })
+  embedActivate = () => {
+    refresh()
+    loadList()
+  }
   renderLog()
   renderSide()
   renderModel()

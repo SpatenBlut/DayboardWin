@@ -3,11 +3,11 @@
 import { api, on } from './api.js'
 import { checkNotebooksWithAi } from './ticket-checklist.js'
 import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel, saveConfig, configSaved, dataChanged, markNotebookRequests } from './state.js'
-import { $, fmtTime, icon, ICONS } from './util.js'
+import { $, el, fmtTime, icon, ICONS } from './util.js'
 import { flushPendingNote } from './ticket-status-menu.js'
 import { applyAutoStatus, clearResolved } from './ticket-auto-status.js'
 import { autoGenerateTasks } from './tasks.js'
-import { initSettings, saveShortcut } from './settings.js'
+import { initSettings, saveShortcut, refreshLabel, refreshMinutes, refreshSteps, refreshMinutesChanged } from './settings.js'
 import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles, isHubEditing, setEditing } from './hub.js'
 import { askNameIfMissing } from './welcome.js'
 import { initTicketsTool } from './tickets-tool.js'
@@ -15,7 +15,7 @@ import { initAiChat } from './ai-chat.js'
 import { initTicketAi } from './ticket-ai.js'
 import { initDesktop, flushDesktop } from './desktop.js'
 import { initNotifications, loadNotifications } from './notifications.js'
-import { closePopover, isPopoverOpen } from './popover.js'
+import { closePopover, isPopoverOpen, openPopover, menuItem, menuHead } from './popover.js'
 import { showPatchNotes } from './patchnotes.js'
 import { applyAppearance } from './appearance.js'
 
@@ -121,8 +121,48 @@ async function runRefresh () {
 
 function scheduleRefresh () {
   clearInterval(refreshTimer)
-  const minutes = Math.max(1, Number(state.config.refreshMinutes) || 10)
+  const minutes = refreshMinutes()
   refreshTimer = setInterval(refreshAll, minutes * 60_000)
+}
+
+/** Abstand direkt setzen (Menü am Aktualisieren-Knopf): speichern, Takt neu starten, offene Einstellungen nachziehen. */
+async function setRefreshMinutes (minutes) {
+  if (minutes === refreshMinutes()) return
+  try {
+    await saveConfig({ refreshMinutes: minutes })
+  } catch (err) {
+    api.log(`aktualisierungs-intervall speichern FEHLER: ${err.message}`)
+  }
+  // Auch wenn das Speichern scheiterte: state.config trägt den neuen Wert, also gilt er für diese Sitzung.
+  scheduleRefresh()
+  refreshMinutesChanged()
+}
+
+/** Rechtsklick auf den Aktualisieren-Knopf: Abstand wählen oder sofort neu laden. */
+function openRefreshMenu () {
+  const btn = $('refresh')
+  const current = refreshMinutes()
+  const menu = el('div', 'refresh-menu')
+  menu.appendChild(menuHead('Automatisch aktualisieren'))
+  for (const minutes of refreshSteps(current)) {
+    menu.appendChild(menuItem(refreshLabel(minutes), () => setRefreshMinutes(minutes), { mark: minutes === current ? '✓' : '' }))
+  }
+  menu.appendChild(el('div', 'menu-sep'))
+  menu.appendChild(menuItem('Jetzt aktualisieren', refreshAll, { hint: 'Strg+R' }))
+  // Ohne Anker: der Knopf soll beim nächsten Linksklick normal reagieren. Am rechten Rand klappt das Menü von selbst ein.
+  const rect = btn.getBoundingClientRect()
+  openPopover(menu, { x: rect.left, y: rect.bottom + 6, align: 'right', className: 'refresh-pop' })
+  menu.querySelector('.menu-item .mark:not(:empty)')?.parentElement.focus()
+}
+
+function initRefreshButton () {
+  const btn = $('refresh')
+  btn.title = 'Aktualisieren (Strg+R) · Rechtsklick: Intervall'
+  btn.addEventListener('click', refreshAll)
+  btn.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    openRefreshMenu()
+  })
 }
 
 /* --------------------------------------------------------- fenster */
@@ -264,7 +304,7 @@ async function init () {
   // „läuft jetzt“ und „vor x Min.“ auf dem Desktop wandern mit der Uhr weiter.
   setInterval(dataChanged, 30_000)
 
-  $('refresh').addEventListener('click', refreshAll)
+  initRefreshButton()
   document.addEventListener('keydown', onKey)
   initClosing()
   document.addEventListener('contextmenu', (e) => {

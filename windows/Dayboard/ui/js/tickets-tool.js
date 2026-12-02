@@ -8,7 +8,7 @@
 import { api } from './api.js'
 import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged, markNotebookRequests, hasChecklist, setNotebook } from './state.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
-import { onView, currentView, showView } from './hub.js'
+import { onView, currentView, currentTab, showView } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { isPopoverOpen, openPopover, menuItem } from './popover.js'
 import { initSegmented } from './segmented.js'
@@ -48,6 +48,9 @@ const COLUMNS = [
 const APPROVAL_RANK = { pending: 0, declined: 1, approved: 2 }
 
 const PRIO_RANK = { blocker: 0, highest: 0, critical: 1, high: 2, medium: 3, normal: 3, low: 4, lowest: 5, minor: 5, trivial: 6 }
+
+/** Diese Spalten sortieren beim ersten Klick absteigend (neueste/höchste oben), alle anderen aufsteigend. */
+const DESC_FIRST = ['created', 'updated', 'key']
 
 const view = {
   mode: 'queue',
@@ -142,8 +145,50 @@ function approvalCell (issue) {
   return cell
 }
 
+/* ---------------------------------------------------- desktop-fenster
+   desktop-tools.js kann das Werkzeug in ein Desktop-Fenster umhängen (Klasse
+   „in-desktop“ an #tickets-tool). Dann gilt es als offen, solange der Desktop
+   zu sehen ist; Tastenkürzel greifen, wenn der Fokus im Fenster liegt. */
+
+const embedded = () => !!$('tickets-tool')?.classList.contains('in-desktop')
+/** Steckt das Werkzeug in einem Desktop-Fenster, das gerade zu sehen ist? */
+const onDesktop = () => embedded() && currentView() === 'hub' && currentTab() === 'desktop'
+/** Gilt eine Taste dem Werkzeug? Vollansicht offen oder Fokus im Desktop-Fenster. */
+const keyHere = (e) => currentView() === 'tickets' || (e.target instanceof Element && !!e.target.closest('#tickets-tool.in-desktop'))
+
+/** Im sichtbaren Desktop-Fenster bleiben statt zur Vollansicht zu wechseln – desktop-tools.js holt das Fenster nach vorne. */
+function revealOnDesktop () {
+  if (!onDesktop()) return false
+  $('tickets-tool').dispatchEvent(new CustomEvent('desktop-tool-reveal', { bubbles: true }))
+  return true
+}
+
+/** Für desktop-tools.js: laden wie beim Öffnen der Vollansicht, aber ohne Ansichtswechsel. */
+export function activateTicketsEmbedded () {
+  if (pane) activate()
+}
+
+/** Für desktop-tools.js: sortierbare Spalten samt Richtung beim ersten Wählen. */
+export const ticketSortColumns = () => COLUMNS.filter((c) => c.sort).map((c) => ({ id: c.id, label: c.label, dir: DESC_FIRST.includes(c.id) ? -1 : 1 }))
+
+/** Für desktop-tools.js: aktuelle Sortierung { col, dir } – dieselbe wie per Klick auf den Spaltenkopf. */
+export const ticketSort = () => currentSort()
+
+/** Für desktop-tools.js: Sortierung setzen (bleibt in der Config, gilt auch in der Vollansicht). */
+export function setTicketSort (col, dir) {
+  if (!COLUMNS.some((c) => c.id === col && c.sort)) return
+  saveConfig({ ticketListSort: { col, dir: dir < 0 ? -1 : 1 } })
+  if (pane) renderList()
+}
+
 /** Von aussen (z. B. Desktop): Werkzeug öffnen und dieses Ticket im Detail zeigen. */
 export function showTicketInTool (key) {
+  // Liegt das Werkzeug in einem sichtbaren Desktop-Fenster, das Ticket dort zeigen.
+  if (revealOnDesktop()) {
+    activate()
+    loadDetail(key)
+    return
+  }
   // Erst das Ticket, dann die Ansicht: ein einziger Schritt im Verlauf.
   loadDetail(key)
   showView('tickets')
@@ -334,7 +379,7 @@ function header () {
           ticketListSort: sort.col === col.id
             ? { col: col.id, dir: -sort.dir }
             // Daten und Prio zuerst absteigend/wichtigste, Texte aufsteigend
-            : { col: col.id, dir: ['created', 'updated', 'key'].includes(col.id) ? -1 : 1 }
+            : { col: col.id, dir: DESC_FIRST.includes(col.id) ? -1 : 1 }
         })
         renderList()
       })
@@ -400,7 +445,7 @@ function moveSelection (step) {
 }
 
 function onKey (e) {
-  if (currentView() !== 'tickets' || !$('dialog').hidden) return
+  if (!keyHere(e) || !$('dialog').hidden) return
   const ctrl = e.ctrlKey || e.metaKey
   const typing = e.target.matches?.('input, textarea')
   if (ctrl && e.key.toLowerCase() === 'f') { e.preventDefault(); $('tt-search').focus(); $('tt-search').select() }
@@ -418,6 +463,12 @@ function onKey (e) {
 }
 
 /* -------------------------------------------------------------- start */
+
+/** Beim Öffnen laden – höchstens jede Minute neu, sonst die geladene Liste zeigen. */
+function activate () {
+  if (Date.now() - view.loadedAt > 60_000) load({ quiet: view.items.length > 0 })
+  else render()
+}
 
 export function initTicketsTool () {
   pane = createTicketPane($('tt-detail'), {
@@ -480,17 +531,12 @@ export function initTicketsTool () {
   })
   document.addEventListener('keydown', onKey)
 
-  // Beim Öffnen laden – höchstens jede Minute neu, sonst die geladene Liste zeigen.
-  const activate = () => {
-    if (Date.now() - view.loadedAt > 60_000) load({ quiet: view.items.length > 0 })
-    else render()
-  }
   onView((v) => { if (v === 'tickets') activate() })
   if (currentView() === 'tickets') activate()
   onData(syncQueue)
 
-  // Im Hintergrund aktuell halten, solange das Werkzeug offen ist.
+  // Im Hintergrund aktuell halten, solange das Werkzeug offen ist (Vollansicht oder sichtbares Desktop-Fenster).
   setInterval(() => {
-    if (currentView() === 'tickets' && !document.hidden) load({ quiet: true })
+    if ((currentView() === 'tickets' || onDesktop()) && !document.hidden) load({ quiet: true })
   }, Math.max(1, Number(state.config?.refreshMinutes) || 10) * 60_000)
 }

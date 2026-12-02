@@ -96,6 +96,15 @@ internal static class Native
         DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int)); // DWMWA_WINDOW_CORNER_PREFERENCE = ROUND
     }
 
+    /// <summary>Runde Fensterecken (Windows 11) an oder aus – im Fokus-Modus eckig bis an den Bildschirmrand.</summary>
+    public static void SetRoundCorners(Window window, bool round)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        var value = round ? 2 : 1; // DWMWCP_ROUND : DWMWCP_DONOTROUND
+        DwmSetWindowAttribute(hwnd, 33, ref value, sizeof(int)); // DWMWA_WINDOW_CORNER_PREFERENCE
+    }
+
     private const int WM_NCACTIVATE = 0x0086;
     private const int WM_DEFNCACTIVATE = -1; // lParam: Rahmen nicht neu zeichnen
 
@@ -239,12 +248,27 @@ internal static class WindowBounds
 
     public static void Save(Window window, string file)
     {
+        Rect box;
         try
         {
             // Im maximierten Zustand die normale Größe behalten.
-            var box = window.WindowState == WindowState.Normal
+            box = window.WindowState == WindowState.Normal
                 ? new Rect(window.Left, window.Top, window.Width, window.Height)
                 : window.RestoreBounds;
+        }
+        catch (Exception err)
+        {
+            Log.Line($"{file} FEHLER: {err.Message}");
+            return;
+        }
+        Save(file, box, window.WindowState == WindowState.Maximized);
+    }
+
+    /// <summary>Eine bestimmte Lage speichern – z. B. die von vor dem Fokus-Modus statt des Vollbilds.</summary>
+    public static void Save(string file, Rect box, bool maximized)
+    {
+        try
+        {
             if (box.IsEmpty || box.Width < 50) return;
             Store.Write(file, new JsonObject
             {
@@ -252,7 +276,7 @@ internal static class WindowBounds
                 ["height"] = (int)Math.Round(box.Height),
                 ["x"] = (int)Math.Round(box.X),
                 ["y"] = (int)Math.Round(box.Y),
-                ["maximized"] = window.WindowState == WindowState.Maximized
+                ["maximized"] = maximized
             });
         }
         catch (Exception err)

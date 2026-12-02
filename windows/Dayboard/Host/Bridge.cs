@@ -247,8 +247,13 @@ public sealed class Bridge
                 _window.SetGlass(Arg(args, 0)?.GetValue<bool>() == true);
                 return null;
             case "window.startResize":
-                Native.BeginSystemDrag(_window, ArgStr(args, 0));
+                // Im Fokus-Modus bleibt das Fenster bildschirmfüllend.
+                if (!_window.IsFocusMode) Native.BeginSystemDrag(_window, ArgStr(args, 0));
                 return null;
+            case "window.focusMode":
+                return _window.SetFocusMode(args.Count > 0 && args[0].Bool(false));
+            case "window.isFocusMode":
+                return _window.IsFocusMode;
 
             case "log":
                 Log.Line($"ui: {ArgStr(args, 0)}");
@@ -296,8 +301,15 @@ public sealed class Bridge
         }
     }
 
+    /// <summary>Klick auf die Meldung unten links: HUB nach vorn, die Oberfläche öffnet das Ticket.</summary>
+    private void OpenNotification(JsonObject notification)
+    {
+        _window.BringToFront();
+        Emit("notification.open", new JsonObject { ["id"] = notification.Str("id"), ["key"] = notification.Str("key") });
+    }
+
     // Fehler als Wert zurückgeben, damit ein defektes Panel die anderen nicht abschiesst.
-    private static async Task<JsonNode> FetchJira()
+    private async Task<JsonNode> FetchJira()
     {
         try
         {
@@ -310,10 +322,15 @@ public sealed class Bridge
                 var me = await jira.CurrentUser();
                 var keys = items.Select(i => i.Str("key")).Where(JiraClient.IsIssueKey).ToList();
                 var comments = await Task.Run(() => jira.FetchComments(keys));
-                // Ohne bekannten Benutzer lässt sich „von mir“ nicht erkennen – dann kein Auto-Status.
-                if (me is { } self) JiraClient.AttachLastComments(items, comments, self);
-                else Log.Line("jira: eigener Benutzer unbekannt – kein automatischer Status");
-                Notifications.Update(items, comments, me);
+                if (me is { } self)
+                {
+                    JiraClient.AttachLastComments(items, comments, self);
+                    var fresh = Notifications.Update(items, comments, self);
+                    if (fresh.Count > 0) _ = _window.Dispatcher.BeginInvoke(() => Toast.Notify(fresh, OpenNotification));
+                }
+                // Ohne bekannten Benutzer lässt sich Eigenes nicht erkennen: nichts abgleichen, statt
+                // eigene Kommentare zu melden – der nächste Abruf mit Benutzer holt alles nach.
+                else Log.Line("jira: eigener Benutzer unbekannt – kein automatischer Status, keine Benachrichtigungen");
             }
             catch (Exception err)
             {

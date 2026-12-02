@@ -7,6 +7,19 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.15.0',
+    date: '02.12.2026',
+    items: [
+      ['Fokus-Modus', 'Strg+Umschalt+F (oder Rechtsklick auf den Desktop → Fokus-Modus) macht den Desktop zum ganzen Bildschirm, auch über der Windows-Taskleiste. Alt+Tab wechselt dort zwischen den HUB-Fenstern statt zwischen den Windows-Fenstern; Alt+Umschalt+Tab geht rückwärts, Esc bricht den Wechsel ab. Strg+Tab geht auch. Beenden: nochmals Strg+Umschalt+F oder der Knopf „Fokus“ in der Taskleiste.'],
+      ['Taskleiste im Fokus-Modus', 'Im Fokus-Modus sitzt unten eine Taskleiste mit den Icons deiner Fenster, Startmenü und Uhr. Ein Klick holt ein Fenster nach vorn oder minimiert es. Ausserhalb des Fokus-Modus bleibt der Desktop ohne Taskleiste, und minimierte Fenster kommen beim Beenden zurück.'],
+      ['Automatisches Anordnen neu gebaut', 'Die Fenster liegen als Kacheln ohne Lücken nebeneinander. Ziehst du ein Fenster auf ein anderes, tauschen die beiden den Platz, und die Trennlinien dazwischen lassen sich ziehen.'],
+      ['Fenster weniger rund', 'Die Fenster im Desktop haben kleinere Rundungen und lassen sich maximieren (im Fokus-Modus auch minimieren).'],
+      ['KI-Chat, Ticket-KI und Tickets als Fenster', 'Die drei Werkzeuge öffnest du jetzt auch als Fenster im Desktop, neben den bisherigen Fenstern.'],
+      ['Tickets-Fenster sortieren und filtern', 'Im Tickets-Fenster wählst du, wonach sortiert wird, und grenzt die Liste mit Filtern ein.'],
+      ['Aktualisierung an eigenem Ort', 'Wie oft der HUB Tickets, Termine und Benachrichtigungen neu holt, stellst du unter Einstellungen → Aktualisierung ein statt unter System. Schneller geht es mit einem Rechtsklick auf den Aktualisieren-Knopf oben rechts: Abstand wählen oder sofort neu laden.']
+    ]
+  },
+  {
     version: '3.14.10',
     date: '18.11.2026',
     items: [

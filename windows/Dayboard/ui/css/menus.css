@@ -193,3 +193,6 @@
 .update-toast[hidden] { display: none; }
 .update-toast b { font-weight: 650; }
 @keyframes slide-up { from { opacity: 0; transform: translateY(16px); } }
+
+/* Menü am Aktualisieren-Knopf (Rechtsklick): Tastaturfokus wie in den Auswahllisten */
+.refresh-pop .menu-item:focus-visible { outline: none; background: rgba(255, 255, 255, 0.06); }

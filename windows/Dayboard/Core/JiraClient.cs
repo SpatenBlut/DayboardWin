@@ -120,6 +120,9 @@ public sealed partial class JiraClient
             ["type"] = f.Str("issuetype", "name"),
             ["assignee"] = NullIfEmpty(f.Str("assignee", "displayName")),
             ["reporter"] = NullIfEmpty(f.Str("reporter", "displayName")),
+            // Nur für „von mir gemeldet?“ (Benachrichtigungen) – die Oberfläche zeigt sie nicht.
+            ["reporterName"] = NullIfEmpty(f.Str("reporter", "name")),
+            ["reporterKey"] = NullIfEmpty(UserKey(f?["reporter"])),
             ["updated"] = NullIfEmpty(f.Str("updated")),
             ["created"] = NullIfEmpty(f.Str("created")),
             ["due"] = NullIfEmpty(f.Str("duedate")),
@@ -173,6 +176,8 @@ public sealed partial class JiraClient
                 Fill(issue, "priority", f.Str("priority", "name"));
                 Fill(issue, "assignee", f.Str("assignee", "displayName"));
                 Fill(issue, "reporter", f.Str("reporter", "displayName"));
+                Fill(issue, "reporterName", f.Str("reporter", "name"));
+                Fill(issue, "reporterKey", UserKey(f["reporter"]));
                 Fill(issue, "due", f.Str("duedate"));
                 Fill(issue, "type", f.Str("issuetype", "name"));
                 Fill(issue, "status", f.Str("status", "name"));
@@ -292,12 +297,16 @@ public sealed partial class JiraClient
     }
 
     /// <summary>Stammt der Kommentar vom Inhaber des Tokens?</summary>
-    public static bool IsMine(JsonNode? comment, (string Name, string Key) me)
+    public static bool IsMine(JsonNode? comment, (string Name, string Key) me) => IsMe(comment?["author"], me);
+
+    /// <summary>Ist dieses Jira-Benutzerobjekt (Autor, Melder) der Inhaber des Tokens? Jira Cloud kennt nur accountId.</summary>
+    public static bool IsMe(JsonNode? user, (string Name, string Key) me)
     {
-        var name = comment.Str("author", "name");
-        var authorKey = comment.Str("author", "key");
-        return (name.Length > 0 && name == me.Name) || (authorKey.Length > 0 && authorKey == me.Key);
+        var name = user.Str("name");
+        return (name.Length > 0 && name == me.Name) || UserKey(user) is { Length: > 0 } key && key == me.Key;
     }
+
+    private static string UserKey(JsonNode? user) => user.Str("key") is { Length: > 0 } key ? key : user.Str("accountId");
 
     /// <summary>
     /// Hängt jedem Ticket den neuesten Kommentar an (ID, von mir?, Autor, Zeit).
@@ -337,7 +346,9 @@ public sealed partial class JiraClient
         try
         {
             var me = await GetJson($"{_baseUrl}/rest/api/2/myself");
-            return (me.Str("name"), me.Str("key"));
+            var user = (me.Str("name"), UserKey(me));
+            // Ohne Namen und Schlüssel liesse sich nichts vergleichen – dann gilt der Benutzer als unbekannt.
+            return user.Item1.Length == 0 && user.Item2.Length == 0 ? null : user;
         }
         catch
         {
