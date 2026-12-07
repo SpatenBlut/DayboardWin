@@ -81,7 +81,16 @@
   box-shadow: var(--shadow);
 }
 
-.tt-list { flex: 1; min-width: 0; overflow: auto; padding: 0 6px 6px; container-type: inline-size; }
+/* Kopf fest oben, nur die Zeilen darunter (.tt-rows) scrollen: So läuft der Kopf über die
+   ganze Breite bis in die runden Ecken, und keine Zeile rutscht unter ihn. */
+.tt-list {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; container-type: inline-size;
+  --tt-pad: 6px; /* Abstand der Zeilen zum Rand der Box */
+  --tt-sb: 10px; /* Breite der Scrollbar (base.css) */
+}
+.tt-rows { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px var(--tt-pad) var(--tt-pad); scrollbar-gutter: stable; }
+/* Die Scrollbar endet vor der unteren runden Ecke. */
+.tt-rows::-webkit-scrollbar-track { margin-bottom: calc(var(--radius) - var(--tt-pad)); }
 .tt-detail { flex: 0 0 var(--ticket-split, 50%); min-width: 0; display: flex; flex-direction: column; overflow: hidden; animation: tt-in 0.28s var(--ease) both; }
 .tt-detail[hidden] { display: none; }
 @keyframes tt-in { from { opacity: 0; transform: translateX(14px); } }
@@ -160,8 +169,7 @@
 .tt-row.selected::before { content: ""; position: absolute; left: 3px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
 .tt-row + .tt-row:not(.selected):not(:hover) { box-shadow: 0 -1px 0 var(--line-soft); }
 /* Unter dem Kopf steht schon dessen Linie – keine zweite direkt darunter. */
-.tt-head + .tt-row { margin-top: 4px; }
-.tt-list .tt-head + .tt-row:not(.selected):not(:hover) { box-shadow: none; }
+.tt-rows > .tt-row:first-child:not(.selected):not(:hover) { box-shadow: none; }
 /* In der Queue keine Spalten „Bearbeiter“ (4) und „Jira-Status“ (5) – dort nicht von Belang. */
 .tt-list.is-queue .tt-row > :nth-child(4),
 .tt-list.is-queue .tt-row > :nth-child(5) { display: none; }
@@ -176,12 +184,11 @@
 }
 
 .tt-head {
-  position: sticky;
-  top: 0;
+  flex: none;
   z-index: 2;
   min-height: 34px;
-  margin: 0 -6px;
-  padding: 0 16px;
+  /* Spalten bündig mit den Zeilen: deren Rand + Zeilenabstand, rechts plus Scrollbar */
+  padding: 0 calc(var(--tt-pad) + 10px + var(--tt-sb)) 0 calc(var(--tt-pad) + 10px);
   border-radius: 0;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
@@ -496,12 +503,9 @@ button.tt-th:hover,
   background: color-mix(in srgb, var(--lg-hue) 4%, transparent);
   box-shadow: var(--lg-edge), var(--shadow);
 }
-[data-style="glass"] .tt-list { padding: 0 8px 8px; }
+[data-style="glass"] .tt-list { --tt-pad: 8px; --tt-sb: 9px; }
 [data-style="glass"] .tt-head {
-  margin: 0 -8px;
-  padding: 0 18px;
   background: color-mix(in srgb, var(--bg) 55%, transparent);
-  backdrop-filter: blur(14px) saturate(160%);
   border-bottom-color: rgba(255, 255, 255, 0.07);
 }
 [data-style="glass"] .tt-row:not(.tt-head):hover { background: color-mix(in srgb, var(--lg-hue) 8%, transparent); }
@@ -525,6 +529,7 @@ button.tt-th:hover,
 [data-style="flat"] .tt-detail { background: var(--panel); box-shadow: none; }
 
 [data-style="compact"] .tt-row { min-height: 30px; padding: 2px 10px; }
+[data-style="compact"] .tt-head { padding: 0 calc(var(--tt-pad) + 10px + var(--tt-sb)) 0 calc(var(--tt-pad) + 10px); }
 
 /* Schmales Fenster: das Detail liegt über der Liste – darum undurchsichtig,
    sonst scheint die Liste durch (vor allem bei Apple Glass). Steht nach den

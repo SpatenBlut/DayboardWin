@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.15.3',
+    date: '07.12.2026',
+    items: [
+      ['Ticketliste: Kopf bleibt stehen', 'Der Tabellenkopf der Ticketliste steht jetzt fest, nur die Tickets darunter scrollen. Keine Zeilen mehr, die unter dem Kopf durchscheinen, und die Scrollbar ragt oben und unten nicht mehr über die runden Ecken der Box.']
+    ]
+  },
+  {
     version: '3.15.2',
     date: '07.12.2026',
     items: [

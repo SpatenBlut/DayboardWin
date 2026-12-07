@@ -410,9 +410,13 @@ function renderList () {
     list.replaceChildren(header(), el('div', 'tt-empty', view.items.length ? 'Kein Ticket passt zum Filter.' : 'Keine Tickets.'))
     return
   }
-  const scroll = list.scrollTop
-  list.replaceChildren(header(), ...items.map(row))
-  list.scrollTop = scroll
+  // Kopf fest, nur die Zeilen scrollen (.tt-rows) – Scrollstand bleibt beim Neuzeichnen.
+  const scroll = list.querySelector('.tt-rows')?.scrollTop || 0
+  const rows = el('div', 'tt-rows')
+  rows.setAttribute('role', 'rowgroup')
+  rows.append(...items.map(row))
+  list.replaceChildren(header(), rows)
+  rows.scrollTop = scroll
 }
 
 function renderModes () {
