@@ -264,6 +264,9 @@ function replyInput (t) {
  * zwei Sende-Knöpfe – intern (nur Team) und an den Kunden (er bekommt eine Mail).
  * Strg+Enter sendet sicherheitshalber intern. @ erwähnt jemanden (mentionPicker).
  */
+// Überlebt ein Neuzeichnen des Tickets (Abruf im Hintergrund): Angefangenes bleibt stehen.
+const commentDrafts = new Map() // Schlüssel → Text im Kommentarfeld
+
 function composer (t, ctx) {
   const wrap = el('form', 'tt-composer')
   wrap.autocomplete = 'off'
@@ -278,8 +281,11 @@ function composer (t, ctx) {
   improve.type = 'button'
   const improveLabel = document.createTextNode('')
   improve.append(el('span', 'tt-ai-mark', '✦'), improveLabel)
+  text.value = commentDrafts.get(t.key) || ''
   const fitHeight = growToDouble(text)
   const updateImprove = () => {
+    if (text.value) commentDrafts.set(t.key, text.value)
+    else commentDrafts.delete(t.key)
     fitHeight()
     const empty = !text.value.trim()
     improveLabel.textContent = empty ? ' Antwort generieren' : ' Mit KI verbessern'
@@ -615,8 +621,19 @@ export function createTicketPane (pane, options = {}) {
       body.appendChild(grid)
     }
 
+    // War das Kommentarfeld aktiv, bleiben Fokus und Cursor nach dem Neuzeichnen.
+    const typing = pane.querySelector('.tt-composer textarea')
+    const caret = typing && document.activeElement === typing ? [typing.selectionStart, typing.selectionEnd] : null
     pane.replaceChildren(head, body)
-    if (s.detail) pane.appendChild(composer(s.detail, { current: () => s.detail, reload: () => open(s.key, s.issue) }))
+    if (s.detail) {
+      const box = composer(s.detail, { current: () => s.detail, reload: () => open(s.key, s.issue) })
+      pane.appendChild(box)
+      if (caret) {
+        const area = box.querySelector('textarea')
+        area.focus()
+        area.setSelectionRange(...caret)
+      }
+    }
   }
 
   return {

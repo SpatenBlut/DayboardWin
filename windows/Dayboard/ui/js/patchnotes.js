@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.15.2',
+    date: '07.12.2026',
+    items: [
+      ['Kommentar bleibt beim Aktualisieren', 'Was du im Kommentarfeld eines Tickets angefangen hast, bleibt stehen, wenn der HUB im Hintergrund neue Daten holt – auch beim Wechsel zu einem anderen Ticket und zurück. Fokus und Cursor bleiben, wo sie waren.']
+    ]
+  },
+  {
     version: '3.15.1',
     date: '02.12.2026',
     items: [
