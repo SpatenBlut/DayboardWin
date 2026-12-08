@@ -27,7 +27,7 @@
     <ApplicationIcon>assets\dayboard.ico</ApplicationIcon>
     <!-- release.ps1 setzt die Version bei jedem Release hier nach, damit ein
          Entwicklungs-Build dieselbe Nummer meldet wie das letzte Release. -->
-    <Version>3.15.4</Version>
+    <Version>3.15.5</Version>
     <Product>HUB</Product>
     <AssemblyTitle>HUB</AssemblyTitle>
     <Company>SpatenBlut</Company>
