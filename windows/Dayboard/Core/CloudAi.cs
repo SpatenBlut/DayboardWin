@@ -271,6 +271,23 @@ public static class CloudAi
 
     internal static string? Unprotect(string stored) => stored.Length == 0 ? "" : TokenProtection.Unprotect(stored, Entropy);
 
+    /// <summary>Schlüssel mit der alten Entropie (bis 3.15.4) einmalig neu verschlüsseln.</summary>
+    internal static void MigrateLegacyKeys()
+    {
+        var settings = LocalAi.Settings();
+        var changed = 0;
+        foreach (var p in Providers(settings).OfType<JsonObject>())
+        {
+            var stored = p.Str("key");
+            if (!TokenProtection.IsLegacy(stored, Entropy) || Unprotect(stored) is not { } key) continue;
+            p["key"] = Protect(key);
+            changed++;
+        }
+        if (changed == 0) return;
+        LocalAi.SaveSettings(settings);
+        Log.Line($"ki: {changed} Schlüssel auf die neue Verschlüsselung umgestellt");
+    }
+
     /* ------------------------------------------------------------------ chat */
 
     /// <summary>

@@ -48,6 +48,7 @@ public static class Program
         try
         {
             ConfigService.ProtectStoredToken();
+            ConfigService.MigrateLegacyTokens();
         }
         catch (Exception err)
         {

@@ -131,6 +131,22 @@ public static class ConfigService
     }
 
     /// <summary>
+    /// Einmalig nach dem Update auf 3.15.6: Zugänge mit der alten Entropie (bis 3.15.4) werden
+    /// mit der aktuellen neu verschlüsselt – Jira, Confluence und die Schlüssel der KI-Anbieter.
+    /// Danach hängt nichts mehr an der Jira-Adresse.
+    /// </summary>
+    public static void MigrateLegacyTokens()
+    {
+        var raw = Store.ReadObject(Store.ConfigFile);
+        if (new[] { "jira", "confluence" }.Any(s => TokenProtection.IsLegacy(raw.Str(s, "tokenEnc"))))
+        {
+            Save(Load());
+            Log.Line("config: Zugänge auf die neue Verschlüsselung umgestellt");
+        }
+        CloudAi.MigrateLegacyKeys();
+    }
+
+    /// <summary>
     /// Speichert, was die Oberfläche schickt. Schutz vor Datenverlust: Ein leeres
     /// Token-Feld überschreibt einen gespeicherten Token nie. Zum bewussten
     /// Entfernen config.json löschen.
@@ -203,12 +219,44 @@ internal static class TokenProtection
         Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(
             System.Text.Encoding.UTF8.GetBytes(token), entropy ?? JiraEntropy, System.Security.Cryptography.DataProtectionScope.CurrentUser));
 
+    /// <summary>Entschlüsselt mit der aktuellen Entropie, sonst mit der bis 3.15.4 (<see cref="LegacyEntropy"/>).</summary>
     public static string? Unprotect(string protectedToken, byte[]? entropy = null)
+    {
+        entropy ??= JiraEntropy;
+        return TryUnprotect(protectedToken, entropy)
+            ?? (LegacyEntropy(entropy) is { } legacy ? TryUnprotect(protectedToken, legacy) : null);
+    }
+
+    /// <summary>Nur mit der Entropie bis 3.15.4 lesbar – beim Start auf die aktuelle umschlüsseln.</summary>
+    public static bool IsLegacy(string protectedToken, byte[]? entropy = null)
+    {
+        entropy ??= JiraEntropy;
+        return protectedToken.Length > 0
+            && TryUnprotect(protectedToken, entropy) is null
+            && LegacyEntropy(entropy) is { } legacy && TryUnprotect(protectedToken, legacy) is not null;
+    }
+
+    /// <summary>
+    /// Bis 3.15.4 begann die Entropie mit dem umgekehrten Domänennamen der Jira-Adresse
+    /// („https://jira.firma.ch“ → „ch.firma.hub.jira-token“). Der Name steht bewusst nicht im
+    /// Code: Er kommt aus der eigenen Einstellung, so bleiben gespeicherte Zugänge lesbar.
+    /// </summary>
+    private static byte[]? LegacyEntropy(byte[] entropy)
+    {
+        var raw = Store.ReadObject(Store.ConfigFile);
+        if (!Uri.TryCreate(raw.Str("jira", "baseUrl").Trim(), UriKind.Absolute, out var uri)) return null;
+        var labels = uri.Host.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        if (labels.Length < 3) return null; // braucht Rechner + Domäne, z. B. jira.firma.ch
+        var prefix = string.Join('.', labels[1..].Reverse());
+        return System.Text.Encoding.UTF8.GetBytes($"{prefix}.{System.Text.Encoding.UTF8.GetString(entropy)}");
+    }
+
+    private static string? TryUnprotect(string protectedToken, byte[] entropy)
     {
         try
         {
             return System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(
-                Convert.FromBase64String(protectedToken), entropy ?? JiraEntropy, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+                Convert.FromBase64String(protectedToken), entropy, System.Security.Cryptography.DataProtectionScope.CurrentUser));
         }
         catch
         {

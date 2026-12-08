@@ -7,10 +7,16 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.15.6',
+    date: '08.12.2026',
+    items: [
+      ['Zugänge bleiben erhalten', 'Die Tokens für Jira und Confluence und die Schlüssel der KI-Anbieter werden beim Start einmal auf die neue Verschlüsselung umgestellt – nichts muss neu eingetragen werden. Wer unter 3.15.5 „Jira noch nicht verbunden“ gesehen hat: Mit diesem Update ist alles wieder da.']
+    ]
+  },
+  {
     version: '3.15.5',
     date: '08.12.2026',
     items: [
-      ['Bitte Zugänge einmal neu eintragen', 'Die Tokens für Jira und Confluence und der Schlüssel des KI-Anbieters sind jetzt anders verschlüsselt. Trag sie unter Einstellungen → Verbindungen bzw. KI einmal neu ein – danach läuft alles wie vorher.'],
       ['Keine vorgegebenen Adressen mehr', 'Jira-Adresse, Projekt und Queue sind bei einer neuen Installation leer – jeder trägt seine eigenen ein. Bestehende Einstellungen bleiben unverändert.'],
       ['Updates ohne eingebauten Schlüssel', 'Der HUB holt Updates jetzt ohne Anmeldung bei GitHub und sieht dafür alle 10 Minuten nach statt alle 30 Sekunden.']
     ]
