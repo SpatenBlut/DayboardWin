@@ -7,7 +7,7 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
-    version: '3.17.0',
+    version: '3.16.1',
     date: '08.12.2026',
     items: [
       ['@-Erwähnungen pingen wieder', 'Ein „@Name“ im Kommentar wird beim Senden wieder zur echten Jira-Erwähnung – die Person bekommt ihre Benachrichtigung wie in Jira selbst. Das gilt auch für Text aus „Antwort generieren“, „Mit KI verbessern“ und für Kommentare, die die Ticket-KI über eine Karte sendet. Unter „Erwähnt“ stehen nur noch die Leute, die im Ticket wirklich erwähnt sind.'],
