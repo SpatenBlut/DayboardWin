@@ -12,7 +12,7 @@
     Dateien, Autostart, Ticket-Fenster, Updates) ist C#.
 
     Update-Quelle: wird beim Release über release.ps1 eingesetzt
-    (DayboardUpdateRepo / DayboardUpdateToken), siehe README.
+    (DayboardUpdateRepo), siehe README.
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -47,7 +47,6 @@
   <!-- Update-Quelle als Assembly-Metadaten – leer in Entwicklungs-Builds. -->
   <ItemGroup>
     <AssemblyMetadata Include="UpdateRepo" Value="$(DayboardUpdateRepo)" />
-    <AssemblyMetadata Include="UpdateToken" Value="$(DayboardUpdateToken)" />
   </ItemGroup>
 
   <ItemGroup>

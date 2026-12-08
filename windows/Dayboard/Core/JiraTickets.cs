@@ -12,7 +12,8 @@ public sealed partial class JiraClient
 {
     private const string ListFields = "summary,status,priority,issuetype,assignee,reporter,updated,duedate,created,resolutiondate";
 
-    private string ProjectKey => _jira.Str("projectKey") is { Length: > 0 } p ? p : "SUP";
+    // Kein Standard-Projekt: ohne eigenes Projekt in den Einstellungen gibt es eine klare Meldung.
+    private string ProjectKey => _jira.Str("projectKey") is { Length: > 0 } p ? p : throw new Exception("Kein Jira-Projekt eingetragen – unter Einstellungen → Verbindungen");
 
     /// <summary>
     /// mode: „queue“ (wie im Dayboard), „open“ (alle offenen im Projekt),
@@ -61,7 +62,7 @@ public sealed partial class JiraClient
     /// </summary>
     public async Task<List<string>> ResolvedByMe(DateTimeOffset since)
     {
-        if (_baseUrl.Length == 0 || _token.Length == 0) return [];
+        if (_baseUrl.Length == 0 || _token.Length == 0 || _jira.Str("projectKey").Length == 0) return [];
         // Unveränderlich: mit de-CH würde „/“ zum Punkt, und Jira lehnt das Datum ab.
         var from = since.ToLocalTime().ToString("yyyy/MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         var jql = $"project = \"{ProjectKey}\" AND assignee = currentUser() AND resolved >= \"{from}\" ORDER BY resolved DESC";

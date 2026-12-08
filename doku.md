@@ -178,7 +178,7 @@ windows/
   - Jede Navigation weg von `app.dayboard` und jedes neue Fenster wird
     abgefangen und im externen Browser geöffnet.
 - **Updates:** 8 s nach dem Start erster `Updater.Check()`, danach alle
-  **30 Sekunden**. Ist ein Update bereit, geht das Ereignis `update.ready` an die
+  **10 Minuten** (ohne Anmeldung erlaubt GitHub 60 Abfragen pro Stunde und Adresse). Ist ein Update bereit, geht das Ereignis `update.ready` an die
   Oberfläche.
 
 #### Bridge ([Bridge.cs](windows/Dayboard/Host/Bridge.cs))
@@ -240,8 +240,8 @@ Nach jedem Jira-Abruf werden die Benachrichtigungen aktualisiert.
 
 #### ConfigService und JsonExt ([ConfigService.cs](windows/Dayboard/Core/ConfigService.cs))
 
-- `Defaults()` enthält alle Standardwerte (Jira `https://jira.example.com`,
-  Projekt `SUP`, Queue `222`, `maxResults` 50, Kalender Outlook Mo–Mi,
+- `Defaults()` enthält alle Standardwerte (Jira-Adresse, Projekt und Queue
+  leer – keine Standard-Adressen, jeder trägt seine eigenen ein; `maxResults` 50, Kalender Outlook Mo–Mi,
   Refresh 10 min, Autostart an, Tickets im Browser „brave“, zwei
   Standard-Stati `todo`/`waiting`, zwei Antwortvorlagen).
 - `Load()`: Defaults + gespeicherte Werte (die Abschnitte `jira` und `calendar`
@@ -340,7 +340,7 @@ Minimaler eigener Parser: `VEVENT`, gefaltete Zeilen, `DTSTART`/`DTEND`
 
 #### Updater ([Updater.cs](windows/Dayboard/Core/Updater.cs))
 
-- Update-Quelle (Repo + Lese-Token) steckt als `AssemblyMetadata` in der exe,
+- Update-Quelle (nur das Repo, kein Schlüssel – das Repo ist öffentlich) steckt als `AssemblyMetadata` in der exe,
   eingesetzt von `release.ps1`. Fehlt das Repo (Entwicklungs-Build), gibt es
   keinen `UpdateManager`.
 - `Check()`: prüft GitHub; neue Version wird **im Hintergrund geladen** und
@@ -690,8 +690,7 @@ Release ([release.ps1](windows/release.ps1)):
 1. Ohne `-Version`: letzte Version auf GitHub (`/releases/latest`) + 1 in der
    letzten Stelle.
 2. `dotnet publish` (win-x64, self-contained, ReadyToRun) mit
-   `DayboardUpdateRepo` und `DayboardUpdateToken` (aus der Benutzervariable
-   `DAYBOARD_UPDATE_TOKEN`, nur Lesezugriff auf das Release-Repo).
+   `DayboardUpdateRepo` (kein Schlüssel: das Repo ist öffentlich).
 3. `vpk download github` (für Delta-Updates), `vpk pack`, `vpk upload github`
    mit Tag `v<Version>`. Der Upload nutzt die normale Git-Anmeldung
    (`git credential fill`) – sie kommt nie in die App.
@@ -959,8 +958,8 @@ verwerfen.
 - **Outlook-COM** braucht das *klassische* Outlook; das neue Outlook hat keine
   COM-Schnittstelle. Felder wie Organisator lösen den Sicherheitsdialog aus.
 - **Velopack** muss in `Main` als Erstes laufen – keinen Code davor einfügen.
-- **Lese-Token in der exe** lässt sich auslesen: nur einen fine-grained Token
-  mit *Contents: Read-only* auf das eine Release-Repo verwenden.
+- **Kein Schlüssel in der exe:** Alles, was in die App eingebaut wird, lässt sich auslesen.
+  Das Repo bleibt deshalb öffentlich, die App liest ohne Anmeldung.
 - Die Queue-API liefert nur konfigurierte Spalten – fehlende Felder kommen aus
   `EnrichFromSearch`. Fällt diese Suche aus, fehlt nur die Dringlichkeit.
 - Erledigte Tickets werden über `statusCategory == "done"` ausgeblendet –

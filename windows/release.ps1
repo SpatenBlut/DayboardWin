@@ -7,10 +7,8 @@
 #   .\release.ps1 -Version 3.0.1 -Upload    bauen und als Release auf GitHub veröffentlichen
 #   .\release.ps1 -Version 3.0.1 -RetryUpload   nach abgebrochenem Upload: nur diesen Schritt wiederholen
 #
-# Einmal einrichten (Windows-Benutzervariable):
-#   DAYBOARD_UPDATE_TOKEN  Lese-Token (fine-grained, nur dieses Repo, Contents: Read-only).
-#                          Das ist das EINZIGE, was in die App eingebaut wird – damit kann
-#                          niemand etwas schreiben, nur die Releases lesen.
+# Das Repo ist öffentlich: In die App wird kein Schlüssel eingebaut, sie liest die
+# Releases ohne Anmeldung.
 #
 # Zum Hochladen braucht es keinen eigenen Token: das Skript nutzt deine normale
 # GitHub-Anmeldung aus Git (dieselbe wie beim git push). Sie bleibt auf diesem Rechner.
@@ -35,14 +33,12 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
 $repo = if ($env:DAYBOARD_REPO) { $env:DAYBOARD_REPO } else { 'https://github.com/SpatenBlut/DayboardWin' }
-$readToken = $env:DAYBOARD_UPDATE_TOKEN
 $vpk = Join-Path $env:USERPROFILE '.dotnet\tools\vpk.exe'
 
 if (-not (Test-Path $vpk)) {
   Write-Host '› installiere vpk (Velopack-Werkzeug)'
   dotnet tool install -g vpk --version 1.2.161 | Out-Null
 }
-if (-not $readToken) { Write-Warning 'DAYBOARD_UPDATE_TOKEN fehlt – die App findet so im privaten Repo keine Updates.' }
 
 # Anmeldung zum Hochladen: aus der Git-Anmeldung (Git Credential Manager) –
 # öffnet bei Bedarf das GitHub-Anmeldefenster. Wird nirgends gespeichert oder ausgegeben.
@@ -136,7 +132,7 @@ if (Test-Path $publish) { Remove-Item -Recurse -Force $publish }
 Write-Host "› baue HUB $Version"
 dotnet publish Dayboard\Dayboard.csproj -c Release -r win-x64 --self-contained true `
   -p:Version=$Version -p:PublishReadyToRun=true `
-  "-p:DayboardUpdateRepo=$repo" "-p:DayboardUpdateToken=$readToken" `
+  "-p:DayboardUpdateRepo=$repo" `
   -o $publish | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Build fehlgeschlagen' }
 
@@ -156,7 +152,7 @@ if ($Upload) {
   & $vpk upload github --repoUrl $repo --token $uploadToken -o $releases `
     --publish --releaseName "HUB $Version" --tag "v$Version" | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'Upload fehlgeschlagen' }
-  Write-Host "✓ HUB $Version ist veröffentlicht. Installierte Apps zeigen den Hinweis beim nächsten Prüfen (Start bzw. spätestens nach 30 Sekunden)."
+  Write-Host "✓ HUB $Version ist veröffentlicht. Installierte Apps zeigen den Hinweis beim nächsten Prüfen (Start bzw. spätestens nach 10 Minuten)."
 } else {
   Write-Host "✓ Fertig: $releases\Dayboard-win-Setup.exe"
 }

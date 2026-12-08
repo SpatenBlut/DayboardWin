@@ -7,7 +7,7 @@ namespace Dayboard.Core;
 /// <summary>
 /// Updates über GitHub Releases (Velopack).
 ///
-/// Ablauf: beim Start und danach alle 30 Sekunden nachsehen (MainWindow). Ist eine neue
+/// Ablauf: beim Start und danach alle 10 Minuten nachsehen (MainWindow). Ist eine neue
 /// Version da, wird sie im Hintergrund geladen und die Oberfläche zeigt einen
 /// Hinweis. Installiert wird erst nach dem Klick darauf.
 ///
@@ -29,8 +29,8 @@ public sealed class Updater
         var repo = Metadata("UpdateRepo");
         if (repo.Length == 0) return; // Entwicklungs-Build ohne Update-Quelle
 
-        var token = Metadata("UpdateToken");
-        _manager = new UpdateManager(new GithubSource(repo, token.Length > 0 ? token : null, false, null), null, null);
+        // Öffentliches Repo: ohne Anmeldung (kein Schlüssel in der App).
+        _manager = new UpdateManager(new GithubSource(repo, null, false, null), null, null);
     }
 
     private static string Metadata(string key) =>

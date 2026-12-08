@@ -25,8 +25,9 @@ public sealed class MainWindow : Window
     private readonly Updater _updater;
     private Bridge? _bridge;
     private readonly DispatcherTimer _boundsTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    // Alle 30 Sekunden nach Updates sehen – ein neues Release erscheint so fast sofort.
-    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    // Alle 10 Minuten nach Updates sehen.
+    // Ohne Anmeldung erlaubt GitHub 60 Abfragen pro Stunde und Adresse (alle im Büro teilen sie sich).
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(10) };
     // Firmenwissen der Ticket-KI: jede Stunde nachsehen, abgeglichen wird nur, wenn es fällig ist.
     private readonly DispatcherTimer _knowledgeTimer = new() { Interval = TimeSpan.FromHours(1) };
     private readonly WindowChrome _chrome = new()

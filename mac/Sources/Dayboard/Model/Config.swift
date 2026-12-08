@@ -15,11 +15,11 @@ enum CalendarSource: String, Codable { case outlook, system, ics }
 enum MeetingRangeMode: String, Codable { case week, days }
 
 struct JiraConfig: Codable, Equatable {
-  var baseUrl = "https://jira.example.com"
+  var baseUrl = ""
   var token = ""
   var mode: JiraMode = .queue
-  var projectKey = "SUP"
-  var queueId = "222"
+  var projectKey = ""
+  var queueId = ""
   var jql = "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC"
   var maxResults = 50
 

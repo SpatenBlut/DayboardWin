@@ -193,7 +193,8 @@ struct JiraClient {
   /// Service-Desk-Queues haben eine eigene API – die Queue-ID aus der URL
   /// (/queues/custom/222) gilt pro Service Desk, den wir erst suchen müssen.
   private func resolveServiceDeskId() async throws -> String {
-    let project = (config.projectKey.isEmpty ? "SUP" : config.projectKey).uppercased()
+    guard !config.projectKey.isEmpty else { throw AppError("Kein Jira-Projekt eingetragen – bitte in den Einstellungen setzen") }
+    let project = config.projectKey.uppercased()
     var start = 0
 
     for _ in 0..<20 {

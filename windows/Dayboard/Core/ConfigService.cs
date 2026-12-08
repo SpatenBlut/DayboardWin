@@ -12,11 +12,11 @@ public static class ConfigService
     {
         ["jira"] = new JsonObject
         {
-            ["baseUrl"] = "https://jira.example.com",
+            ["baseUrl"] = "", // eigene Jira-Adresse, unter Einstellungen → Verbindungen
             ["token"] = "",
             ["mode"] = "queue", // 'queue' | 'jql'
-            ["projectKey"] = "SUP",
-            ["queueId"] = "222",
+            ["projectKey"] = "",
+            ["queueId"] = "",
             ["jql"] = "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC",
             ["maxResults"] = 50
         },

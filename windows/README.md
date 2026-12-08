@@ -48,18 +48,10 @@ Danach `Releases\Dayboard-win-Setup.exe` doppelklicken. Die App landet in
 
 ### Einmalig einrichten
 
-Das Repo ist `https://github.com/SpatenBlut/DayboardWin` (privat).
+Das Repo ist `https://github.com/SpatenBlut/DayboardWin` (öffentlich). Die App
+liest die Releases ohne Anmeldung – es wird kein Schlüssel eingebaut.
 
-1. **Einen** *fine-grained* Token erstellen – nur zum Lesen
-   (https://github.com/settings/personal-access-tokens/new):
-   Repository access → *Only select repositories* → `DayboardWin`,
-   Repository permissions → *Contents: Read-only*. Dieser Token wird in die App
-   eingebaut, damit sie die Releases im privaten Repo sieht. Damit kann
-   niemand etwas schreiben.
-2. Als Windows-Benutzervariable `DAYBOARD_UPDATE_TOKEN` setzen (Startmenü →
-   „Umgebungsvariablen für dieses Konto bearbeiten“). Danach eine neue
-   PowerShell öffnen.
-3. Eine Version mit eingebauter Update-Quelle bauen und **einmal** installieren:
+1. Eine Version mit eingebauter Update-Quelle bauen und **einmal** installieren:
 
    ```powershell
    .\release.ps1 -Version 3.0.1 -Upload
@@ -91,14 +83,11 @@ zeigt Windows evtl. „Der Computer wurde durch Windows geschützt“ (die App i
 nicht signiert) → „Weitere Informationen“ → „Trotzdem ausführen“.
 
 Die Versionsnummer muss jedes Mal höher sein. Die installierte App prüft beim
-Start und danach alle 30 Sekunden, lädt das Update im Hintergrund und zeigt unten
+Start und danach alle 10 Minuten (GitHub erlaubt ohne Anmeldung 60 Abfragen
+pro Stunde und Adresse), lädt das Update im Hintergrund und zeigt unten
 rechts im HUB „Version 3.0.2 ist bereit – Jetzt neu starten“. Erst der Klick
 installiert. In den Einstellungen unter *Info* steht die aktuelle Version und
 „Nach Updates suchen“.
-
-Hinweis: Der Lese-Token steckt in der exe und lässt sich daraus auslesen. Er
-darf deshalb nur dieses eine Repo lesen können – nie einen Token mit
-Schreibrechten oder Zugriff auf andere Repos einbauen.
 
 ## Bedienung
 

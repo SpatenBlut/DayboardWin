@@ -223,6 +223,7 @@ public sealed partial class JiraClient
 
         if (_jira.Str("mode") != "jql")
         {
+            if (_jira.Str("queueId").Length == 0) throw new Exception("Keine Queue-ID eingetragen – unter Einstellungen → Verbindungen");
             var sdId = await ResolveServiceDeskId(ProjectKey);
             var url = $"{_baseUrl}/rest/servicedeskapi/servicedesk/{sdId}/queue/{Uri.EscapeDataString(_jira.Str("queueId"))}/issue?limit={limit}";
             var data = await GetJson(url);
