@@ -50,6 +50,9 @@ internal static class TicketsModule
                     return new JsonObject { ["ok"] = true, ["users"] = await jira.SearchUsers(Arg(0), Arg(1)) };
                 case "tickets.learn":
                     return await TicketMemory.Collect(jira);
+                // Nur lesend: wie „@Name“ beim Senden zu [~benutzername] würde (Test, ohne etwas zu senden).
+                case "tickets.mentions":
+                    return new JsonObject { ["ok"] = true, ["text"] = await jira.LinkMentions(Arg(0), Arg(1)) };
                 case "tickets.comment":
                     await jira.AddComment(Arg(0), Arg(1), args.Count > 2 && args[2].Bool(false));
                     return new JsonObject { ["ok"] = true };

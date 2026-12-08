@@ -78,10 +78,10 @@ internal sealed class Toast : Window
         var author = notification.Str("author") is { Length: > 0 } a ? a : "?";
 
         var dot = new Ellipse { Width = 8, Height = 8, Fill = Accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-        var key = new TextBlock { Text = notification.Str("key"), Foreground = TextColor, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var key = new TextBlock { Text = notification.Str("key") is { Length: > 0 } k ? k : "HUB", Foreground = TextColor, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var kind = new TextBlock
         {
-            Text = isComment ? $"Kommentar von {author}" : "Neues Ticket",
+            Text = isComment ? $"Kommentar von {author}" : notification.Str("type") == "hub" ? "Meldung einer Automation" : "Neues Ticket",
             Foreground = Muted,
             Margin = new Thickness(8, 0, 8, 0),
             TextTrimming = TextTrimming.CharacterEllipsis,

@@ -4,16 +4,16 @@
 // Feste Grenze: An die KI geht eine Frage nur lokal oder an Claude, wenn Claude hier gewählt ist.
 // „Für Claude kopieren“ legt Text nur in die Zwischenablage, einfügen tut der Mensch.
 // Aus einer Antwort wird nur umgesetzt, was der Host geprüft hat: Lokale Einträge (actions)
-// direkt über applyAction, alles andere (proposals) erst nach einem Klick in der Karte.
+// direkt über applyHubActions, alles andere (proposals) erst nach einem Klick in der Karte (hub-actions.js).
 
 import { createTicketPane, makeSplitter } from './ticket-detail.js'
 import { api, on } from './api.js'
-import { state, setEntry, addNote, saveTodos, newTodo, statusDef, dataChanged, ensureDefaults, configSaved, markRead } from './state.js'
-import { applyAppearance } from './appearance.js'
+import { state, markRead, saveTodos, dataChanged } from './state.js'
+import { applyHubActions, proposalCard, visibleText, proposalOutcome, hubChips, storedProposals } from './hub-actions.js'
 import { $, el, relativeTime } from './util.js'
 import { select } from './settings-parts.js'
 import { onView, currentView, currentTab, showView, renderTiles, openSettings } from './hub.js'
-import { num, markdown, metaRow, stat, card, chip } from './chat-render.js'
+import { num, markdown, metaRow, stat, card } from './chat-render.js'
 import { thinkPicker, renderUsage, sideToggle, readLocal, writeLocal, fitChatInput, nearBottom, newChatId, chatTitle, renderChatList } from './chat-composer.js'
 import { attachments, userParts, withImages, slashMenu, sendQueue, restoreQueued, improveCommand } from './chat-input.js'
 
@@ -42,167 +42,7 @@ const think = thinkPicker('ta-think-pick', 'ticketai.think', false)
 // Offene Brücke zu Claude: { question, prompt, sources, parts, run }. Bleibt nur im Speicher, bis die Antwort da ist.
 let bridge = null
 
-/* ------------------------------------------------------- aktionen (lokal) */
-
-/**
- * Die einzigen Dinge, die eine Antwort auslösen kann. Liefert den Text für die
- * Anzeige unter der Antwort. Was hier nicht steht, passiert nicht.
- */
-function applyAction (action) {
-  const now = new Date().toISOString()
-  switch (action.type) {
-    case 'note':
-      // Notebook-Anträge haben eine Checkliste statt Notizen.
-      return addNote(action.ticket, action.text, 'ai') ? `Notiz bei ${action.ticket}` : `Keine Notiz bei ${action.ticket} (Checkliste)`
-    case 'summary':
-      setEntry(action.ticket, { aiSummary: action.text, aiSummaryAt: now })
-      return `Zusammenfassung bei ${action.ticket}`
-    case 'status': {
-      const changes = action.clear
-        ? { status: null, auto: null }
-        : { status: action.status, auto: { ai: true, reason: action.reason || '', at: now } }
-      // Den neuesten Kommentar hat die KI schon gelesen – die Automatik soll ihn nicht nochmals umstellen.
-      const seen = state.issues.find((i) => i.key === action.ticket)?.lastComment?.id
-      if (seen) changes.autoSeen = seen
-      setEntry(action.ticket, changes)
-      return `Status „${action.label || statusDef(action.status)?.label || action.status}“ bei ${action.ticket}`
-    }
-    case 'todo':
-      state.todos.unshift(newTodo(action.text))
-      saveTodos()
-      return `Todo „${action.text.length > 40 ? `${action.text.slice(0, 38)}…` : action.text}“`
-    default:
-      return null
-  }
-}
-
-/** Geprüfte Aktionen ausführen. Liefert die Texte für die Anzeige unter der Antwort. */
-function applyActions (actions) {
-  const done = (actions || []).map((action) => {
-    try {
-      return applyAction(action)
-    } catch (err) {
-      api.log(`ticket-ki aktion FEHLER: ${err.message}`)
-      return null
-    }
-  }).filter(Boolean)
-  if (done.length) dataChanged()
-  return done
-}
-
-/* ------------------------------------------------------ bestätigen im chat */
-
-/** Neuer Stand nach einer bestätigten Einstellung: übernehmen, damit die Oberfläche nichts Altes zurückschreibt. */
-async function adoptEffects (res) {
-  if (res.config) {
-    await configSaved()
-    state.config = ensureDefaults(res.config)
-    applyAppearance(state.config)
-    dataChanged()
-  }
-  if (typeof res.autostart === 'boolean') await api.setAutostart(res.autostart)
-}
-
-async function confirmProposal (msg, p) {
-  p.running = true
-  p.problem = ''
-  repaintProposal(msg, p)
-  try {
-    const res = await api.ticketAiConfirm(p.id, p.editable ? { text: p.text, public: !!p.public } : {})
-    if (res.ok === false) throw new Error(res.error)
-    p.state = 'done'
-    p.result = res.done || 'Erledigt'
-    await adoptEffects(res)
-  } catch (err) {
-    p.problem = err.message
-    api.log(`ticket-ki bestätigen FEHLER: ${err.message}`)
-  }
-  p.running = false
-  repaintProposal(msg, p)
-  await saveChat()
-}
-
-async function declineProposal (msg, p) {
-  p.state = 'declined'
-  repaintProposal(msg, p)
-  api.ticketAiDecline(p.id).catch((err) => api.log(`ticket-ki ablehnen FEHLER: ${err.message}`))
-  await saveChat()
-}
-
-// Die Karte ersetzt sich selbst: Massgebend ist immer der zuletzt gezeichnete Knoten (cardNodes).
-const cardNodes = new WeakMap()
-
-function repaintProposal (msg, p) {
-  const node = cardNodes.get(p)
-  if (!node) return
-  const focused = document.activeElement === node.querySelector('textarea')
-  const next = proposalCard(msg, p)
-  node.replaceWith(next)
-  if (focused) next.querySelector('textarea')?.focus()
-}
-
-/** Die Karte zu einem Vorschlag: Erst der Klick hier führt ihn aus. Text und Sichtbarkeit lassen sich vorher ändern. */
-function proposalCard (msg, p) {
-  const comment = p.type === 'comment'
-  const toCustomer = comment && !!p.public
-  const node = el('div', `ta-proposal${p.danger || toCustomer ? ' danger' : ''}${p.state ? ' settled' : ''}`)
-  cardNodes.set(p, node)
-  node.appendChild(el('strong', 'ta-proposal-title', comment ? `${toCustomer ? 'Antwort an den Kunden' : 'Interner Kommentar'} in ${p.ticket}` : p.title))
-  if (p.detail) node.appendChild(el('div', 'ta-proposal-detail', p.detail))
-
-  if (p.state) {
-    if (p.text) node.appendChild(el('div', 'ta-proposal-text', p.text))
-    node.appendChild(el('div', 'ta-proposal-result', p.state === 'done' ? `✓ ${p.result}` : 'Abgelehnt, nichts geändert'))
-    return node
-  }
-
-  const area = p.editable ? el('textarea') : null
-  if (area) {
-    area.value = p.text || ''
-    area.rows = Math.min(14, Math.max(3, (p.text || '').split('\n').length + 1))
-    area.setAttribute('aria-label', comment ? 'Text der Antwort' : 'Text des Prompts')
-    area.disabled = !!p.running
-    area.addEventListener('input', () => { p.text = area.value })
-    node.appendChild(area)
-  }
-
-  if (comment) {
-    const label = el('label', 'ta-proposal-public')
-    const box = el('input')
-    box.type = 'checkbox'
-    box.checked = toCustomer
-    box.disabled = !!p.running
-    box.addEventListener('change', () => {
-      p.public = box.checked
-      repaintProposal(msg, p)
-    })
-    label.append(box, el('span', null, 'Für den Kunden sichtbar (er bekommt eine Mail)'))
-    node.appendChild(label)
-  }
-
-  if (p.problem) node.appendChild(el('div', 'ta-proposal-problem', p.problem))
-
-  const yes = el('button', `btn ${p.danger || toCustomer ? 'btn-stop' : 'btn-primary'}`,
-    p.running ? 'Läuft …' : comment ? (toCustomer ? 'An Kunde senden' : 'Intern speichern') : p.confirm || 'Ausführen')
-  yes.type = 'button'
-  yes.disabled = !!p.running
-  yes.addEventListener('click', () => {
-    if (comment && !(p.text || '').trim()) {
-      p.problem = 'Der Text ist leer.'
-      repaintProposal(msg, p)
-      return
-    }
-    confirmProposal(msg, p)
-  })
-  const no = el('button', 'btn btn-ghost', 'Ablehnen')
-  no.type = 'button'
-  no.disabled = !!p.running
-  no.addEventListener('click', () => declineProposal(msg, p))
-  const row = el('div', 'ta-proposal-actions')
-  row.append(yes, no)
-  node.appendChild(row)
-  return node
-}
+/* Lokale Aktionen und Karten der Vorschläge: hub-actions.js (gemeinsam mit dem KI-Chat). */
 
 /* ------------------------------------------------------------ nachrichten */
 
@@ -233,11 +73,6 @@ function answerParts (msg) {
   msg.node.replaceChildren(status, thought, text, proposals, done, sources, error, meta)
   return { status, statusText, thought, summary, thoughtText, text, proposals, done, sources, error, meta, rendered: null, sourcesFor: null, proposalsFor: null }
 }
-
-/** Während des Streamens den Aktionsblock nicht zeigen – am Ende streicht ihn der Host ganz. */
-const visibleText = (text, live) => live
-  ? text.split(/```(?:hub|json\s*\[?\s*\{\s*"type")/)[0].replace(/\n?`{1,3}(h(u(b(-[a-z]*)?)?)?)?\s*$/, '')
-  : text
 
 function sourceLink (source) {
   const label = `[${source.n}] ${source.title}`
@@ -277,14 +112,10 @@ function paintAnswer (msg) {
   p.proposals.hidden = !proposals.length
   if (p.proposalsFor !== msg.proposals) {
     p.proposalsFor = msg.proposals
-    p.proposals.replaceChildren(...proposals.map((item) => proposalCard(msg, item)))
+    p.proposals.replaceChildren(...proposals.map((item) => proposalCard(item, saveChat)))
   }
 
-  const chips = [
-    ...(msg.done || []).map((text) => chip(`✓ ${text}`, 'Lokal gespeichert', 'ta-applied')),
-    ...(msg.reads || []).map((text) => chip(`Gelesen: ${text}`, 'Die KI hat das für diese Antwort nachgelesen', 'ta-read')),
-    ...(msg.rejected || []).map((text) => chip(`Nicht möglich: ${text}`, 'Der HUB hat diese Aktion verworfen', 'ta-rejected'))
-  ]
+  const chips = hubChips(msg)
   p.done.hidden = !chips.length
   if (chips.length) p.done.replaceChildren(...chips)
 
@@ -590,7 +421,7 @@ function stored (m) {
   if (m.done?.length) out.done = m.done // schon ausgeführt – beim Öffnen wird nichts wiederholt
   if (m.reads?.length) out.reads = m.reads
   if (m.rejected?.length) out.rejected = m.rejected
-  if (m.proposals?.length) out.proposals = m.proposals.map(({ running, problem, ...p }) => p)
+  if (m.proposals?.length) out.proposals = storedProposals(m.proposals)
   return out
 }
 
@@ -718,12 +549,6 @@ on('ticketai.knowledge', (k) => {
   renderSide()
   renderTiles()
 })
-
-/** Was aus den Karten einer Antwort wurde: Sonst schlägt die KI Erledigtes nochmals vor oder hält Offenes für erledigt. */
-const proposalOutcome = (m) => (m.proposals || []).map((p) => {
-  const outcome = p.state === 'done' ? `confirmed by the user and done: ${p.result}` : p.state === 'declined' ? 'declined by the user, nothing happened' : 'still waiting for the user, nothing happened yet'
-  return `[HUB: proposal "${p.title}" ${outcome}]`
-}).join('\n')
 
 function historyFor (except) {
   const list = []
@@ -861,7 +686,7 @@ async function answer (text, images = [], paths = []) {
     if (res.stopped && !msg.content) msg.error = 'Abgebrochen, bevor eine Antwort kam.'
     if (!res.stopped) {
       // vault: was die KI in ihrem Ordner AI geschrieben hat, schon vom Host ausgeführt.
-      msg.done = [...applyActions(actions), ...(vault || [])]
+      msg.done = [...await applyHubActions(actions, 'ticket'), ...(vault || [])]
       if (vault?.length) refreshKnowledge()
       msg.proposals = proposals || []
       msg.rejected = rejected || []
@@ -1019,7 +844,7 @@ async function applyBridgeAnswer () {
       thinking: '',
       sources: open.sources,
       stats: { bridge: true, model: 'Claude' },
-      done: [...applyActions(res.actions), ...(res.vault || [])],
+      done: [...await applyHubActions(res.actions, 'ticket'), ...(res.vault || [])],
       proposals: res.proposals || [],
       rejected: res.rejected || []
     }

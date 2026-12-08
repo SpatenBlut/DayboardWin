@@ -1094,19 +1094,29 @@ public static class LocalAi
                 e["id"] = id;
                 ChatProgress?.Invoke(e);
             }
-            if (claude) return await ClaudeCli.Chat(cloud!.Str("id"), messages, effort, Progress, cancel.Token);
-            if (cloud is not null)
+            // Je Durchgang eine eigene Liste: Engine und Websuche hängen an ihre Anfrage an.
+            Func<JsonArray, Task<JsonObject>> ask;
+            string? model = null;
+            if (claude) ask = m => ClaudeCli.Chat(cloud!.Str("id"), m, effort, Progress, cancel.Token);
+            else if (cloud is not null)
             {
-                var answer = await CloudAi.Chat(cloud.Str("id"), messages, think, Temperature(settings), Progress, cancel.Token);
-                answer["model"] = cloud.Str("label");
-                return answer;
+                model = cloud.Str("label");
+                ask = m => CloudAi.Chat(cloud.Str("id"), m, think, Temperature(settings), Progress, cancel.Token);
             }
-            var strata = UsesStrata(settings);
-            // Websuche nur hier, im lokalen Zweig: Cloud-Modelle und die Ticket-KI kommen nie an diese Stelle.
-            var result = web
-                ? await ChatWithWeb(messages, think, Temperature(settings), Progress, cancel.Token)
-                : await Engine.ChatStream(messages, think, Temperature(settings), Progress, cancel.Token);
-            result["model"] = strata ? StrataName(settings) : Path.GetFileNameWithoutExtension(ActiveModel);
+            else
+            {
+                model = UsesStrata(settings) ? StrataName(settings) : Path.GetFileNameWithoutExtension(ActiveModel);
+                // Websuche nur hier, im lokalen Zweig: Cloud-Modelle und die Ticket-KI kommen nie an diese Stelle.
+                ask = m => web
+                    ? ChatWithWeb(m, think, Temperature(settings), Progress, cancel.Token)
+                    : Engine.ChatStream(m, think, Temperature(settings), Progress, cancel.Token);
+            }
+            // Den HUB steuern (Einstellungen → KI-Endpunkte): dieselben Endpunkte wie die Ticket-KI, mit eigenen Schaltern.
+            var readLimit = cloud is null ? Math.Clamp((int)(LocalContextTokens * 3.5 * 0.12), 1500, 12_000) : 30_000;
+            var result = HubEndpoints.ChatControl()
+                ? await TicketAi.ChatWithHub(id, messages, ask, readLimit, cancel.Token)
+                : await ask(messages);
+            if (model is not null) result["model"] = model;
             return result;
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)

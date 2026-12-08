@@ -27,6 +27,8 @@ public static class AiPrompts
         new("ticket-ai", "Ticket-KI", "Ticket-KI mit lokalem Modell", "Anweisung für den Chat. Die Regeln für erlaubte Aktionen hängt der HUB immer an.", TicketAi.SystemPrompt),
         new("ticket-ai-claude", "Ticket-KI", "Ticket-KI mit Claude", "Anweisung für den Chat. Die Regeln für erlaubte Aktionen hängt der HUB immer an.", TicketAi.ClaudePrompt),
         new("ticket-ai-bridge", "Ticket-KI", "Für Claude kopieren", "Steht am Anfang des kopierten Texts. Die Regeln für erlaubte Aktionen hängt der HUB immer an.", TicketAi.BridgeInstructions),
+        new("automation", "Pipeline", "Automation mit KI", "Anweisung, wenn eine Automation einer Pipeline die Ticket-KI arbeiten lässt. Die Regeln für erlaubte Aktionen (ohne Vorschläge) hängt der HUB immer an.", TicketAi.AutomationPrompt),
+        new("automation-code", "Pipeline", "KI schreibt Automations-Code", "Schreibt den Code einer Automation oder eines eigenen Endpunkts aus deiner Beschreibung.", TicketAi.CodePrompt),
         new("chat", "KI-Chat", "KI-Chat lokal", "Gilt, solange im Chat keine eigene Anweisung gesetzt ist.", LocalAi.ChatPrompt),
         new("chat-cloud", "KI-Chat", "KI-Chat mit Cloud-Modell oder Claude", "Gilt, solange im Chat keine eigene Anweisung gesetzt ist.", LocalAi.CloudPrompt)
     ];

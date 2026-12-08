@@ -5,17 +5,12 @@
 // gilt immer vor dem Erkannten. Gespeichert nur lokal (ticket-status.json, checklist).
 
 import { api } from './api.js'
-import { state, entryOf, setEntry, saveTicketStatus, dataChanged, checklistSummary, isNotebookRequest, markPipelines, pipelineOf, notebookPipeline, isPipelineManual } from './state.js'
+import { state, entryOf, setEntry, saveTicketStatus, dataChanged, checklistSummary, isNotebookRequest, markPipelines, pipelineOf, notebookPipeline, isPipelineManual, checkStep, stepsDone } from './state.js'
 import { el, fmtShortDate } from './util.js'
 
 export { checklistSummary, isNotebookRequest }
 
 const checklistOf = (key) => entryOf(key).checklist || {}
-
-function setStep (key, id, value) {
-  const list = { ...checklistOf(key), [id]: value }
-  setEntry(key, { checklist: list })
-}
 
 /* ----------------------------------------------------------- erkennen */
 
@@ -60,14 +55,17 @@ function detect (t) {
 export function applyDetected (t) {
   if (pipelineOf(t.key)?.kind !== 'notebook') return false
   const list = { ...checklistOf(t.key) }
-  let changed = false
+  const fresh = []
   for (const [id, { why, at }] of Object.entries(detect(t))) {
     const now = list[id]
     if (now?.by === 'me' || (now?.done && now.why === why)) continue
+    if (!now?.done) fresh.push(id)
     list[id] = { done: true, by: 'auto', why, at: at || now?.at || new Date().toISOString() }
-    changed = true
   }
+  const changed = fresh.length > 0 || JSON.stringify(list) !== JSON.stringify(checklistOf(t.key))
   if (changed) setEntry(t.key, { checklist: list })
+  // Neu erkannte Schritte lösen ihre Automationen aus wie von Hand abgehakte.
+  if (fresh.length) stepsDone(t.key, fresh)
   return changed
 }
 
@@ -195,15 +193,15 @@ export function checklistSection (t, changed = () => {}) {
       box.type = 'checkbox'
       box.checked = !!item?.done
       box.addEventListener('change', () => {
-        setStep(key, step.id, { done: box.checked, by: 'me', at: new Date().toISOString() })
+        checkStep(key, step.id, box.checked, 'me')
         paint()
         changed()
         dataChanged()
       })
       row.append(box, el('span', 'tt-check-label', step.label))
-      if (item?.done && item.by === 'auto') {
-        const auto = el('span', 'tt-check-auto', '✦ erkannt')
-        auto.title = item.why || 'Vom HUB erkannt'
+      if (item?.done && (item.by === 'auto' || item.by === 'ai')) {
+        const auto = el('span', 'tt-check-auto', item.by === 'ai' ? '✦ KI' : item.why === 'Automation' ? '✦ Automation' : '✦ erkannt')
+        auto.title = item.by === 'ai' ? 'Von der KI abgehakt' : item.why || 'Vom HUB erkannt'
         row.appendChild(auto)
       }
       const when = item?.done && item.at ? new Date(item.at) : null

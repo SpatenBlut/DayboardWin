@@ -82,6 +82,7 @@ export const api = {
   ticketImage: (url) => call('tickets.image', url),
   ticketUsers: (key, query) => call('tickets.users', key, query),
   ticketComment: (key, body, isPublic) => call('tickets.comment', key, body, !!isPublic),
+  ticketMentions: (key, text) => call('tickets.mentions', key, text),
   ticketsLearn: () => call('tickets.learn'),
   ticketsResolved: (keys) => call('tickets.resolved', keys),
   aiState: () => call('ai.state'),
@@ -184,5 +185,11 @@ export const api = {
   // Ereignisse: 'focus.switch' {dir}, 'focus.commit', 'focus.cancel', 'focus.exited'.
   setFocusMode: (on) => call('window.focusMode', !!on),
   isFocusMode: () => call('window.isFocusMode'),
+  // HUB-Endpunkte (Core/HubEndpoints.cs): Liste, Lesen aus Code, Automation mit KI, Code schreiben lassen, Meldung.
+  hubEndpoints: () => call('hubapi.endpoints'),
+  hubRead: (read) => call('hubapi.read', read),
+  hubAutomation: (key, instruction, event) => send(10 * 60_000, 'hubapi.automation', [key, instruction, event]),
+  hubWriteCode: (description, context) => callAi('hubapi.writeCode', description, context || {}),
+  hubNotify: (text, key) => call('hubapi.notify', text, key || ''),
   log: (text) => call('log', String(text))
 }

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -391,7 +392,8 @@ public sealed partial class JiraClient
     /// </summary>
     private async Task<IReadOnlyDictionary<string, string>> ResolveMentions(IEnumerable<string> texts)
     {
-        foreach (var name in texts.SelectMany(JiraText.Mentions).Distinct(StringComparer.OrdinalIgnoreCase))
+        var wanted = texts.SelectMany(JiraText.Mentions).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var name in wanted)
         {
             if (UserNames.ContainsKey(name)) continue;
             foreach (var param in new[] { "username", "key" })
@@ -411,7 +413,11 @@ public sealed partial class JiraClient
                 }
             }
         }
-        return UserNames;
+        // Nur die aus diesen Texten – nicht alle, die der HUB je aufgelöst hat (sonst stünden sie alle unter „Erwähnt“).
+        var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in wanted)
+            if (UserNames.TryGetValue(name, out var display)) found[name] = display;
+        return found;
     }
 
     /// <summary>
@@ -485,12 +491,89 @@ public sealed partial class JiraClient
     {
         if (!IsIssueKey(key)) throw new Exception($"Ungültige Ticketnummer: {key}");
         if (body.Trim().Length == 0) throw new Exception("Kommentar ist leer");
+        // Jira pingt nur bei [~benutzername]: „@Anzeigename“ aus Feld, KI-Entwurf oder Karte hier umwandeln.
+        var text = body.Trim();
+        try
+        {
+            text = await LinkMentions(key, text);
+        }
+        catch (Exception err)
+        {
+            Log.Line($"tickets: Erwähnungen in {key} nicht aufgelöst ({err.Message}) – Text geht unverändert");
+        }
         await PostJson($"{_baseUrl}/rest/servicedeskapi/request/{key}/comment", new JsonObject
         {
-            ["body"] = body.Trim(),
+            ["body"] = text,
             ["public"] = isPublic
         });
-        Log.Line($"tickets: Kommentar zu {key} gesendet ({(isPublic ? "öffentlich" : "intern")}, {body.Trim().Length} Zeichen)");
+        Log.Line($"tickets: Kommentar zu {key} gesendet ({(isPublic ? "öffentlich" : "intern")}, {text.Length} Zeichen, {JiraText.Mentions(text).Count()} Erwähnung(en))");
+    }
+
+    [GeneratedRegex(@"(?<![\w.@])@(?=\p{L})")] private static partial Regex AtSign();
+
+    /// <summary>
+    /// „@Anzeigename“ (oder „@benutzername“) → [~benutzername], so wie Jira selbst erwähnt und
+    /// die Person benachrichtigt. Gesucht wird unter den Leuten im Ticket (Melder, Bearbeiter,
+    /// wer kommentiert hat), den schon bekannten Namen und – fehlt jemand – über die Benutzersuche
+    /// mit dem ersten Wort nach dem @. Mail-Adressen (name@firma.ch) bleiben, wie sie sind;
+    /// ein @, zu dem niemand passt, ebenfalls. Nur lesend in Jira.
+    /// </summary>
+    public async Task<string> LinkMentions(string key, string body)
+    {
+        var spots = AtSign().Matches(body).Select(m => m.Index).ToList();
+        if (spots.Count == 0) return body;
+
+        // Anzeigename bzw. Benutzername → Benutzername
+        var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        void Learn(string name, string display)
+        {
+            if (name.Length == 0) return;
+            known.TryAdd(display.Length > 0 ? display : name, name);
+            known.TryAdd(name, name);
+        }
+        foreach (var (name, display) in UserNames) Learn(name, display);
+        if (IsIssueKey(key))
+        {
+            var issue = await GetJson($"{_baseUrl}/rest/api/2/issue/{key}?fields=reporter,assignee,comment");
+            var f = issue["fields"];
+            foreach (var user in new[] { f.At("reporter"), f.At("assignee") }.Concat((f.At("comment", "comments") as JsonArray ?? []).Select(c => c.At("author"))))
+                if (user is not null) Learn(user.Str("name"), user.Str("displayName"));
+        }
+
+        // Längster passender Name direkt nach dem @, danach kein Buchstabe und keine Ziffer.
+        string? Match(int at)
+        {
+            var tail = body.AsSpan(at + 1);
+            string? best = null;
+            foreach (var (shown, _) in known)
+            {
+                if (shown.Length <= (best?.Length ?? 0) || !tail.StartsWith(shown, StringComparison.OrdinalIgnoreCase)) continue;
+                if (tail.Length > shown.Length && char.IsLetterOrDigit(tail[shown.Length])) continue;
+                best = shown;
+            }
+            return best;
+        }
+
+        var searched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var replace = new List<(int At, int Length, string Name)>();
+        foreach (var at in spots)
+        {
+            var shown = Match(at);
+            if (shown is null)
+            {
+                var word = new string(body.Skip(at + 1).TakeWhile(c => char.IsLetter(c) || c is '-' or '\'').ToArray());
+                if (word.Length >= 2 && searched.Add(word))
+                {
+                    foreach (var u in await SearchUsers(key, word)) Learn(u.Str("name"), u.Str("display"));
+                    shown = Match(at);
+                }
+            }
+            if (shown is not null) replace.Add((at, shown.Length + 1, known[shown]));
+        }
+        // Von hinten ersetzen, damit die Stellen davor gültig bleiben.
+        var text = new StringBuilder(body);
+        foreach (var (at, length, name) in replace.OrderByDescending(r => r.At)) text.Remove(at, length).Insert(at, $"[~{name}]");
+        return text.ToString();
     }
 }
 

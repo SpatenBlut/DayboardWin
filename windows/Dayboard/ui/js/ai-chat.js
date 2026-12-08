@@ -3,6 +3,8 @@
 // Antwort und rechts in der Leiste stehen die Messwerte: Tempo, Tokens,
 // Denkzeit, Zeit bis zum ersten Token, Laden des Modells, belegter Kontext.
 // Chats liegen als Dateien bei den Daten (chats\<id>.json), der zuletzt offene kommt nach einem Neustart wieder.
+// Den HUB steuert der Chat über dieselben Endpunkte wie die Ticket-KI (Einstellungen → KI-Endpunkte):
+// Der Host prüft, lokale Aktionen laufen gleich, Vorschläge erst nach dem Klick in der Karte (hub-actions.js).
 
 import { api, on } from './api.js'
 import { state } from './state.js'
@@ -12,6 +14,7 @@ import { num, tps, ms, markdown, metaRow, liveTps, stat, card } from './chat-ren
 import { onView, currentView, renderTiles, openSettings } from './hub.js'
 import { thinkPicker, renderUsage, sideToggle, readLocal, writeLocal, fitChatInput, nearBottom, newChatId, chatTitle, renderChatList } from './chat-composer.js'
 import { attachments, userParts, withImages, slashMenu, sendQueue, restoreQueued, improveCommand } from './chat-input.js'
+import { applyHubActions, proposalCard, visibleText, proposalOutcome, hubChips, storedProposals } from './hub-actions.js'
 
 const chat = {
   id: null, // gespeicherter Chat (chats\<id>.json), null = noch nicht gespeichert
@@ -55,11 +58,13 @@ function answerParts (msg) {
   thought.append(summary, thoughtText)
   const steps = el('div', 'ac-web-steps')
   const text = el('div', 'ac-text')
+  const proposals = el('div', 'ta-proposals')
+  const done = el('div', 'ta-done')
   const sources = el('div', 'ta-sources')
   const error = el('div', 'ac-error')
   const meta = el('div', 'ac-meta')
-  msg.node.replaceChildren(status, thought, steps, text, sources, error, meta)
-  return { status, statusText, thought, summary, thoughtText, steps, text, sources, error, meta, rendered: null, stepsFor: null, sourcesFor: null }
+  msg.node.replaceChildren(status, thought, steps, text, proposals, done, sources, error, meta)
+  return { status, statusText, thought, summary, thoughtText, steps, text, proposals, done, sources, error, meta, rendered: null, stepsFor: null, sourcesFor: null, proposalsFor: null }
 }
 
 function stepLabel (step) {
@@ -106,11 +111,12 @@ function paintWeb (msg, live, p) {
 function paintAnswer (msg) {
   const live = msg === chat.current ? msg.live : null
   const p = msg.parts ??= answerParts(msg)
+  const shown = visibleText(msg.content, live)
 
-  const waiting = !!live && (live.loading || !!live.step || (!msg.content && !msg.thinking))
+  const waiting = !!live && (live.loading || !!live.step || !!live.reading || (!shown && !msg.thinking))
   p.status.hidden = !waiting
   if (waiting) {
-    p.statusText.textContent = live.step
+    p.statusText.textContent = live.reading ? `Liest ${live.reading} …` : live.step
       ? (live.step.kind === 'search' ? `Sucht im Web: „${live.step.text}“ …` : live.step.kind === 'find' ? `Durchsucht: „${live.step.text}“ …` : `Liest ${live.step.text} …`)
       : live.loading ? 'Modell wird geladen …' : msg.webSteps?.length ? 'Wertet die Treffer aus …' : live.started ? 'Liest den Verlauf …' : 'Wartet auf die KI …'
   }
@@ -118,7 +124,7 @@ function paintAnswer (msg) {
 
   p.thought.hidden = !msg.thinking
   if (msg.thinking) {
-    const thinkingNow = !!live && !msg.content
+    const thinkingNow = !!live && !shown
     const open = msg.thoughtOpen ?? thinkingNow
     if (p.thought.open !== open) p.thought.open = open
     const time = thinkingNow ? Date.now() - live.thinkStart : msg.stats?.thinkMs ?? (live && live.thinkEnd - live.thinkStart)
@@ -126,12 +132,23 @@ function paintAnswer (msg) {
     if (p.thoughtText.textContent !== msg.thinking) p.thoughtText.textContent = msg.thinking
   }
 
-  p.text.hidden = !msg.content
-  if (p.rendered !== msg.content) {
-    p.text.replaceChildren(markdown(msg.content))
-    p.rendered = msg.content
+  p.text.hidden = !shown
+  if (p.rendered !== shown) {
+    p.text.replaceChildren(markdown(shown))
+    p.rendered = shown
   }
   p.text.classList.toggle('streaming', !!live)
+
+  // Was die KI im HUB getan oder vorgeschlagen hat.
+  const proposals = msg.proposals || []
+  p.proposals.hidden = !proposals.length
+  if (p.proposalsFor !== msg.proposals) {
+    p.proposalsFor = msg.proposals
+    p.proposals.replaceChildren(...proposals.map((item) => proposalCard(item, saveChat)))
+  }
+  const chips = hubChips(msg)
+  p.done.hidden = !chips.length
+  if (chips.length) p.done.replaceChildren(...chips)
 
   p.error.hidden = !msg.error
   p.error.textContent = msg.error || ''
@@ -415,6 +432,10 @@ function stored (m) {
   if (m.error) out.error = m.error
   if (m.webSteps?.length) out.webSteps = m.webSteps
   if (m.sources?.length) out.sources = m.sources
+  if (m.done?.length) out.done = m.done // schon ausgeführt – beim Öffnen wird nichts wiederholt
+  if (m.reads?.length) out.reads = m.reads
+  if (m.rejected?.length) out.rejected = m.rejected
+  if (m.proposals?.length) out.proposals = storedProposals(m.proposals)
   return out
 }
 
@@ -511,6 +532,11 @@ on('ai.chat', (e) => {
   const live = msg.live
   if (e.type === 'loading') {
     live.loading = true
+  } else if (e.type === 'round') {
+    // Die KI liest im HUB nach und schreibt danach weiter: bisherigen Text ohne Aktionsblock behalten.
+    const written = visibleText(msg.content, true).trimEnd()
+    msg.content = written ? `${written}\n\n` : ''
+    live.reading = (e.reads || []).join(', ') || 'HUB-Daten'
   } else if (e.type === 'web') {
     live.loading = false
     msg.content = '' // Text vor einem Werkzeug-Aufruf ist noch nicht die Antwort
@@ -526,6 +552,7 @@ on('ai.chat', (e) => {
     const now = Date.now()
     live.loading = false
     live.step = null
+    live.reading = ''
     live.started = true
     live.firstAt ??= now
     if (e.think) {
@@ -554,12 +581,14 @@ function historyFor (except) {
   const list = []
   for (const m of chat.messages) {
     if (m === except) continue
+    // Was aus den Karten wurde, gehört zur Antwort – sonst schlägt die KI Erledigtes nochmals vor.
+    const outcome = m.role === 'assistant' ? proposalOutcome(m) : ''
     // Fehlgeschlagene Antwort samt Frage weglassen – die Rollen müssen sich abwechseln.
-    if (m.role === 'assistant' && !m.content) {
+    if (m.role === 'assistant' && !m.content && !outcome) {
       if (list.at(-1)?.role === 'user') list.pop()
       continue
     }
-    list.push(withImages(m))
+    list.push(withImages(m, outcome ? [m.content, outcome].filter(Boolean).join('\n\n') : undefined))
   }
   return list
 }
@@ -643,6 +672,13 @@ async function answer (text, images = [], paths = []) {
     if (!res.ok) throw new Error(res.error)
     if (res.webSteps) msg.webSteps = res.webSteps
     msg.sources = res.sources || []
+    msg.reads = res.reads || []
+    if (!res.stopped) {
+      // Vom Host geprüft: lokale Aktionen jetzt, Vorschläge als Karte; vault hat der Host schon geschrieben.
+      msg.done = [...await applyHubActions(res.actions, 'chat'), ...(res.vault || [])]
+      msg.proposals = res.proposals || []
+      msg.rejected = res.rejected || []
+    }
     // Der Server hat das letzte Wort (Stücke könnten fehlen, wenn ein Ereignis verloren ging).
     if (res.text || !msg.content) msg.content = res.text || ''
     if (res.thinking || !msg.thinking) msg.thinking = res.thinking || ''
@@ -653,6 +689,7 @@ async function answer (text, images = [], paths = []) {
     delete stats.thinking
     delete stats.webSteps
     delete stats.sources
+    for (const k of ['actions', 'proposals', 'vault', 'reads', 'rejected']) delete stats[k]
     msg.stats = stats
     if (res.stopped && !msg.content) msg.error = 'Abgebrochen, bevor eine Antwort kam.'
   } catch (err) {

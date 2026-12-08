@@ -259,6 +259,14 @@ public sealed class Bridge
                 Log.Line($"ui: {ArgStr(args, 0)}");
                 return null;
 
+            // Endpunkt „notify“ (KI oder Automation): kleine Meldung unten links, Klick öffnet das Ticket.
+            case "hubapi.notify":
+            {
+                var note = new JsonObject { ["id"] = $"hub-{Guid.NewGuid():N}", ["type"] = "hub", ["key"] = ArgStr(args, 1), ["text"] = TicketMemory.Cut(ArgStr(args, 0), 300) };
+                _ = _window.Dispatcher.BeginInvoke(() => Toast.Notify([note], OpenNotification));
+                return null;
+            }
+
             /* ----------------------------------------------------------- ki */
             case "ai.pickFile":
             {
@@ -297,6 +305,7 @@ public sealed class Bridge
                 if (method.StartsWith(TicketsModule.Prefix, StringComparison.Ordinal)) return await TicketsModule.Handle(method, args);
                 if (method.StartsWith(AiModule.Prefix, StringComparison.Ordinal)) return await AiModule.Handle(method, args);
                 if (method.StartsWith(TicketAiModule.Prefix, StringComparison.Ordinal)) return await TicketAiModule.Handle(method, args);
+                if (method.StartsWith(HubApiModule.Prefix, StringComparison.Ordinal)) return await HubApiModule.Handle(method, args);
                 throw new Exception($"Unbekannte Funktion: {method}");
         }
     }

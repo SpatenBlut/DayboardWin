@@ -7,6 +7,17 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.17.0',
+    date: '08.12.2026',
+    items: [
+      ['@-Erwähnungen pingen wieder', 'Ein „@Name“ im Kommentar wird beim Senden wieder zur echten Jira-Erwähnung – die Person bekommt ihre Benachrichtigung wie in Jira selbst. Das gilt auch für Text aus „Antwort generieren“, „Mit KI verbessern“ und für Kommentare, die die Ticket-KI über eine Karte sendet. Unter „Erwähnt“ stehen nur noch die Leute, die im Ticket wirklich erwähnt sind.'],
+      ['Pipelines übersichtlicher', 'Jede Pipeline ist eine Zeile mit kurzer Zusammenfassung; aufgeklappt wird immer nur eine. Name und Titel-Wörter stehen nebeneinander, die Schritte sind niedriger – viel weniger Scrollen.'],
+      ['Automationen für Pipelines', 'Das Zahnrad neben dem ✕ einer Pipeline öffnet ihre Automationen: Wenn ein Ticket hineinkommt, ein bestimmter Schritt abgehakt wird, alles erledigt ist oder ein Kommentar kommt, passiert etwas – selbst geschrieben (JavaScript im Sandkasten, ohne Netz) oder als Anweisung an die KI. „KI schreibt den Code“ und „Jetzt testen“ helfen dabei.'],
+      ['Der KI-Chat kann den HUB steuern', 'Wie die Ticket-KI kann jetzt auch der KI-Chat Pipelines und Automationen anlegen, Einstellungen ändern und Todos setzen. Alles, was etwas umstellt, erscheint als Karte und passiert erst nach deinem Klick.'],
+      ['Neu: Einstellungen → KI-Endpunkte', 'Eine Liste von allem, was Ticket-KI, KI-Chat und Automationen im HUB dürfen – je Endpunkt ein Schalter. Dazu eigene Endpunkte: ein Stück Code, das die KI wie einen eingebauten aufrufen kann.']
+    ]
+  },
+  {
     version: '3.16.0',
     date: '08.12.2026',
     items: [

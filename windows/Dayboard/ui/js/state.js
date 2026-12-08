@@ -205,12 +205,51 @@ export const isNotebookRequest = (issue) => {
 /** Ticket mit Pipeline: dort gibt es keine Notizen. */
 export const hasChecklist = (key) => !!pipelineOf(key)
 
+/*
+ * Ereignisse für die Automationen der Pipelines (pipeline-automations.js):
+ * enter (Ticket kommt in die Pipeline), step (Schritt abgehakt), done (alle Schritte erledigt).
+ * comment und refresh meldet der Abruf selbst (main.js).
+ */
+const pipelineListeners = []
+export const onPipelineEvent = (fn) => { pipelineListeners.push(fn) }
+export function emitPipeline (type, key, extra = {}) {
+  for (const fn of pipelineListeners) {
+    try {
+      fn(type, key, extra)
+    } catch (err) {
+      api.log(`pipeline-ereignis ${type} ${key} FEHLER: ${err.message}`)
+    }
+  }
+}
+
+/**
+ * Einen Schritt der Pipeline setzen. by: 'me' (von Hand), 'auto' (erkannt oder Automation),
+ * 'ai' (KI im Chat). Wird ein Schritt neu erledigt, laufen seine Automationen – und die für
+ * „alles erledigt“, wenn er der letzte war.
+ */
+export function checkStep (key, stepId, done, by = 'me', why = '') {
+  const entry = entryOf(key)
+  const before = entry.checklist?.[stepId]
+  const list = { ...(entry.checklist || {}), [stepId]: { done: !!done, by, at: new Date().toISOString(), ...(why ? { why } : {}) } }
+  setEntry(key, { checklist: list })
+  if (done && !before?.done) stepsDone(key, [stepId])
+}
+
+/** Nach dem Abhaken: Ereignisse step und – wenn jetzt alles erledigt ist – done. */
+export function stepsDone (key, ids) {
+  for (const id of ids) emitPipeline('step', key, { step: id })
+  const steps = pipelineOf(key)?.steps || []
+  const list = entryOf(key).checklist || {}
+  if (ids.length && steps.length && steps.every((s) => list[s.id]?.done)) emitPipeline('done', key)
+}
+
 /**
  * Tickets bekommen ihre Pipeline, sobald sie auftauchen – und keine Notizen:
  * Was schon dastand, fällt weg, neue nimmt der HUB nicht an.
  */
 export function markPipelines (issues) {
   let changed = false
+  const entered = []
   for (const issue of issues || []) {
     const entry = entryOf(issue.key)
     if (isPipelineOff(entry)) continue
@@ -223,10 +262,12 @@ export function markPipelines (issues) {
       const found = pipelineForTitle(issue) || (entry.notebookAi === 'yes' ? notebookPipeline() : null)
       if (!found) continue
       state.ticketStatus[issue.key] = { ...entry, pipeline: found.id, checklist: {}, notes: [] }
+      entered.push(issue)
     }
     changed = true
   }
   if (changed) saveTicketStatus()
+  for (const issue of entered) emitPipeline('enter', issue.key, { issue })
   return changed
 }
 
@@ -246,6 +287,7 @@ export function setPipeline (key, id) {
   }
   saveTicketStatus()
   dataChanged()
+  if (id) emitPipeline('enter', key)
 }
 
 /**
@@ -279,6 +321,7 @@ export function saveTicketStatus () {
     }
     if (!value.pipelineBy) delete value.pipelineBy
     if (!value.pipelineOff) delete value.pipelineOff
+    if (!value.autoRan || !Object.keys(value.autoRan).length) delete value.autoRan
     if (!value.status && !value.notes?.length && !value.checklist && value.notebook === undefined && !value.pipelineOff && !value.notebookAi && !value.aiSummary && !value.read) delete state.ticketStatus[key]
   }
   return guarded('Ticket-Status', () => api.setTicketStatus(state.ticketStatus))

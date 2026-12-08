@@ -7,6 +7,8 @@ import { $, el, fmtTime, icon, ICONS } from './util.js'
 import { flushPendingNote } from './ticket-status-menu.js'
 import { applyAutoStatus, clearResolved } from './ticket-auto-status.js'
 import { autoGenerateTasks } from './tasks.js'
+import { afterRefresh } from './pipeline-automations.js'
+import { loadEndpoints } from './endpoints.js'
 import { initSettings, saveShortcut, refreshLabel, refreshMinutes, refreshSteps, refreshMinutesChanged } from './settings.js'
 import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles, isHubEditing, setEditing } from './hub.js'
 import { askNameIfMissing } from './welcome.js'
@@ -39,6 +41,8 @@ async function loadTickets () {
     checkNotebooksWithAi(res.items)
     state.issues = res.items
     dataChanged()
+    // Automationen der Pipelines: neue Kommentare und „bei jedem Abruf“.
+    afterRefresh(res.items)
     // Status und Notizen erledigter Tickets räumt der HUB selbst ab.
     clearResolved(res.items)
     autoGenerateTasks()
@@ -276,6 +280,8 @@ async function init () {
 
   state.config = ensureDefaults(await api.getConfig())
   applyAppearance(state.config)
+  // Liste der KI-Endpunkte vor dem ersten Abruf: Automationen fragen, was an ist.
+  await loadEndpoints().catch((err) => api.log(`ki-endpunkte laden FEHLER: ${err.message}`))
   // Vor den Umstellungen lesen: Beides fehlt nur bei einer neuen Installation.
   const usedBefore = state.config.statusModel != null || !!state.config.unreadSince
   if (migrateStatusModel(state.config)) {

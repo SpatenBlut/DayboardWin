@@ -500,9 +500,12 @@ Claude, wenn es gewählt ist. Oberfläche in
 
 | Art | Aktionen | Ablauf |
 |---|---|---|
-| Lesen | `read` mit `computer`, `settings`, `prompts`, `prompt`, `models`, `hf_search`, `hf_files`, `ticket`, `docs`, `calendar`, `notifications` | läuft sofort, das Ergebnis geht in einem weiteren Durchgang ans Modell (höchstens 4, nicht über die Zwischenablage) |
-| Lokal | `note`, `status`, `summary`, `todo` | direkt in `applyAction` (`ticket-ai.js`) |
-| Vorschlag | `comment`, `setting`, `prompt`, `model_download`, `model_select`, `model_remove`, `model_unload` | Karte im Chat, erst der Klick führt aus |
+| Lesen | `read` mit `computer`, `settings`, `prompts`, `prompt`, `models`, `hf_search`, `hf_files`, `pipelines`, `ticket`, `docs`, `vault`, `calendar`, `notifications`, `web`, `webpage` | läuft sofort, das Ergebnis geht in einem weiteren Durchgang ans Modell (höchstens 4, nicht über die Zwischenablage) |
+| Lokal | `note`, `status`, `summary`, `step`, `ticket_pipeline`, `todo`, `mail` (nur Entwurf), `notify`, eigene Endpunkte ohne Bestätigung | direkt in `applyHubActions` ([hub-actions.js](windows/Dayboard/ui/js/hub-actions.js)) |
+| Vorschlag | `comment`, `setting`, `prompt`, `model_*`, `pipeline_save`, `pipeline_delete`, `automation_save`, `automation_delete`, eigene Endpunkte mit Bestätigung | Karte im Chat (`proposalCard`), erst der Klick führt aus |
+
+Welche davon es gibt und welche an sind, steht in einer Liste für alle KIs:
+[HubEndpoints.cs](windows/Dayboard/Core/HubEndpoints.cs) – siehe „HUB-Endpunkte und Automationen“.
 
 **Feste Grenze – im Code, nicht nur als Anweisung ans Modell:**
 
@@ -601,9 +604,47 @@ und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebS
   Port 80/443. Jede Verbindung prüft die aufgelösten Adressen (`IsPublic`), auch nach
   Weiterleitungen: internes Netz, dieser PC und Cloud-Metadaten sind gesperrt.
 - Web-Inhalte stehen eingezäunt im Verlauf und gelten als Daten. Das Modell hat im KI-Chat keine
-  anderen Werkzeuge. Eine falsche Antwort verhindert das nicht, darum stehen die Quellen dabei.
+  anderen Werkzeuge für das Web. Eine falsche Antwort verhindert das nicht, darum stehen die Quellen dabei.
+  (Den HUB steuert der KI-Chat getrennt davon über die HUB-Endpunkte, siehe unten.)
 
 `HUB_TEST_BRAVE_URL` lenkt die Suche für Tests um, wirkt aber nur für Adressen auf diesem PC.
+
+### HUB-Endpunkte und Automationen
+
+Ticket-KI, KI-Chat und die Automationen der Pipelines steuern den HUB über **eine** Liste von
+Endpunkten: [HubEndpoints.cs](windows/Dayboard/Core/HubEndpoints.cs). Daraus entstehen die Regeln
+im Prompt (`TicketAi.ToolRules(reads, client)`), und `TicketAi.ParseActions(..., client)` verwirft
+alles, was fehlt oder für den Client aus ist. Clients: `ticket`, `chat`, `auto`.
+
+- **Schalter** unter Einstellungen → KI-Endpunkte ([settings-endpoints.js](windows/Dayboard/ui/js/settings-endpoints.js)),
+  gespeichert in `config.json` → `aiEndpoints` (nur Abweichungen vom Standard). Im KI-Chat sind
+  Endpunkte, die Ticket- oder Firmendaten lesen, im Standard aus: Er kann an einen Cloud-Anbieter gehen.
+  `chatControl: false` macht den KI-Chat wieder zum reinen Chat.
+- **KI-Chat** ([TicketAiChatHub.cs](windows/Dayboard/Core/TicketAiChatHub.cs)): `LocalAi.Chat` baut für
+  lokal, Cloud und Claude je eine `ask`-Funktion; `TicketAi.ChatWithHub` hängt Regeln und einen kurzen
+  Kontext (Datum, eigene Stati, Pipelines) an und führt bis zu 4 Lese-Durchgänge. Karten und Chips
+  zeichnet `ai-chat.js` mit denselben Bausteinen wie die Ticket-KI (`hub-actions.js`).
+- **Vorschläge zu Pipelines** ([TicketAiPipelines.cs](windows/Dayboard/Core/TicketAiPipelines.cs)):
+  `pipeline_save` behält die ID eines Schritts mit gleichem Text (daran hängen die Häkchen);
+  `automation_save` zeigt Code bzw. Anweisung in der Karte zum Bearbeiten, Code wird vor dem
+  Speichern im Sandkasten übersetzt (`checkCode`). Nach dem Klick schreibt der Host `config.json`,
+  die Oberfläche übernimmt sie (`adoptEffects`) und zieht offene Einstellungs-Entwürfe nach (`hub:config`).
+- **Automationen** ([pipeline-automations.js](windows/Dayboard/ui/js/pipeline-automations.js)):
+  `config.pipelines[].automations = [{ id, name, enabled, trigger, step, mode, code, instruction }]`,
+  bearbeitet über ⚙ neben dem ✕ einer Pipeline. Auslöser `enter`, `step`, `done` meldet `state.js`
+  (`emitPipeline`, `checkStep`), `comment` und `refresh` `afterRefresh` nach jedem Abruf. Je Ticket
+  und Anlass läuft eine Automation einmal (`ticket-status.json` → `autoRan`), alle nacheinander.
+  Die letzten Läufe stehen in localStorage `pipeline.runs` und im Dialog.
+  - Art **Code**: [hub-script.js](windows/Dayboard/ui/js/hub-script.js) startet je Lauf einen Worker
+    ([hub-worker.js](windows/Dayboard/ui/js/hub-worker.js)) ohne `fetch`, XHR, WebSocket, `importScripts`
+    und DOM, Abbruch nach 15 s. Der Code erreicht den HUB nur über `hub.*`; `callHub` prüft jeden
+    Aufruf gegen die Schalter (Client `auto`). Jira schreiben, Einstellungen ändern oder Modelle laden
+    kann Code nicht. „KI schreibt den Code“: `hubapi.writeCode` (Prompt `automation-code`).
+  - Art **KI**: `hubapi.automation` ruft `TicketAi.Chat` mit `client: "auto"` (Prompt `automation`);
+    der Lauf bricht einen offenen Chat nicht ab. Vorschläge sind dort nie möglich.
+- **Eigene Endpunkte** (`aiEndpoints.custom = [{ name, description, params, confirm, code }]`): Die KI
+  ruft sie wie eingebaute auf (`{"type":"<name>", …}`, alles ausser `type` steht in `args`); mit
+  `confirm` als Karte. Der Code läuft im selben Sandkasten mit den Schaltern der KI, die ihn aufruft.
 
 ### Desktop (Reiter im HUB)
 
@@ -633,7 +674,8 @@ und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebS
 | `desktop.get` / `desktop.set` | – / Objekt | `{ windows: [...] }` / `{ok}` |
 | `tickets.list` | mode (`queue`/`open`/`done`/`search`), Suchtext | `{ ok, total, items | error }` – höchstens 200, neueste zuerst |
 | `tickets.detail` | key | `{ ok, ticket | error }` – mit `description`, `comments` (`public`, `mine`), `history`, `attachments`, `participants` (`name`, `display`, `email`, `role`; Melder zuerst, für die Vorschläge nach „@“), `fields` (`label`, `value`: ausgefüllte Felder des Service-Desk-Formulars, z. B. Notebook-Modell, aus `/rest/servicedeskapi/request/{key}`; auch im Text für die Ticket-KI) |
-| `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API |
+| `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API; `JiraClient.LinkMentions` macht vorher aus „@Anzeigename“ `[~benutzername]`, damit Jira die Person pingt (gilt auch für Karten der Ticket-KI) |
+| `tickets.mentions` | key, Text | `{ ok, text }` – nur lesend: zeigt, was `LinkMentions` beim Senden daraus machen würde |
 | `tickets.approvals` | Array von keys | `{ ok, approvals: { key: [ { name, decision, approvers:[{name, decision}], completed } ] } }` – höchstens 6 Abrufe gleichzeitig |
 | `tickets.image` | URL (nur eigenes Jira) | `{ ok, dataUrl | error }` – Bild mit Token geladen, höchstens 10 MB, kein SVG |
 | `ai.chat` | id, Verlauf, Denken?, Web? | Text, Messwerte, bei Web auch `webSteps`, `sources` |
@@ -659,6 +701,11 @@ und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebS
 | `window.minimize` / `.toggleMaximize` / `.isMaximized` / `.close` | – | – / bool |
 | `window.startResize` | Kante (`left`, `top-right`, …) | – |
 | `log` | Text | schreibt `ui: …` ins debug.log |
+| `hubapi.endpoints` | – | Liste der HUB-Endpunkte mit Standards je Client |
+| `hubapi.read` | `{ what, … }` | Lesen aus dem Code einer Automation (nur wenn für `auto` an, nie Web) |
+| `hubapi.automation` | Ticket, Anweisung, Anlass | Automation der Art KI (Client `auto`) |
+| `hubapi.writeCode` | Beschreibung, `{ pipeline, trigger, step, params }` | „KI schreibt den Code“ |
+| `hubapi.notify` | Text, Ticket | Meldung unten links (Endpunkt `notify`) |
 
 Ereignisse an die UI: `update.ready` (Version), `update.auto`, `window.state`
 (`maximized`/`normal`), `app.closing` (Schliessen angehalten – die UI schickt
@@ -881,7 +928,20 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
   "ticketSort": [
     { "key": "priority", "on": true, "reverse": false }
     // …
-  ]
+  ],
+  "pipelines": [
+    { "id": "notebook", "kind": "notebook", "name": "Notebook-Antrag", "match": "new notebook request",
+      "steps": [{ "id": "ordered", "label": "Bei Thomas bestellt" }],
+      "automations": [
+        { "id": "a-…", "name": "Lieferung prüfen", "enabled": true, "trigger": "step", "step": "ordered",
+          "mode": "code", "code": "await hub.todo(`${ticket.key}: Lieferung prüfen`)" }
+      ] }
+  ],
+  "aiEndpoints": {                // Einstellungen → KI-Endpunkte; nur Abweichungen vom Standard
+    "chatControl": true,
+    "ticket": { "comment": false }, "chat": { "read.ticket": true }, "auto": {},
+    "custom": [{ "name": "bestell_mail", "description": "…", "params": "ticket", "confirm": false, "code": "…" }]
+  }
 }
 ```
 

@@ -15,6 +15,7 @@ import { buildPipelinePage, renderPipelineEditor, cleanPipelines } from './setti
 import { renderAppearance } from './settings-appearance.js'
 import { BRAND_ICON, fillInfo } from './settings-info.js'
 import { renderAiPage, renderAiConnections } from './settings-ai.js'
+import { buildEndpointPage, renderEndpointEditor, endpointDraftFrom, cleanEndpoints, endpointProblem } from './settings-endpoints.js'
 
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 
@@ -39,6 +40,7 @@ const PAGES = [
   { id: 'connections', group: 'HUB', label: 'Verbindungen', desc: 'Zugänge und Tokens für Jira, Confluence, Claude, Cloud-Anbieter und Websuche.', icon: svg('<rect x="2.6" y="7" width="10.8" height="7" rx="1.8"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/><circle cx="8" cy="10.5" r=".9" fill="currentColor" stroke="none"/>') },
   { id: 'sync', group: 'HUB', label: 'Aktualisierung', desc: 'Wie oft der HUB Tickets, Termine und Benachrichtigungen neu holt.', icon: svg('<path d="M13.4 6.4A5.6 5.6 0 0 0 3.2 5.1"/><path d="M2.6 2.4v3h3"/><path d="M2.6 9.6a5.6 5.6 0 0 0 10.2 1.3"/><path d="M13.4 13.6v-3h-3"/>') },
   { id: 'ai', group: 'HUB', label: 'KI', desc: 'Welches Modell antwortet, wie es läuft und mit welchen Anweisungen. Zugänge stehen unter Verbindungen.', icon: svg('<path d="M8 1.8l1.5 4.7L14.2 8l-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z"/>') },
+  { id: 'endpoints', group: 'HUB', label: 'KI-Endpunkte', desc: 'Was Ticket-KI, KI-Chat und Automationen im HUB dürfen – einzeln ausschalten oder eigene Endpunkte hinzufügen.', icon: svg('<path d="M5.5 4.2L2 8l3.5 3.8M10.5 4.2L14 8l-3.5 3.8"/><path d="M9 2.8L7 13.2"/>') },
   { id: 'system', group: 'HUB', label: 'System', desc: 'Dein Name, Start mit Windows, Updates und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
   { id: 'info', group: 'HUB', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
   { id: 'status', group: 'Tickets & Kalender', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
@@ -49,6 +51,7 @@ const PAGES = [
 
 let statusDraft = []
 let pipelineDraft = []
+let endpointDraft = endpointDraftFrom(null)
 let currentPage = 'appearance'
 let mounted = null // Element, in dem die Einstellungen gerade stehen
 let snapshot = null // gespeicherter Stand beim Öffnen/Speichern – Vergleich für „ungespeichert“
@@ -110,6 +113,9 @@ function build () {
 
   // Pipelines
   buildPipelinePage(page.pipeline, pipelineDraft)
+
+  // KI-Endpunkte
+  buildEndpointPage(page.endpoints)
 
   // Darstellung
   const themeGrid = el('div', 'look-grid themes')
@@ -380,7 +386,7 @@ const RULES = {
 
 /** Alle Regeln anwenden: Feld rot, Meldung darunter. Liefert die erste Meldung (leer = alles gut). */
 function validate () {
-  let first = ''
+  let first = endpointProblem(endpointDraft)
   for (const [id, rule] of Object.entries(RULES)) {
     const node = $(id)
     if (!node) continue
@@ -429,8 +435,10 @@ function updateRangeHint () {
 function loadDrafts () {
   statusDraft = (state.config.ownStatuses || []).map((s) => ({ ...s }))
   // Dasselbe Array behalten: die Seite hält es fest (buildPipelinePage).
-  const saved = (state.config.pipelines || []).map((p) => ({ ...p, steps: (p.steps || []).map((s) => ({ ...s })) }))
+  // Tief kopieren: Der Dialog der Automationen ändert sonst die gespeicherte Config mit.
+  const saved = (state.config.pipelines || []).map((p) => ({ ...p, steps: (p.steps || []).map((s) => ({ ...s })), automations: (p.automations || []).map((a) => ({ ...a })) }))
   pipelineDraft.splice(0, pipelineDraft.length, ...saved)
+  endpointDraft = endpointDraftFrom(state.config)
 }
 
 /** Einstellungen in container aufbauen (der Reiter im HUB). Stehen sie schon dort, nur die Seite wechseln. */
@@ -470,6 +478,7 @@ export async function mountSettings (container, page) {
 
   renderStatusEditor(statusDraft)
   renderPipelineEditor(pipelineDraft)
+  renderEndpointEditor(endpointDraft)
   renderAppearance()
   for (const id of ['cfg-jira-mode', 'cfg-cal-source', 'cfg-range-mode']) $(id).addEventListener('change', toggleRows)
   for (const id of ['cfg-week-from', 'cfg-week-to']) $(id).addEventListener('change', updateRangeHint)
@@ -501,6 +510,7 @@ function pageForms () {
   }
   pages.status = [pages.status, statusDraft]
   pages.pipeline = [pages.pipeline, pipelineDraft]
+  pages.endpoints = [pages.endpoints, endpointDraft]
   return Object.fromEntries(Object.entries(pages).map(([page, value]) => [page, JSON.stringify(value)]))
 }
 
@@ -672,7 +682,8 @@ async function writeSettings () {
       color: validColor(s.color),
       sortLast: false
     })),
-    pipelines: cleanPipelines(pipelineDraft)
+    pipelines: cleanPipelines(pipelineDraft),
+    aiEndpoints: cleanEndpoints(endpointDraft)
   })
 
   // Neue oder geänderte Pipelines gleich auf die Tickets anwenden (Titel), Kurzanzeigen nachziehen.
@@ -696,9 +707,34 @@ async function writeSettings () {
   loadDrafts()
   renderStatusEditor(statusDraft)
   renderPipelineEditor(pipelineDraft)
+  await renderEndpointEditor(endpointDraft)
   snapshot = currentForm()
 }
 
 export function initSettings (afterSave) {
   onSaved = afterSave
+  // Eine KI hat nach deinem Klick Pipelines oder Automationen geändert (hub-actions.js):
+  // offene Entwürfe nachziehen, sonst schriebe „Speichern“ den alten Stand zurück.
+  window.addEventListener('hub:config', () => {
+    if (!mounted || snapshot === null) return
+    const dirty = dirtyPages()
+    const before = JSON.parse(snapshot)
+    if (!dirty.includes('pipeline')) {
+      const saved = (state.config.pipelines || []).map((p) => ({ ...p, steps: (p.steps || []).map((x) => ({ ...x })), automations: (p.automations || []).map((a) => ({ ...a })) }))
+      pipelineDraft.splice(0, pipelineDraft.length, ...saved)
+      renderPipelineEditor(pipelineDraft)
+      before.pipeline = pageForms().pipeline
+    }
+    if (!dirty.includes('endpoints')) {
+      endpointDraft = endpointDraftFrom(state.config)
+      renderEndpointEditor(endpointDraft).then(() => {
+        const now = JSON.parse(snapshot || '{}')
+        now.endpoints = pageForms().endpoints
+        snapshot = JSON.stringify(now)
+        updateFoot()
+      })
+    }
+    snapshot = JSON.stringify(before)
+    updateFoot()
+  })
 }
