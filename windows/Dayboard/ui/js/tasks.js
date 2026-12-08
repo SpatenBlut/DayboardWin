@@ -9,6 +9,7 @@ import { api } from './api.js'
 import { state, saveConfig, saveTodos, newTodo, normNote, dataChanged, onData } from './state.js'
 import { $, el, icon, fmtTime, startOfDay, addDays } from './util.js'
 import { switchRow } from './settings-parts.js'
+import { t } from './i18n.js'
 
 const TASKS_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-ts" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9d8cff"/><stop offset="1" stop-color="#ff7ac6"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-ts)"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M60 84l14 14 24-28"/><path d="M60 158l14 14 24-28"/><path d="M128 88h68M128 162h68"/></g></svg>'
 const CLOSE_ICON = '<svg width="11" height="11" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>'
@@ -96,7 +97,7 @@ export function todoCheck (todo) {
   btn.type = 'button'
   btn.setAttribute('role', 'checkbox')
   btn.setAttribute('aria-checked', String(!!todo.done))
-  btn.title = todo.done ? 'Wieder öffnen' : 'Erledigt'
+  btn.title = todo.done ? t('Wieder öffnen') : t('Erledigt')
   btn.addEventListener('click', (e) => {
     e.stopPropagation()
     setDone(todo, !todo.done)
@@ -105,10 +106,10 @@ export function todoCheck (todo) {
 }
 
 function aiButton (label) {
-  const btn = el('button', 'btn btn-ghost tasks-ai', run.busy ? 'KI erstellt die Liste …' : label)
+  const btn = el('button', 'btn btn-ghost tasks-ai', run.busy ? t('KI erstellt die Liste …') : label)
   btn.type = 'button'
   btn.disabled = run.busy
-  btn.title = 'Die KI (Modell aus Einstellungen → KI) liest deine offenen Tickets samt Kommentaren, Notizen, Termine und Todos. Ist Claude gewählt, gehen sie an Anthropic. Ist ihr bei einem Ticket unklar, was du gemacht hast, fragt sie dich hier danach.'
+  btn.title = t('Die KI (Modell aus Einstellungen → KI) liest deine offenen Tickets samt Kommentaren, Notizen, Termine und Todos. Ist Claude gewählt, gehen sie an Anthropic. Ist ihr bei einem Ticket unklar, was du gemacht hast, fragt sie dich hier danach.')
   btn.addEventListener('click', (e) => {
     e.stopPropagation()
     generateTasks()
@@ -131,7 +132,7 @@ async function openQuestion (todo) {
 /** Eine offene Lernfrage: Ein Klick öffnet ihren eigenen Chat in der Ticket-KI. */
 function questionOpensChat (node, todo, disabled = false) {
   node.classList.add('tasks-q')
-  node.title = 'Im Chat der Ticket-KI beantworten'
+  node.title = t('Im AI Chat beantworten')
   if (disabled) return
   node.addEventListener('click', (e) => {
     e.stopPropagation()
@@ -143,7 +144,7 @@ function questionOpensChat (node, todo, disabled = false) {
 function ticketLink (key, disabled = false) {
   const link = el('button', 'tasks-key', key)
   link.type = 'button'
-  link.title = 'Ticket öffnen'
+  link.title = t('Ticket öffnen')
   link.disabled = disabled
   link.addEventListener('click', (e) => {
     e.stopPropagation()
@@ -158,7 +159,7 @@ const drafts = new Map()
 /** Zeichen vor einer Aufgabe: ✦ von der KI vorgeschlagen, ? die KI fragt dich etwas. */
 function taskMark (todo) {
   const mark = el('span', 'tasks-mark', todo.ask ? '? ' : '✦ ')
-  mark.title = todo.ask ? 'Die KI möchte von diesem Ticket lernen' : 'Von der KI vorgeschlagen'
+  mark.title = todo.ask ? t('Die KI möchte von diesem Ticket lernen') : t('Von der KI vorgeschlagen')
   return mark
 }
 
@@ -167,8 +168,8 @@ function answerForm (todo) {
   const form = el('form', 'tasks-answer')
   form.autocomplete = 'off'
   const input = el('input')
-  input.placeholder = 'Deine Antwort …  Enter'
-  input.setAttribute('aria-label', `Antwort zu ${todo.ticket}`)
+  input.placeholder = t('Deine Antwort …  Enter')
+  input.setAttribute('aria-label', t('Antwort zu {key}', { key: todo.ticket }))
   input.dataset.ask = todo.id
   input.value = drafts.get(todo.id) || ''
   input.addEventListener('input', () => drafts.set(todo.id, input.value))
@@ -201,8 +202,8 @@ export function tasksPanel (body) {
   const form = el('form', 'dw-todo-add')
   form.autocomplete = 'off'
   const input = el('input')
-  input.placeholder = 'Eigene Aufgabe …  Enter'
-  input.setAttribute('aria-label', 'Eigene Aufgabe')
+  input.placeholder = t('Eigene Aufgabe …  Enter')
+  input.setAttribute('aria-label', t('Eigene Aufgabe'))
   form.appendChild(input)
   const bar = el('div', 'tasks-bar')
   const list = el('div', 'dw-list')
@@ -218,11 +219,11 @@ export function tasksPanel (body) {
   })
 
   const render = () => {
-    bar.replaceChildren(aiButton(state.todos.some((t) => t.ai) ? 'Mit KI neu erstellen' : 'Mit KI erstellen'))
+    bar.replaceChildren(aiButton(state.todos.some((todo) => todo.ai) ? t('Mit KI neu erstellen') : t('Mit KI erstellen')))
     if (run.error) bar.appendChild(el('span', 'tasks-error', run.error))
     const todos = sorted()
     if (!todos.length) {
-      list.replaceChildren(el('p', 'dw-muted', 'Nichts offen.'))
+      list.replaceChildren(el('p', 'dw-muted', t('Nichts offen.')))
       return
     }
     const typing = list.contains(document.activeElement) ? document.activeElement.dataset.ask : null
@@ -238,8 +239,8 @@ export function tasksPanel (body) {
       if (todo.ticket) row.appendChild(ticketLink(todo.ticket))
       const del = el('button', 'dw-btn dw-del')
       del.type = 'button'
-      del.title = 'Löschen'
-      del.setAttribute('aria-label', 'Löschen')
+      del.title = t('Löschen')
+      del.setAttribute('aria-label', t('Löschen'))
       del.appendChild(icon(CLOSE_ICON))
       del.addEventListener('click', () => {
         state.todos = state.todos.filter((t) => t.id !== todo.id)
@@ -276,20 +277,20 @@ function openTasksDialog () {
   const overlay = $('dialog')
   const box = el('div', 'modal tasks-dialog')
   box.setAttribute('role', 'dialog')
-  box.setAttribute('aria-label', 'Deine Aufgaben')
+  box.setAttribute('aria-label', t('Deine Aufgaben'))
   const head = el('div', 'modal-head')
   const close = el('button', 'icon-btn')
   close.type = 'button'
-  close.title = 'Schliessen'
-  close.setAttribute('aria-label', 'Schliessen')
+  close.title = t('Schliessen')
+  close.setAttribute('aria-label', t('Schliessen'))
   close.appendChild(icon(CLOSE_ICON))
   close.addEventListener('click', closeTasksDialog)
-  head.append(el('h2', null, 'Deine Aufgaben'), close)
+  head.append(el('h2', null, t('Deine Aufgaben')), close)
 
   const body = el('div', 'tasks-body')
   const panel = tasksPanel(body)
 
-  const auto = switchRow('tasks-auto', 'Automatisch erstellen (07:00, 12:00, 15:00)', 'Ab diesen Uhrzeiten, solange der HUB läuft. Die KI darf dabei bis zu 5 Fragen am Tag stellen; ein Klick auf eine Frage öffnet ihren Chat in der Ticket-KI. Die lokale KI lädt dafür ihr Modell; ist Claude gewählt, gehen Tickets samt Kommentaren, Notizen und Termine an Anthropic.', !!state.config?.aiTasks?.auto)
+  const auto = switchRow('tasks-auto', t('Automatisch erstellen (07:00, 12:00, 15:00)'), t('Ab diesen Uhrzeiten, solange der HUB läuft. Die KI darf dabei bis zu 5 Fragen am Tag stellen; ein Klick auf eine Frage öffnet sie im AI Chat. Die lokale KI lädt dafür ihr Modell; ist Claude gewählt, gehen Tickets samt Kommentaren, Notizen und Termine an Anthropic.'), !!state.config?.aiTasks?.auto)
   auto.classList.add('tasks-auto')
   auto.querySelector('input').addEventListener('change', (e) => saveConfig({ aiTasks: { ...state.config?.aiTasks, auto: e.target.checked } }))
 
@@ -322,7 +323,7 @@ export function tasksTile (index, size = 'wide', { editing = false } = {}) {
   const head = el('div', 'hub-tile-head')
   head.appendChild(icon(TASKS_ICON))
   const text = el('div', 'hub-tile-text')
-  text.append(el('h3', null, 'Deine Aufgaben'), el('p', null, run.busy ? 'KI erstellt die Liste …' : open.length ? `${open.length} offen` : 'Nichts offen'))
+  text.append(el('h3', null, t('Deine Aufgaben')), el('p', null, run.busy ? t('KI erstellt die Liste …') : open.length ? t('{n} offen', { n: open.length }) : t('Nichts offen')))
   head.appendChild(text)
   node.appendChild(head)
 
@@ -340,14 +341,14 @@ export function tasksTile (index, size = 'wide', { editing = false } = {}) {
   } else if (run.error) {
     node.appendChild(el('p', 'tasks-error', run.error))
   } else if (size !== 'small') {
-    node.appendChild(aiButton('Mit KI erstellen'))
+    node.appendChild(aiButton(t('Mit KI erstellen')))
   }
 
   if (!editing) {
     node.classList.add('clickable')
     node.tabIndex = 0
     node.setAttribute('role', 'button')
-    node.title = 'Öffnen und eigene Aufgaben hinzufügen'
+    node.title = t('Öffnen und eigene Aufgaben hinzufügen')
     node.addEventListener('click', openTasksDialog)
     node.addEventListener('keydown', (e) => {
       if ((e.key === 'Enter' || e.key === ' ') && e.target === node) {

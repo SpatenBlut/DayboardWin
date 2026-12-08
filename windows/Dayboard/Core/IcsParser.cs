@@ -223,7 +223,7 @@ public static partial class IcsParser
                     if (oStart > to || !Overlaps(oStart, oEnd, from)) continue;
                     events.Add(new CalendarEvent(
                         ev.Uid,
-                        o.Summary ?? ev.Summary ?? "(ohne Titel)",
+                        o.Summary ?? ev.Summary ?? L.T("(ohne Titel)"),
                         o.Location ?? ev.Location ?? "",
                         o.Organizer ?? ev.Organizer ?? "",
                         o.Start.AllDay,
@@ -234,7 +234,7 @@ public static partial class IcsParser
 
                 events.Add(new CalendarEvent(
                     ev.Uid ?? "",
-                    ev.Summary ?? "(ohne Titel)",
+                    ev.Summary ?? L.T("(ohne Titel)"),
                     ev.Location ?? "",
                     ev.Organizer ?? "",
                     ev.Start.AllDay,

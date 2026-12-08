@@ -207,7 +207,7 @@ public sealed class MainWindow : Window
         {
             Log.Line($"webview FEHLER: {err.Message}");
             MessageBox.Show(this,
-                "Die Oberfläche (Microsoft Edge WebView2) konnte nicht gestartet werden:\n\n" + err.Message,
+                L.T("Die Oberfläche (Microsoft Edge WebView2) konnte nicht gestartet werden:") + "\n\n" + err.Message,
                 "HUB", MessageBoxButton.OK, MessageBoxImage.Error);
             Close();
             return;

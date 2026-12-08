@@ -74,7 +74,7 @@ public sealed partial class JiraClient
         }
         catch (Exception err)
         {
-            throw new Exception($"Verbindung fehlgeschlagen: {err.Message} (URL erreichbar? VPN aktiv?)");
+            throw new Exception(L.F("Verbindung fehlgeschlagen: {0} (URL erreichbar? VPN aktiv?)", err.Message));
         }
 
         using (response)
@@ -97,7 +97,7 @@ public sealed partial class JiraClient
                 }
 
                 var status = (int)response.StatusCode;
-                var hint = status is 401 or 403 ? " (Token ungültig oder abgelaufen? Siehe Einstellungen)" : "";
+                var hint = status is 401 or 403 ? L.T(" (Token ungültig oder abgelaufen? Siehe Einstellungen)") : "";
                 throw new Exception($"HTTP {status}{hint}: {detail}");
             }
             return string.IsNullOrWhiteSpace(text) ? new JsonObject() : JsonNode.Parse(text) ?? new JsonObject();
@@ -113,7 +113,7 @@ public sealed partial class JiraClient
         return new JsonObject
         {
             ["key"] = key,
-            ["summary"] = f.Str("summary") is { Length: > 0 } s ? s : "(kein Titel)",
+            ["summary"] = f.Str("summary") is { Length: > 0 } s ? s : L.T("(kein Titel)"),
             ["status"] = f.Str("status", "name"),
             ["statusCategory"] = f.Str("status", "statusCategory", "key") is { Length: > 0 } c ? c : "undefined",
             ["priority"] = f.Str("priority", "name"),
@@ -145,7 +145,7 @@ public sealed partial class JiraClient
             if (data.Bool(false, "isLastPage") || values.Count == 0) break;
             start += data.Int(50, "size");
         }
-        throw new Exception($"Kein Service Desk für Projekt {projectKey} gefunden");
+        throw new Exception(L.F("Kein Service Desk für Projekt {0} gefunden", projectKey));
     }
 
     /// <summary>
@@ -216,14 +216,14 @@ public sealed partial class JiraClient
 
     public async Task<List<JsonObject>> FetchIssues()
     {
-        if (_baseUrl.Length == 0) throw new Exception("Keine Jira-URL konfiguriert");
-        if (_token.Length == 0) throw new Exception("Kein Jira-Token hinterlegt – bitte in den Einstellungen setzen");
+        if (_baseUrl.Length == 0) throw new Exception(L.T("Keine Jira-URL konfiguriert"));
+        if (_token.Length == 0) throw new Exception(L.T("Kein Jira-Token hinterlegt – bitte in den Einstellungen setzen"));
 
         var limit = Math.Min(_jira.Int(50, "maxResults"), 100);
 
         if (_jira.Str("mode") != "jql")
         {
-            if (_jira.Str("queueId").Length == 0) throw new Exception("Keine Queue-ID eingetragen – unter Einstellungen → Verbindungen");
+            if (_jira.Str("queueId").Length == 0) throw new Exception(L.T("Keine Queue-ID eingetragen – unter Einstellungen → Verbindungen"));
             var sdId = await ResolveServiceDeskId(ProjectKey);
             var url = $"{_baseUrl}/rest/servicedeskapi/servicedesk/{sdId}/queue/{Uri.EscapeDataString(_jira.Str("queueId"))}/issue?limit={limit}";
             var data = await GetJson(url);
@@ -248,7 +248,7 @@ public sealed partial class JiraClient
     /// </summary>
     public async Task<JsonObject> WeeklyReport()
     {
-        if (_baseUrl.Length == 0 || _token.Length == 0) throw new Exception("Jira nicht verbunden");
+        if (_baseUrl.Length == 0 || _token.Length == 0) throw new Exception(L.T("Jira nicht verbunden"));
         var project = ProjectKey;
         var today = DateTime.Today;
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
@@ -336,8 +336,8 @@ public sealed partial class JiraClient
     public async Task<string> TestConnection()
     {
         if (!Uri.TryCreate(_baseUrl, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http"))
-            throw new Exception("Die Basis-URL ist keine gültige Adresse (https://…).");
-        if (_token.Length == 0) throw new Exception("Kein Token eingetragen.");
+            throw new Exception(L.T("Die Basis-URL ist keine gültige Adresse (https://…)."));
+        if (_token.Length == 0) throw new Exception(L.T("Kein Token eingetragen."));
         var me = await GetJson($"{_baseUrl}/rest/api/2/myself");
         return me.Str("displayName") is { Length: > 0 } name ? name : me.Str("name");
     }

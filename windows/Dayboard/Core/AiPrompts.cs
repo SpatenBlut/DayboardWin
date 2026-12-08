@@ -24,16 +24,14 @@ public static class AiPrompts
         new("summary", "Tickets", "Zusammenfassung", "Fasst ein Ticket für dich zusammen.", TicketAi.SummaryPrompt),
         new("status", "Tickets", "KI-Status", "Wählt deinen eigenen Status. Die Antwort muss das JSON am Ende des Prompts bleiben, sonst meldet der HUB einen Fehler.", LocalAi.StatusPrompt),
         new("tasks", "HUB", "Deine Aufgaben", "Erstellt die Liste im Feld „Deine Aufgaben“. Die Antwort muss das JSON am Ende des Prompts bleiben.", TicketAi.TasksPrompt),
-        new("ticket-ai", "Ticket-KI", "Ticket-KI mit lokalem Modell", "Anweisung für den Chat. Die Regeln für erlaubte Aktionen hängt der HUB immer an.", TicketAi.SystemPrompt),
-        new("ticket-ai-claude", "Ticket-KI", "Ticket-KI mit Claude", "Anweisung für den Chat. Die Regeln für erlaubte Aktionen hängt der HUB immer an.", TicketAi.ClaudePrompt),
-        new("ticket-ai-bridge", "Ticket-KI", "Für Claude kopieren", "Steht am Anfang des kopierten Texts. Die Regeln für erlaubte Aktionen hängt der HUB immer an.", TicketAi.BridgeInstructions),
-        new("automation", "Pipeline", "Automation mit KI", "Anweisung, wenn eine Automation einer Pipeline die Ticket-KI arbeiten lässt. Die Regeln für erlaubte Aktionen (ohne Vorschläge) hängt der HUB immer an.", TicketAi.AutomationPrompt),
+        new("ticket-ai", "AI Chat", "AI Chat mit lokalem Modell", "Anweisung für den Chat. Die Regeln für erlaubte Aktionen hängt der HUB immer an.", TicketAi.SystemPrompt),
+        new("ticket-ai-claude", "AI Chat", "AI Chat mit Claude", "Anweisung für den Chat. Die Regeln für erlaubte Aktionen hängt der HUB immer an.", TicketAi.ClaudePrompt),
+        new("ticket-ai-bridge", "AI Chat", "Für Claude kopieren", "Steht am Anfang des kopierten Texts. Die Regeln für erlaubte Aktionen hängt der HUB immer an.", TicketAi.BridgeInstructions),
+        new("automation", "Pipeline", "Automation mit KI", "Anweisung, wenn eine Automation einer Pipeline den AI Chat arbeiten lässt. Die Regeln für erlaubte Aktionen (ohne Vorschläge) hängt der HUB immer an.", TicketAi.AutomationPrompt),
         new("automation-code", "Pipeline", "KI schreibt Automations-Code", "Schreibt den Code einer Automation oder eines eigenen Endpunkts aus deiner Beschreibung.", TicketAi.CodePrompt),
-        new("chat", "KI-Chat", "KI-Chat lokal", "Gilt, solange im Chat keine eigene Anweisung gesetzt ist.", LocalAi.ChatPrompt),
-        new("chat-cloud", "KI-Chat", "KI-Chat mit Cloud-Modell oder Claude", "Gilt, solange im Chat keine eigene Anweisung gesetzt ist.", LocalAi.CloudPrompt)
     ];
 
-    private static Prompt Find(string id) => All.FirstOrDefault(p => p.Id == id) ?? throw new Exception($"Unbekannter Prompt: {id}");
+    private static Prompt Find(string id) => All.FirstOrDefault(p => p.Id == id) ?? throw new Exception(L.F("Unbekannter Prompt: {0}", id));
 
     /// <summary>Der gültige Text: die eigene Fassung, sonst der Standard.</summary>
     public static string Text(string id)
@@ -53,9 +51,9 @@ public static class AiPrompts
             return (JsonNode?)new JsonObject
             {
                 ["id"] = p.Id,
-                ["group"] = p.Group,
-                ["title"] = p.Title,
-                ["description"] = p.Description,
+                ["group"] = L.T(p.Group),
+                ["title"] = L.T(p.Title),
+                ["description"] = L.T(p.Description),
                 ["text"] = custom ? own : p.Default,
                 ["default"] = p.Default,
                 ["custom"] = custom
@@ -67,7 +65,7 @@ public static class AiPrompts
     public static void Set(string id, string text)
     {
         var prompt = Find(id);
-        if (text.Length > MaxLength) throw new Exception($"Der Prompt ist zu lang (höchstens {MaxLength:N0} Zeichen).");
+        if (text.Length > MaxLength) throw new Exception(L.F("Der Prompt ist zu lang (höchstens {0:N0} Zeichen).", MaxLength));
         var settings = LocalAi.Settings();
         var saved = settings["prompts"] as JsonObject ?? new JsonObject();
         if (text.Trim().Length == 0 || text == prompt.Default) saved.Remove(id);

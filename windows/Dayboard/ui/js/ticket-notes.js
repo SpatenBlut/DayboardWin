@@ -5,6 +5,7 @@
 import { api } from './api.js'
 import { notesOf, addNote, updateNote, removeNote } from './state.js'
 import { el, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
+import { t } from './i18n.js'
 
 // Überleben ein Neuzeichnen des Tickets (Abruf im Hintergrund): Angefangenes bleibt stehen.
 const drafts = new Map() // Schlüssel → Text der neuen Notiz
@@ -14,7 +15,7 @@ const writing = new Set() // Schlüssel, zu denen die KI gerade schreibt
 function noteRow (key, note, paint, changed) {
   const row = el('div', `tt-note-item${note.by === 'ai' ? ' ai' : ''}`)
   const head = el('div', 'tt-note-head')
-  head.appendChild(note.by === 'ai' ? el('span', 'tt-ai-mark', '✦ KI') : el('span', 'tt-note-by', 'Ich'))
+  head.appendChild(note.by === 'ai' ? el('span', 'tt-ai-mark', t('✦ KI')) : el('span', 'tt-note-by', t('Ich')))
   const when = note.at ? new Date(note.at) : null
   if (when && !Number.isNaN(when.getTime())) {
     const time = el('span', 'tt-muted', relativeTime(when))
@@ -27,7 +28,7 @@ function noteRow (key, note, paint, changed) {
     const area = el('textarea', 'tt-note-input')
     area.value = edit.text
     area.rows = 3
-    area.setAttribute('aria-label', 'Notiz bearbeiten')
+    area.setAttribute('aria-label', t('Notiz bearbeiten'))
     area.addEventListener('input', () => { edit.text = area.value })
     const finish = () => {
       editing.delete(key)
@@ -45,10 +46,10 @@ function noteRow (key, note, paint, changed) {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish() }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); abort() }
     })
-    const save = el('button', 'btn btn-primary', 'Speichern')
+    const save = el('button', 'btn btn-primary', t('Speichern'))
     save.type = 'button'
     save.addEventListener('click', finish)
-    const cancel = el('button', 'btn btn-ghost', 'Abbrechen')
+    const cancel = el('button', 'btn btn-ghost', t('Abbrechen'))
     cancel.type = 'button'
     cancel.addEventListener('click', abort)
     const actions = el('div', 'tt-note-actions')
@@ -60,18 +61,18 @@ function noteRow (key, note, paint, changed) {
   }
 
   const tools = el('span', 'tt-note-tools')
-  const change = el('button', 'link-btn', 'Bearbeiten')
+  const change = el('button', 'link-btn', t('Bearbeiten'))
   change.type = 'button'
   change.addEventListener('click', () => {
     editing.set(key, { id: note.id, text: note.text })
     paint()
   })
-  const remove = el('button', 'link-btn', 'Löschen')
+  const remove = el('button', 'link-btn', t('Löschen'))
   remove.type = 'button'
   remove.addEventListener('click', () => {
     if (!remove.classList.contains('confirm')) {
       remove.classList.add('confirm')
-      remove.textContent = 'Wirklich löschen?'
+      remove.textContent = t('Wirklich löschen?')
       return
     }
     removeNote(key, note.id)
@@ -80,7 +81,7 @@ function noteRow (key, note, paint, changed) {
   })
   remove.addEventListener('blur', () => {
     remove.classList.remove('confirm')
-    remove.textContent = 'Löschen'
+    remove.textContent = t('Löschen')
   })
   tools.append(change, remove)
   head.appendChild(tools)
@@ -95,13 +96,13 @@ export function notesSection (key, changed = () => {}) {
   const paint = () => {
     const notes = notesOf(key)
     const head = el('div', 'tt-notes-head')
-    const title = el('h3', null, notes.length ? `Notizen (${notes.length})` : 'Notizen')
+    const title = el('h3', null, notes.length ? t('Notizen ({n})', { n: notes.length }) : t('Notizen'))
     const info = el('span', 'tt-notes-info')
     const write = el('button', 'btn btn-ghost tt-ai-btn')
     write.type = 'button'
-    write.title = 'Die KI (Modell aus Einstellungen → KI) liest das Ticket und schreibt eine Notiz dazu – deine Notizen bleiben unberührt'
+    write.title = t('Die KI (Modell aus Einstellungen → KI) liest das Ticket und schreibt eine Notiz dazu – deine Notizen bleiben unberührt')
     write.disabled = writing.has(key)
-    write.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(writing.has(key) ? ' Schreibt …' : ' KI-Notiz'))
+    write.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' ' + (writing.has(key) ? t('Schreibt …') : t('KI-Notiz'))))
     write.addEventListener('click', async () => {
       writing.add(key)
       paint()
@@ -110,7 +111,7 @@ export function notesSection (key, changed = () => {}) {
         const res = await api.ticketAiNote(key)
         if (!res.ok) throw new Error(res.error)
         if (res.text) addNote(key, res.text, 'ai')
-        else problem = 'Die KI hat nichts geschrieben.'
+        else problem = t('Die KI hat nichts geschrieben.')
         changed()
       } catch (err) {
         problem = err.message
@@ -136,10 +137,10 @@ export function notesSection (key, changed = () => {}) {
     add.autocomplete = 'off'
     const area = el('textarea', 'tt-note-input')
     area.rows = 1
-    area.placeholder = 'Neue Notiz …  (Enter speichert, bleibt nur bei dir)'
-    area.setAttribute('aria-label', 'Neue Notiz')
+    area.placeholder = t('Neue Notiz …  (Enter speichert, bleibt nur bei dir)')
+    area.setAttribute('aria-label', t('Neue Notiz'))
     area.value = drafts.get(key) || ''
-    const save = el('button', 'btn btn-ghost', 'Hinzufügen')
+    const save = el('button', 'btn btn-ghost', t('Hinzufügen'))
     save.type = 'submit'
     const sync = () => {
       save.disabled = !area.value.trim()

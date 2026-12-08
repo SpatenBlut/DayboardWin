@@ -61,7 +61,7 @@ public sealed class Bridge
         JsonNode? id = null;
         try
         {
-            var message = JsonNode.Parse(json) as JsonObject ?? throw new Exception("Ungültige Nachricht");
+            var message = JsonNode.Parse(json) as JsonObject ?? throw new Exception(L.T("Ungültige Nachricht"));
             id = message["id"]?.DeepClone();
             var method = message.Str("method");
             var args = message["args"] as JsonArray ?? new JsonArray();
@@ -101,18 +101,18 @@ public sealed class Bridge
             case "config.get":
                 return ConfigService.Load();
             case "config.set":
-                return ConfigService.Save(Arg(args, 0) as JsonObject ?? throw new Exception("Config fehlt"));
+                return ConfigService.Save(Arg(args, 0) as JsonObject ?? throw new Exception(L.T("Config fehlt")));
 
             case "todos.get":
                 return Store.ReadArray(Store.TodosFile);
             case "todos.set":
-                return Store.TryWrite(Store.TodosFile, Arg(args, 0) as JsonArray ?? throw new Exception("Todos fehlen"), "todos:set");
+                return Store.TryWrite(Store.TodosFile, Arg(args, 0) as JsonArray ?? throw new Exception(L.T("Todos fehlen")), "todos:set");
 
             case "ticketStatus.get":
                 return Store.ReadObject(Store.TicketStatusFile);
             case "ticketStatus.set":
             {
-                var statuses = Arg(args, 0) as JsonObject ?? throw new Exception("Ticket-Status fehlt");
+                var statuses = Arg(args, 0) as JsonObject ?? throw new Exception(L.T("Ticket-Status fehlt"));
                 var result = Store.TryWrite(Store.TicketStatusFile, statuses, "ticketStatus:set");
                 var counts = statuses
                     .GroupBy(kv => kv.Value.Str("status") is { Length: > 0 } s ? s : "ohne")
@@ -273,8 +273,8 @@ public sealed class Bridge
                 // Eigene Modelldatei auf dem PC – wird nur gewählt, nicht kopiert.
                 var dialog = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = "KI-Modell wählen",
-                    Filter = "GGUF-Modell (*.gguf)|*.gguf"
+                    Title = L.T("KI-Modell wählen"),
+                    Filter = L.T("GGUF-Modell (*.gguf)|*.gguf")
                 };
                 if (dialog.ShowDialog(_window) != true) return new JsonObject { ["ok"] = false };
                 try
@@ -293,10 +293,10 @@ public sealed class Bridge
                 // Dateien oder Ordner für den KI-Chat: Nur die Pfade gehen an die Oberfläche, gelesen wird später.
                 if (ArgStr(args, 0) == "folder")
                 {
-                    var folders = new Microsoft.Win32.OpenFolderDialog { Title = "Ordner anhängen", Multiselect = true };
+                    var folders = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Ordner anhängen"), Multiselect = true };
                     return folders.ShowDialog(_window) == true ? ChatPaths.Describe(folders.FolderNames) : new JsonArray();
                 }
-                var files = new Microsoft.Win32.OpenFileDialog { Title = "Dateien anhängen", Multiselect = true };
+                var files = new Microsoft.Win32.OpenFileDialog { Title = L.T("Dateien anhängen"), Multiselect = true };
                 return files.ShowDialog(_window) == true ? ChatPaths.Describe(files.FileNames) : new JsonArray();
             }
 
@@ -306,7 +306,7 @@ public sealed class Bridge
                 if (method.StartsWith(AiModule.Prefix, StringComparison.Ordinal)) return await AiModule.Handle(method, args);
                 if (method.StartsWith(TicketAiModule.Prefix, StringComparison.Ordinal)) return await TicketAiModule.Handle(method, args);
                 if (method.StartsWith(HubApiModule.Prefix, StringComparison.Ordinal)) return await HubApiModule.Handle(method, args);
-                throw new Exception($"Unbekannte Funktion: {method}");
+                throw new Exception(L.F("Unbekannte Funktion: {0}", method));
         }
     }
 
@@ -364,7 +364,7 @@ public sealed class Bridge
                 || !DateTime.TryParse(toIso, null, System.Globalization.DateTimeStyles.RoundtripKind, out var to)
                 || to <= from || (to - from).TotalDays > 42)
             {
-                throw new Exception("Ungültiger Zeitraum");
+                throw new Exception(L.T("Ungültiger Zeitraum"));
             }
             var items = await Calendar.FetchRange(ConfigService.Load(), from.ToLocalTime(), to.ToLocalTime());
             return new JsonObject

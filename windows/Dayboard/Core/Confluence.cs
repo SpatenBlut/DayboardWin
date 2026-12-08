@@ -24,7 +24,7 @@ public sealed class ConfluenceClient
         _baseUrl = baseUrl.Trim().TrimEnd('/');
         _token = token.Trim();
         if (!Uri.TryCreate(_baseUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
-            throw new Exception("Keine gültige Confluence-Adresse");
+            throw new Exception(L.T("Keine gültige Confluence-Adresse"));
     }
 
     private static HttpClient CreateHttp()
@@ -56,7 +56,7 @@ public sealed class ConfluenceClient
         }
         catch (Exception err) when (err is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            throw new Exception($"Verbindung fehlgeschlagen: {err.Message} (URL erreichbar? VPN aktiv?)");
+            throw new Exception(L.F("Verbindung fehlgeschlagen: {0} (URL erreichbar? VPN aktiv?)", err.Message));
         }
         using (response)
         {
@@ -64,7 +64,7 @@ public sealed class ConfluenceClient
             if (!response.IsSuccessStatusCode)
             {
                 var status = (int)response.StatusCode;
-                var hint = status is 401 or 403 ? " (Token ungültig oder abgelaufen?)" : "";
+                var hint = status is 401 or 403 ? L.T(" (Token ungültig oder abgelaufen?)") : "";
                 throw new Exception($"Confluence: HTTP {status}{hint}");
             }
             // Anmeldeseite statt JSON: Token greift nicht oder ein SSO steht davor.
@@ -74,7 +74,7 @@ public sealed class ConfluenceClient
             }
             catch (System.Text.Json.JsonException)
             {
-                throw new Exception("Confluence hat kein JSON geliefert – Adresse und Token prüfen.");
+                throw new Exception(L.T("Confluence hat kein JSON geliefert – Adresse und Token prüfen."));
             }
         }
     }
@@ -116,7 +116,7 @@ public sealed class ConfluenceClient
     /// <summary>Inhalt einer Seite als lesbarer Text.</summary>
     public async Task<string> PageText(string id, CancellationToken ct)
     {
-        if (!id.All(char.IsAsciiLetterOrDigit)) throw new Exception("Ungültige Seiten-ID");
+        if (!id.All(char.IsAsciiLetterOrDigit)) throw new Exception(L.T("Ungültige Seiten-ID"));
         var page = await Get($"/rest/api/content/{id}?expand=body.storage", ct);
         return ConfluenceText.Plain(page.Str("body", "storage", "value"));
     }

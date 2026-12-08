@@ -3,10 +3,11 @@
 
 import { api } from './api.js'
 import { el } from './util.js'
+import { t, locale } from './i18n.js'
 
 /* ------------------------------------------------------------- format */
 
-export const num = (n, digits = 0) => Number(n || 0).toLocaleString('de-CH', { maximumFractionDigits: digits, minimumFractionDigits: digits })
+export const num = (n, digits = 0) => Number(n || 0).toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: digits })
 export const tps = (n) => num(n, n >= 100 ? 0 : 1)
 
 export function ms (value) {
@@ -137,12 +138,12 @@ function codeBlock (code, lang) {
   return pre
 }
 
-function copyButton (text, label = 'Kopieren') {
+function copyButton (text, label = t('Kopieren')) {
   const btn = el('button', 'ac-copy', label)
   btn.type = 'button'
   btn.addEventListener('click', async () => {
     await api.copy(text())
-    btn.textContent = 'Kopiert'
+    btn.textContent = t('Kopiert')
     setTimeout(() => { btn.textContent = label }, 1200)
   })
   return btn
@@ -161,28 +162,28 @@ export function metaRow (msg, live) {
   const row = el('div', 'ac-meta')
   if (live) {
     if (live.tokens) {
-      row.appendChild(chip(`${tps(liveTps(live))} Tok./s`, 'Tempo der Antwort', 'speed'))
-      row.appendChild(chip(`${num(live.tokens)} Tokens`, 'Bisher erzeugt (inkl. Denken)'))
+      row.appendChild(chip(t('{n} Tok./s', { n: tps(liveTps(live)) }), t('Tempo der Antwort'), 'speed'))
+      row.appendChild(chip(t('{n} Tokens', { n: num(live.tokens) }), t('Bisher erzeugt (inkl. Denken)')))
     }
-    row.appendChild(chip(ms(Date.now() - live.sentAt), 'Seit dem Absenden'))
+    row.appendChild(chip(ms(Date.now() - live.sentAt), t('Seit dem Absenden')))
     return row
   }
   const s = msg.stats
   if (!s) return row
-  if (s.genTps) row.appendChild(chip(`${tps(s.genTps)} Tok./s`, `Erzeugen: ${num(s.genTokens)} Tokens in ${ms(s.genMs)}`, 'speed'))
-  if (s.genTokens != null) row.appendChild(chip(`${num(s.genTokens)} Tokens`, 'Erzeugte Tokens (inkl. Denken)'))
-  if (s.thinkMs != null) row.appendChild(chip(`Denken ${ms(s.thinkMs)}${s.thinkTokens ? ` · ${num(s.thinkTokens)} Tok.` : ''}`, 'Wie lange das Modell vor der Antwort überlegt hat', 'think'))
-  if (s.ttftMs != null) row.appendChild(chip(`Erstes Token ${ms(s.ttftMs)}`, 'Zeit vom Absenden bis zum ersten Zeichen (Verlauf lesen inkl.)'))
-  if (s.totalMs != null) row.appendChild(chip(`Gesamt ${ms(s.totalMs)}`, 'Vom Absenden bis zum letzten Zeichen'))
-  if (s.bridge) row.appendChild(chip('Claude · von Hand', 'Im Claude-Chat deines Firmenkontos beantwortet und hier eingefügt'))
+  if (s.genTps) row.appendChild(chip(t('{n} Tok./s', { n: tps(s.genTps) }), t('Erzeugen: {n} Tokens in {time}', { n: num(s.genTokens), time: ms(s.genMs) }), 'speed'))
+  if (s.genTokens != null) row.appendChild(chip(t('{n} Tokens', { n: num(s.genTokens) }), t('Erzeugte Tokens (inkl. Denken)')))
+  if (s.thinkMs != null) row.appendChild(chip(`${t('Denken {time}', { time: ms(s.thinkMs) })}${s.thinkTokens ? ` · ${t('{n} Tok.', { n: num(s.thinkTokens) })}` : ''}`, t('Wie lange das Modell vor der Antwort überlegt hat'), 'think'))
+  if (s.ttftMs != null) row.appendChild(chip(t('Erstes Token {time}', { time: ms(s.ttftMs) }), t('Zeit vom Absenden bis zum ersten Zeichen (Verlauf lesen inkl.)')))
+  if (s.totalMs != null) row.appendChild(chip(t('Gesamt {time}', { time: ms(s.totalMs) }), t('Vom Absenden bis zum letzten Zeichen')))
+  if (s.bridge) row.appendChild(chip(t('Claude · von Hand'), t('Im Claude-Chat deines Firmenkontos beantwortet und hier eingefügt')))
   if (s.promptTokens != null) {
-    const cached = s.cachedTokens ? ` · ${num(s.cachedTokens)} aus dem Zwischenspeicher` : ''
-    row.appendChild(chip(`Gelesen ${num(s.promptTokens)} Tok.${s.promptTps ? ` · ${tps(s.promptTps)}/s` : ''}`, `Neu verarbeiteter Verlauf (Prompt)${cached}`))
+    const cached = s.cachedTokens ? ` · ${t('{n} aus dem Zwischenspeicher', { n: num(s.cachedTokens) })}` : ''
+    row.appendChild(chip(`${t('Gelesen {n} Tok.', { n: num(s.promptTokens) })}${s.promptTps ? ` · ${tps(s.promptTps)}/s` : ''}`, `${t('Neu verarbeiteter Verlauf (Prompt)')}${cached}`))
   }
-  if (s.loadMs != null) row.appendChild(chip(`Modell geladen ${ms(s.loadMs)}`, 'Das Modell war nicht im Speicher und wurde zuerst geladen', 'load'))
-  if (s.cloud) row.appendChild(chip(s.model || 'Cloud', `Über ${s.cloud} beantwortet – Tempo inkl. Netz`))
-  if (s.stopped) row.appendChild(chip('abgebrochen', null, 'warn'))
-  if (s.finish === 'length') row.appendChild(chip('Kontext voll – gekürzt', 'Für längere Antworten einen neuen Chat beginnen', 'warn'))
+  if (s.loadMs != null) row.appendChild(chip(t('Modell geladen {time}', { time: ms(s.loadMs) }), t('Das Modell war nicht im Speicher und wurde zuerst geladen'), 'load'))
+  if (s.cloud) row.appendChild(chip(s.model || 'Cloud', t('Über {provider} beantwortet – Tempo inkl. Netz', { provider: s.cloud })))
+  if (s.stopped) row.appendChild(chip(t('abgebrochen'), null, 'warn'))
+  if (s.finish === 'length') row.appendChild(chip(t('Kontext voll – gekürzt'), t('Für längere Antworten einen neuen Chat beginnen'), 'warn'))
   if (msg.content) row.appendChild(copyButton(() => msg.content))
   return row
 }

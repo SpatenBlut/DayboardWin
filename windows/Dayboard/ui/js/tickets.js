@@ -4,6 +4,7 @@ import { api } from './api.js'
 import { entryOf, statusDef } from './state.js'
 import { el, icon, ICONS, fmtShortDate, fmtTime, validColor } from './util.js'
 import { openStatusMenu } from './ticket-status-menu.js'
+import { t } from './i18n.js'
 
 /* --------------------------------------------------------------- öffnen */
 
@@ -44,18 +45,18 @@ export function statusChip (issue, onChange) {
       const when = auto.at ? new Date(auto.at) : null
       const at = when && !Number.isNaN(when.getTime()) ? ` (${fmtShortDate(when)} ${fmtTime(when)})` : ''
       chip.title += auto.ai
-        ? `\nVon der KI gesetzt${at}${auto.reason ? `: ${auto.reason}` : ''}`
-        : `\nAutomatisch gesetzt: ${auto.by ? `${auto.by} hat geschrieben` : 'du hast geantwortet'}${at}`
+        ? '\n' + t('Von der KI gesetzt{at}', { at }) + (auto.reason ? `: ${auto.reason}` : '')
+        : '\n' + t('Automatisch gesetzt: {who}{at}', { who: auto.by ? t('{name} hat geschrieben', { name: auto.by }) : t('du hast geantwortet'), at })
       chip.classList.add('auto')
     }
   } else if (own) {
     chip.classList.add('unknown')
     chip.textContent = '?'
-    chip.title = 'Status wurde in den Einstellungen entfernt – neu wählen'
+    chip.title = t('Status wurde in den Einstellungen entfernt – neu wählen')
   } else {
     chip.classList.add('add')
     chip.appendChild(icon(entryOf(issue.key).note ? ICONS.bubble : ICONS.plus))
-    chip.title = 'Eigenen Status oder Kommentar setzen'
+    chip.title = t('Eigenen Status oder Kommentar setzen')
   }
 
   chip.addEventListener('click', (e) => {

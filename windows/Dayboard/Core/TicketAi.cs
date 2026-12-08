@@ -53,7 +53,7 @@ public static partial class TicketAi
 
     // Englisch wie die übrigen Prompts (LocalAi): kleine Modelle halten sich so besser daran.
     internal const string SystemPrompt =
-        "You are the Ticket-KI of an IT service desk agent and run completely locally on the agent's PC. " + DeviceFacts +
+        "You are the AI Chat of an IT service desk agent and run completely locally on the agent's PC. " + DeviceFacts +
         "Always answer in the language of the agent's last message; in German use Swiss spelling (ss instead of ß). Use Markdown sparingly.\n" +
         AnswerRules;
 
@@ -88,7 +88,7 @@ public static partial class TicketAi
     {
         var lastMessage = history.LastOrDefault(m => m.Str("role") == "user");
         var last = lastMessage.Str("content");
-        if (last.Trim().Length == 0 && ChatImages.Of(lastMessage).Count == 0 && ChatPaths.Of(lastMessage).Count == 0) throw new Exception("Keine Frage zum Beantworten.");
+        if (last.Trim().Length == 0 && ChatImages.Of(lastMessage).Count == 0 && ChatPaths.Of(lastMessage).Count == 0) throw new Exception(L.T("Keine Frage zum Beantworten."));
 
         // Automationen (client „auto“) laufen neben dem Chat und brechen ihn nicht ab.
         var client = options.Str("client") == HubEndpoints.Auto ? HubEndpoints.Auto : HubEndpoints.Ticket;
@@ -520,7 +520,7 @@ public static partial class TicketAi
         // Zählt die Zeile ANSWER; fehlt sie, das letzte YES/NO der Antwort.
         var line = Regex.Match(answer, @"ANSWER\s*:\s*(YES|NO|JA|NEIN)\b", RegexOptions.IgnoreCase);
         var word = line.Success ? line.Groups[1].Value : Regex.Matches(answer, @"\b(YES|NO|JA|NEIN)\b", RegexOptions.IgnoreCase).LastOrDefault()?.Value;
-        if (word is null) throw new Exception($"Keine klare Antwort der KI zu {key}.");
+        if (word is null) throw new Exception(L.F("Keine klare Antwort der KI zu {0}.", key));
         var yes = word.ToUpperInvariant() is "YES" or "JA";
         Log.Line($"ki notebook-antrag {key}: {(yes ? "ja" : "nein")} – {TicketMemory.Cut(answer.Replace('\n', ' '), 160)}");
         return yes;

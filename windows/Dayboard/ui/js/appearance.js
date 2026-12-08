@@ -7,25 +7,26 @@ import { api } from './api.js'
 import { backdropOf, setBackdrop } from './backdrop.js'
 import { setLiquidGlass } from './liquidglass.js'
 import { setViceWall } from './vice-wall.js'
+import { t } from './i18n.js'
 
 const CACHE_KEY = 'dayboard.appearance'
 
 /** colors: Hintergrund, Fläche, Akzent, zweiter Akzent – für die Vorschau; image: Hintergrundbild des Themes. */
 export const THEMES = [
-  { id: 'midnight', label: 'Mitternacht', colors: ['#0e0f13', '#262b37', '#5b8cff', '#7a5bff'] },
-  { id: 'pink', label: 'Grau × Pink', colors: ['#111113', '#26262b', '#ff5fa2', '#b36bff'] },
-  { id: 'mint', label: 'Graphit × Mint', colors: ['#0f1112', '#242829', '#3ddc97', '#2bb5c9'] },
-  { id: 'violet', label: 'Lila Nacht', colors: ['#100e17', '#272236', '#a78bfa', '#f472b6'] },
+  { id: 'midnight', label: t('Mitternacht'), colors: ['#0e0f13', '#262b37', '#5b8cff', '#7a5bff'] },
+  { id: 'pink', label: t('Grau × Pink'), colors: ['#111113', '#26262b', '#ff5fa2', '#b36bff'] },
+  { id: 'mint', label: t('Graphit × Mint'), colors: ['#0f1112', '#242829', '#3ddc97', '#2bb5c9'] },
+  { id: 'violet', label: t('Lila Nacht'), colors: ['#100e17', '#272236', '#a78bfa', '#f472b6'] },
   { id: 'nord', label: 'Nord', colors: ['#1d222b', '#2f3644', '#88c0d0', '#b48ead'] },
-  { id: 'copper', label: 'Kupfer', colors: ['#12100e', '#2a2420', '#ff8a4c', '#f6c453'] },
+  { id: 'copper', label: t('Kupfer'), colors: ['#12100e', '#2a2420', '#ff8a4c', '#f6c453'] },
   { id: 'vice', label: 'Vice', colors: ['#2b2150', '#4e387e', '#ff6fb0', '#ffb36b'], image: 'img/vice/5.jpg' }
 ]
 
 // Der erste Stil ist der Standard: Wer früher „Standard“ oder „Flach“ gewählt hatte, landet hier.
 export const STYLES = [
-  { id: 'compact', label: 'Kompakt', desc: 'Dunkle Flächen mit weichen Schatten, dicht gesetzt – mehr Tickets auf einen Blick.' },
-  { id: 'glass', label: 'Apple Glass', desc: 'Liquid Glass wie bei macOS: Acrylglas hinter dem Fenster, schwebende Glaskapseln mit Lichtbrechung, runde Ecken.' },
-  { id: 'fluent', label: 'Fluent', desc: 'Wie Windows 11: ruhige Flächen mit feinen Kanten, kleine Rundungen, Auswahl mit kurzem Akzentstrich.' }
+  { id: 'compact', label: t('Kompakt'), desc: t('Dunkle Flächen mit weichen Schatten, dicht gesetzt – mehr Tickets auf einen Blick.') },
+  { id: 'glass', label: 'Apple Glass', desc: t('Liquid Glass wie bei macOS: Acrylglas hinter dem Fenster, schwebende Glaskapseln mit Lichtbrechung, runde Ecken.') },
+  { id: 'fluent', label: 'Fluent', desc: t('Wie Windows 11: ruhige Flächen mit feinen Kanten, kleine Rundungen, Auswahl mit kurzem Akzentstrich.') }
 ]
 
 export const themeOf = (cfg) => (THEMES.some((t) => t.id === cfg?.theme) ? cfg.theme : 'midnight')

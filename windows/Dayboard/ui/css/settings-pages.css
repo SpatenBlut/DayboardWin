@@ -399,7 +399,7 @@
 .ep-rules { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .ep-rules li + li { margin-top: 3px; }
 .ep-table { display: flex; flex-direction: column; margin-top: 6px; }
-.ep-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 92px); align-items: center; min-height: 30px; padding: 2px 6px; border-radius: 8px; }
+.ep-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, 110px); align-items: center; min-height: 30px; padding: 2px 6px; border-radius: 8px; }
 .ep-row:not(.ep-head):hover { background: color-mix(in srgb, var(--panel-3) 50%, transparent); }
 .ep-head { position: sticky; top: 0; z-index: 1; min-height: 28px; font-size: 10.5px; font-weight: 650; letter-spacing: 0.5px; text-transform: uppercase; color: var(--faint); background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(12px); }
 .ep-name { min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }

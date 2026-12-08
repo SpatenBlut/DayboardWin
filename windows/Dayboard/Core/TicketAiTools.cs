@@ -144,7 +144,7 @@ public static partial class TicketAi
         var list = ActionItems(body);
         if (list.Count == 0)
         {
-            if (body.Trim() is not ("" or "[]")) into.Rejected.Add("Die KI hat eine Aktion unlesbar geschrieben.");
+            if (body.Trim() is not ("" or "[]")) into.Rejected.Add(L.T("Die KI hat eine Aktion unlesbar geschrieben."));
             return;
         }
         var config = ConfigService.Load();
@@ -156,33 +156,33 @@ public static partial class TicketAi
             {
                 if (type == "read")
                 {
-                    if (!reads) throw new Exception("Über die Zwischenablage kann die KI nichts nachlesen.");
+                    if (!reads) throw new Exception(L.T("Über die Zwischenablage kann die KI nichts nachlesen."));
                     if (!HubEndpoints.Enabled(client, HubEndpoints.ReadId(item.Str("what")), config))
-                        throw new Exception($"Lesen „{item.Str("what")}“ ist ausgeschaltet (Einstellungen → KI-Endpunkte).");
+                        throw new Exception(L.F("Lesen „{0}“ ist ausgeschaltet (Einstellungen → KI-Endpunkte).", item.Str("what")));
                     if (into.Reads.Count < MaxReadsPerRound) into.Reads.Add((JsonObject)item.DeepClone());
                 }
                 else if (into.Actions.Count + into.Proposals.Count + into.Vault.Count >= MaxActions)
                 {
-                    throw new Exception("Zu viele Aktionen auf einmal.");
+                    throw new Exception(L.T("Zu viele Aktionen auf einmal."));
                 }
                 else if (HubEndpoints.Custom(client, type, config) is { } custom)
                 {
                     var action = CustomAction(custom, item);
                     if (!custom.Bool(false, "confirm")) into.Actions.Add(action);
-                    else if (client == HubEndpoints.Auto) throw new Exception($"Der Endpunkt „{type}“ braucht eine Bestätigung – in einer Automation geht das nicht.");
+                    else if (client == HubEndpoints.Auto) throw new Exception(L.F("Der Endpunkt „{0}“ braucht eine Bestätigung – in einer Automation geht das nicht.", type));
                     else into.Proposals.Add(ProposeCustom(custom, action));
                 }
                 else if (HubEndpoints.Find(type) is not { } endpoint || type.StartsWith("read.", StringComparison.Ordinal))
                 {
                     throw new Exception(HubEndpoints.CustomNames(config).Contains(type)
-                        ? $"Der eigene Endpunkt „{type}“ ist ausgeschaltet (Einstellungen → KI-Endpunkte)."
-                        : $"Die Aktion „{type}“ gibt es nicht.");
+                        ? L.F("Der eigene Endpunkt „{0}“ ist ausgeschaltet (Einstellungen → KI-Endpunkte).", type)
+                        : L.F("Die Aktion „{0}“ gibt es nicht.", type));
                 }
                 else if (!HubEndpoints.Enabled(client, type, config))
                 {
                     throw new Exception(endpoint.Kind == "proposal" && client == HubEndpoints.Auto
-                        ? $"„{type}“ braucht eine Bestätigung – in einer Automation geht das nicht."
-                        : $"Der Endpunkt „{type}“ ist ausgeschaltet (Einstellungen → KI-Endpunkte).");
+                        ? L.F("„{0}“ braucht eine Bestätigung – in einer Automation geht das nicht.", type)
+                        : L.F("Der Endpunkt „{0}“ ist ausgeschaltet (Einstellungen → KI-Endpunkte).", type));
                 }
                 else if (endpoint.Kind == "vault")
                 {
@@ -194,7 +194,7 @@ public static partial class TicketAi
                 }
                 else
                 {
-                    into.Actions.Add(Validate(item, tickets, statuses) ?? throw new Exception($"Aktion „{type}“ passt nicht zu diesem Chat."));
+                    into.Actions.Add(Validate(item, tickets, statuses) ?? throw new Exception(L.F("Aktion „{0}“ passt nicht zu diesem Chat.", type)));
                 }
             }
             catch (Exception err)
@@ -212,11 +212,11 @@ public static partial class TicketAi
         var path = item.Str("path").Trim().Replace('\\', '/');
         TicketVault.Resolve(path, aiOnly: true);
         if (path.StartsWith(TicketVault.TicketsFolder + "/", StringComparison.OrdinalIgnoreCase))
-            throw new Exception($"Die Verläufe unter {TicketVault.TicketsFolder} schreibt der HUB.");
+            throw new Exception(L.F("Die Verläufe unter {0} schreibt der HUB.", TicketVault.TicketsFolder));
         var action = new JsonObject { ["type"] = item.Str("type"), ["path"] = path };
         if (item.Str("type") == "vault_write")
         {
-            if (item.Str("text").Trim().Length == 0) throw new Exception($"Die Notiz {path} ist leer.");
+            if (item.Str("text").Trim().Length == 0) throw new Exception(L.F("Die Notiz {0} ist leer.", path));
             action["text"] = item.Str("text");
             action["append"] = item.Str("mode") != "replace";
         }
@@ -232,8 +232,8 @@ public static partial class TicketAi
             try
             {
                 var append = action.Bool(true, "append");
-                if (action.Str("type") == "vault_delete") done.Add($"Notiz {TicketVault.DeleteAi(action.Str("path"))} gelöscht");
-                else done.Add($"Notiz {TicketVault.WriteAi(action.Str("path"), action.Str("text"), append)} {(append ? "ergänzt" : "geschrieben")}");
+                if (action.Str("type") == "vault_delete") done.Add(L.F("Notiz {0} gelöscht", TicketVault.DeleteAi(action.Str("path"))));
+                else done.Add(L.F(append ? "Notiz {0} ergänzt" : "Notiz {0} geschrieben", TicketVault.WriteAi(action.Str("path"), action.Str("text"), append)));
             }
             catch (Exception err)
             {
@@ -249,7 +249,7 @@ public static partial class TicketAi
     public static string Remember(string text)
     {
         var line = Clean(text.Replace("\r", "").Replace("\n", " "), 600);
-        if (line.Length == 0) throw new Exception("Was soll sich die KI merken?");
+        if (line.Length == 0) throw new Exception(L.T("Was soll sich die KI merken?"));
         return TicketVault.WriteAi(TicketVault.MemoryNote, $"- {DateTime.Now:yyyy-MM-dd} {line}", append: true);
     }
 
@@ -257,20 +257,20 @@ public static partial class TicketAi
 
     private static string ReadLabel(JsonNode? read) => read.Str("what") switch
     {
-        "computer" => "Computerdaten",
-        "settings" => "Einstellungen",
-        "prompts" or "prompt" => "System-Prompts",
-        "models" => "KI-Modelle",
+        "computer" => L.T("Computerdaten"),
+        "settings" => L.T("Einstellungen"),
+        "prompts" or "prompt" => L.T("System-Prompts"),
+        "models" => L.T("KI-Modelle"),
         "hf_search" or "hf_files" => "Hugging Face",
         "ticket" => $"Ticket {read.Str("ticket").Trim().ToUpperInvariant()}",
-        "docs" => "Dokumentation",
+        "docs" => L.T("Dokumentation"),
         "web" => $"Web: {read.Str("query").Trim()}",
-        "webpage" => "Webseite",
+        "webpage" => L.T("Webseite"),
         "vault" => read.Str("path").Trim().Length > 0 ? $"Vault: {read.Str("path").Trim()}" : "Vault",
-        "calendar" => "Termine",
-        "notifications" => "Benachrichtigungen",
+        "calendar" => L.T("Termine"),
+        "notifications" => L.T("Benachrichtigungen"),
         "pipelines" => "Pipelines",
-        _ => "HUB-Daten"
+        _ => L.T("HUB-Daten")
     };
 
     /// <summary>Lesewünsche ausführen. Ein Fehler betrifft nur den einen Wunsch und geht als Text ans Modell.</summary>
@@ -365,13 +365,11 @@ public static partial class TicketAi
     private static readonly Dictionary<string, string> AiSettings = new()
     {
         ["ticketModel"] = "Modell der Ticket-Funktionen (claude/…, leer = lokal)",
-        ["chatModel"] = "Modell des KI-Chats",
         ["engine"] = "Lokale Engine (llama oder strata)",
         ["strataModel"] = "Grösse des Strata-Modells",
         ["ctx"] = "Kontext in Tokens (0 = automatisch)",
         ["idle"] = "Minuten bis zum Entladen (0 = nie)",
         ["temperature"] = "Temperatur (0–2)",
-        ["system"] = "Eigene Anweisung im KI-Chat",
         ["ticketEffort"] = "Denkstufe von Claude (low, medium, high, xhigh, max)",
         ["ticketThink"] = "Denken lokaler Modelle (auto, on, off)"
     };
@@ -430,7 +428,7 @@ public static partial class TicketAi
     private static string ShowValue(JsonNode? value)
     {
         var text = value is JsonValue v && v.TryGetValue<string>(out var s) ? s : Json(value);
-        return text.Length == 0 ? "(leer)" : TicketMemory.Cut(text, 600);
+        return text.Length == 0 ? L.T("(leer)") : TicketMemory.Cut(text, 600);
     }
 
     private static string KindOf(JsonNode? node) => node?.GetValueKind() switch
@@ -443,21 +441,21 @@ public static partial class TicketAi
     /// <summary>Prüft einen Vorschlag zu einer Einstellung und liefert die Zeilen für die Karte.</summary>
     private static (string Title, string Detail) DescribeSetting(string path, JsonNode? value)
     {
-        if (value is null) throw new Exception($"Für {path} fehlt der neue Wert.");
+        if (value is null) throw new Exception(L.F("Für {0} fehlt der neue Wert.", path));
         if (path.StartsWith("ai.", StringComparison.Ordinal))
         {
             var name = path[3..];
-            if (!AiSettings.TryGetValue(name, out var label)) throw new Exception($"Die Einstellung {path} kann die KI nicht ändern.");
-            return ($"Einstellung ändern: {label}", $"{ShowValue(AiSettingValue(LocalAi.Settings(), name))} → {ShowValue(value)}");
+            if (!AiSettings.TryGetValue(name, out var label)) throw new Exception(L.F("Die Einstellung {0} kann die KI nicht ändern.", path));
+            return (L.F("Einstellung ändern: {0}", L.T(label)), $"{ShowValue(AiSettingValue(LocalAi.Settings(), name))} → {ShowValue(value)}");
         }
 
         var parts = path.Split('.');
         if (LockedPaths.Contains(path) || parts.Any(p => SecretNameRx().IsMatch(p) || p.Equals("tokenEnc", StringComparison.OrdinalIgnoreCase)))
-            throw new Exception($"Die Einstellung {path} kann die KI nicht ändern (Zugangsdaten und Server-Adressen bleiben bei dir).");
+            throw new Exception(L.F("Die Einstellung {0} kann die KI nicht ändern (Zugangsdaten und Server-Adressen bleiben bei dir).", path));
         var current = ConfigService.Load().At(parts);
-        if (current is null) throw new Exception($"Die Einstellung {path} gibt es nicht.");
-        if (KindOf(current) != KindOf(value)) throw new Exception($"Der Wert für {path} hat den falschen Typ.");
-        return ($"Einstellung ändern: {path}", $"{ShowValue(current)} → {ShowValue(value)}");
+        if (current is null) throw new Exception(L.F("Die Einstellung {0} gibt es nicht.", path));
+        if (KindOf(current) != KindOf(value)) throw new Exception(L.F("Der Wert für {0} hat den falschen Typ.", path));
+        return (L.F("Einstellung ändern: {0}", path), $"{ShowValue(current)} → {ShowValue(value)}");
     }
 
     private static void ApplyAiSetting(string name, JsonNode? value)
@@ -466,9 +464,8 @@ public static partial class TicketAi
         switch (name)
         {
             case "ticketModel": ClaudeCli.SetTicketModel(text); break;
-            case "chatModel": CloudAi.SetChatModel(text); break;
             case "engine": LocalAi.SetEngine(text); break;
-            case "ctx": LocalAi.SetContext(value.Int(-1) is >= 0 and var tokens ? tokens : throw new Exception("Ungültiger Kontext.")); break;
+            case "ctx": LocalAi.SetContext(value.Int(-1) is >= 0 and var tokens ? tokens : throw new Exception(L.T("Ungültiger Kontext."))); break;
             case "strataModel": LocalAi.SetStrataOptions(new JsonObject { ["model"] = text }); break;
             default: LocalAi.SetOptions(new JsonObject { [name] = value?.DeepClone() }); break;
         }
@@ -483,18 +480,18 @@ public static partial class TicketAi
     private static JsonObject Propose(JsonNode item, HashSet<string> tickets)
     {
         var action = new JsonObject { ["type"] = item.Str("type") };
-        var card = new JsonObject { ["id"] = Guid.NewGuid().ToString("N"), ["type"] = item.Str("type"), ["confirm"] = "Ausführen" };
+        var card = new JsonObject { ["id"] = Guid.NewGuid().ToString("N"), ["type"] = item.Str("type"), ["confirm"] = L.T("Ausführen") };
         switch (item.Str("type"))
         {
             case "comment":
             {
                 var ticket = item.Str("ticket").Trim().ToUpperInvariant();
-                if (!JiraClient.IsIssueKey(ticket) || !tickets.Contains(ticket)) throw new Exception($"Das Ticket {ticket} ist in diesem Chat nicht bekannt.");
+                if (!JiraClient.IsIssueKey(ticket) || !tickets.Contains(ticket)) throw new Exception(L.F("Das Ticket {0} ist in diesem Chat nicht bekannt.", ticket));
                 var text = item.Str("text").Trim();
-                if (text.Length == 0) throw new Exception($"Der Kommentar zu {ticket} ist leer.");
-                if (text.Length > MaxCommentLength) throw new Exception($"Der Kommentar zu {ticket} ist zu lang.");
+                if (text.Length == 0) throw new Exception(L.F("Der Kommentar zu {0} ist leer.", ticket));
+                if (text.Length > MaxCommentLength) throw new Exception(L.F("Der Kommentar zu {0} ist zu lang.", ticket));
                 action["ticket"] = ticket;
-                card["title"] = $"Antwort in {ticket}";
+                card["title"] = L.F("Antwort in {0}", ticket);
                 card["ticket"] = ticket;
                 card["text"] = text;
                 card["editable"] = true;
@@ -514,23 +511,23 @@ public static partial class TicketAi
             case "prompt":
             {
                 var id = item.Str("id").Trim();
-                var prompt = AiPrompts.List().FirstOrDefault(p => p.Str("id") == id) ?? throw new Exception($"Den System-Prompt {id} gibt es nicht.");
+                var prompt = AiPrompts.List().FirstOrDefault(p => p.Str("id") == id) ?? throw new Exception(L.F("Den System-Prompt {0} gibt es nicht.", id));
                 var text = item.Str("text");
                 action["id"] = id;
-                card["title"] = text.Trim().Length == 0 ? $"System-Prompt zurücksetzen: {prompt.Str("title")}" : $"System-Prompt ändern: {prompt.Str("title")}";
+                card["title"] = text.Trim().Length == 0 ? L.F("System-Prompt zurücksetzen: {0}", prompt.Str("title")) : L.F("System-Prompt ändern: {0}", prompt.Str("title"));
                 card["text"] = text;
                 card["editable"] = true;
-                card["confirm"] = "Speichern";
+                card["confirm"] = L.T("Speichern");
                 break;
             }
             case "model_download":
             {
                 var link = item.Str("link").Trim();
-                if (link.Length == 0) throw new Exception("Für den Download fehlt der Link.");
+                if (link.Length == 0) throw new Exception(L.T("Für den Download fehlt der Link."));
                 action["link"] = link;
-                card["title"] = "KI-Modell herunterladen";
-                card["detail"] = $"{link}\nVon Hugging Face, danach wird es als lokales Modell gewählt.";
-                card["confirm"] = "Herunterladen";
+                card["title"] = L.T("KI-Modell herunterladen");
+                card["detail"] = L.F("{0}\nVon Hugging Face, danach wird es als lokales Modell gewählt.", link);
+                card["confirm"] = L.T("Herunterladen");
                 break;
             }
             case "model_select":
@@ -539,24 +536,24 @@ public static partial class TicketAi
                 var model = FindModel(item.Str("name"));
                 var remove = item.Str("type") == "model_remove";
                 action["path"] = model.Str("path");
-                card["title"] = remove ? $"KI-Modell entfernen: {model.Str("name")}" : $"KI-Modell wählen: {model.Str("name")}";
+                card["title"] = remove ? L.F("KI-Modell entfernen: {0}", model.Str("name")) : L.F("KI-Modell wählen: {0}", model.Str("name"));
                 if (remove)
                 {
-                    card["detail"] = model.Bool(false, "managed") ? "Die Datei wird von diesem PC gelöscht." : "Es verschwindet aus der Liste, die Datei bleibt liegen.";
+                    card["detail"] = model.Bool(false, "managed") ? L.T("Die Datei wird von diesem PC gelöscht.") : L.T("Es verschwindet aus der Liste, die Datei bleibt liegen.");
                     card["danger"] = true;
-                    card["confirm"] = "Entfernen";
+                    card["confirm"] = L.T("Entfernen");
                 }
                 break;
             }
             case "model_unload":
-                card["title"] = "KI-Modell aus dem Speicher nehmen";
-                card["detail"] = "Es lädt bei der nächsten Anfrage wieder.";
+                card["title"] = L.T("KI-Modell aus dem Speicher nehmen");
+                card["detail"] = L.T("Es lädt bei der nächsten Anfrage wieder.");
                 break;
             case "pipeline_save" or "pipeline_delete" or "automation_save" or "automation_delete":
                 ProposePipeline(item, action, card);
                 break;
             default:
-                throw new Exception($"Unbekannte Aktion: {item.Str("type")}");
+                throw new Exception(L.F("Unbekannte Aktion: {0}", item.Str("type")));
         }
         Pending[card.Str("id")] = action;
         return card;
@@ -567,7 +564,7 @@ public static partial class TicketAi
         var wanted = name.Trim();
         return (LocalAi.State()["models"] as JsonArray ?? []).FirstOrDefault(m => m.Bool(false, "exists")
                 && (m.Str("name").Equals(wanted, StringComparison.OrdinalIgnoreCase) || m.Str("path").Equals(wanted, StringComparison.OrdinalIgnoreCase)))
-            ?? throw new Exception($"Das Modell {wanted} gibt es nicht.");
+            ?? throw new Exception(L.F("Das Modell {0} gibt es nicht.", wanted));
     }
 
     public static void Decline(string id)
@@ -582,7 +579,7 @@ public static partial class TicketAi
     /// </summary>
     public static async Task<JsonObject> Confirm(string id, JsonObject edits)
     {
-        if (!Pending.TryRemove(id, out var action)) throw new Exception("Diese Anfrage gilt nicht mehr. Bitte die KI nochmals fragen.");
+        if (!Pending.TryRemove(id, out var action)) throw new Exception(L.T("Diese Anfrage gilt nicht mehr. Bitte die KI nochmals fragen."));
         try
         {
             var result = await Execute(action, edits);
@@ -605,7 +602,7 @@ public static partial class TicketAi
                 var key = action.Str("ticket");
                 var isPublic = edits.Bool(false, "public");
                 await new JiraClient(ConfigService.Load()).AddComment(key, edits.Str("text"), isPublic);
-                return new JsonObject { ["done"] = isPublic ? $"An Kunde gesendet in {key}" : $"Interner Kommentar in {key}", ["ticket"] = key };
+                return new JsonObject { ["done"] = isPublic ? L.F("An Kunde gesendet in {0}", key) : L.F("Interner Kommentar in {0}", key), ["ticket"] = key };
             }
             case "setting":
             {
@@ -615,38 +612,38 @@ public static partial class TicketAi
                 if (path.StartsWith("ai.", StringComparison.Ordinal))
                 {
                     ApplyAiSetting(path[3..], value);
-                    return new JsonObject { ["done"] = $"{path} geändert" };
+                    return new JsonObject { ["done"] = L.F("{0} geändert", path) };
                 }
                 var config = ConfigService.Load();
                 var parts = path.Split('.');
                 var parent = parts.Length > 1 ? config.At(parts[..^1]) as JsonObject : config;
                 parent![parts[^1]] = value?.DeepClone();
-                var result = new JsonObject { ["done"] = $"{path} geändert", ["config"] = ConfigService.Save(config) };
+                var result = new JsonObject { ["done"] = L.F("{0} geändert", path), ["config"] = ConfigService.Save(config) };
                 if (path == "autostart") result["autostart"] = value.Bool(false);
                 return result;
             }
             case "prompt":
                 AiPrompts.Set(action.Str("id"), edits.Str("text"));
-                return new JsonObject { ["done"] = edits.Str("text").Trim().Length == 0 ? "System-Prompt zurückgesetzt" : "System-Prompt gespeichert" };
+                return new JsonObject { ["done"] = edits.Str("text").Trim().Length == 0 ? L.T("System-Prompt zurückgesetzt") : L.T("System-Prompt gespeichert") };
             case "model_download":
                 await LocalAi.DownloadFromHuggingFace(action.Str("link"));
-                return new JsonObject { ["done"] = "Download gestartet (Einstellungen → KI zeigt den Fortschritt)" };
+                return new JsonObject { ["done"] = L.T("Download gestartet (Einstellungen → KI zeigt den Fortschritt)") };
             case "model_select":
                 LocalAi.Select(action.Str("path"));
-                return new JsonObject { ["done"] = "Modell gewählt" };
+                return new JsonObject { ["done"] = L.T("Modell gewählt") };
             case "model_remove":
                 LocalAi.Remove(action.Str("path"));
-                return new JsonObject { ["done"] = "Modell entfernt" };
+                return new JsonObject { ["done"] = L.T("Modell entfernt") };
             case "model_unload":
                 await Task.Run(LocalAi.Unload);
-                return new JsonObject { ["done"] = "Modell entladen" };
+                return new JsonObject { ["done"] = L.T("Modell entladen") };
             case "pipeline_save" or "pipeline_delete" or "automation_save" or "automation_delete":
                 return ExecutePipeline(action, edits);
             case "custom":
                 // Ausgeführt wird der Code in der Oberfläche (Sandkasten), erst jetzt nach dem Klick.
-                return new JsonObject { ["done"] = $"{action.Str("name")} ausgeführt", ["run"] = action.DeepClone() };
+                return new JsonObject { ["done"] = L.F("{0} ausgeführt", action.Str("name")), ["run"] = action.DeepClone() };
             default:
-                throw new Exception("Unbekannte Aktion.");
+                throw new Exception(L.T("Unbekannte Aktion."));
         }
     }
 }

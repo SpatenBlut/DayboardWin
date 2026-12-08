@@ -12,6 +12,7 @@
 
 import { api, on } from './api.js'
 import { el } from './util.js'
+import { t } from './i18n.js'
 import * as hub from './hub.js'
 import { mruWindows, windowsList, activeWindow, activateWindow, appIconOf, windowTitle } from './desktop.js'
 
@@ -175,9 +176,9 @@ function renderSwitcher () {
   const overlay = sw.node || el('div', 'fx-switch')
   const panel = el('div', 'fx-panel')
   panel.setAttribute('role', 'listbox')
-  panel.setAttribute('aria-label', 'Fenster wechseln')
+  panel.setAttribute('aria-label', t('Fenster wechseln'))
   if (!sw.list.length) {
-    panel.appendChild(el('p', 'fx-empty', 'Keine offenen Fenster – öffne welche über die Taskleiste.'))
+    panel.appendChild(el('p', 'fx-empty', t('Keine offenen Fenster – öffne welche über die Taskleiste.')))
   } else {
     const current = activeWindow()
     const cards = el('div', 'fx-cards')
@@ -185,7 +186,7 @@ function renderSwitcher () {
       const card = el('button', 'fx-card')
       card.type = 'button'
       card.setAttribute('role', 'option')
-      const sub = win.min ? 'Minimiert' : win === current ? 'Aktiv' : ''
+      const sub = win.min ? t('Minimiert') : win === current ? t('Aktiv') : ''
       card.append(thumb(win), el('span', 'fx-title', windowTitle(win)), el('span', 'fx-sub', sub))
       // Kein Fokuswechsel beim Klicken – die Tastatur gehört weiter dem Umschalter.
       card.addEventListener('pointerdown', (e) => e.preventDefault())
@@ -197,8 +198,8 @@ function renderSwitcher () {
     })
     panel.appendChild(cards)
   }
-  const keys = sw.via === 'ctrl' ? 'Strg' : 'Alt'
-  panel.appendChild(el('div', 'fx-hint', `${keys} halten · Tab wechselt · loslassen öffnet · Esc bricht ab`))
+  const keys = sw.via === 'ctrl' ? t('Strg') : 'Alt'
+  panel.appendChild(el('div', 'fx-hint', t('{keys} halten · Tab wechselt · loslassen öffnet · Esc bricht ab', { keys })))
   overlay.replaceChildren(panel)
   if (!sw.node) {
     overlay.addEventListener('pointerdown', (e) => { if (e.target === overlay) cancel() })

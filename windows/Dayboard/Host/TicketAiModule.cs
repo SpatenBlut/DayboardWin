@@ -68,7 +68,7 @@ internal static class TicketAiModule
                 case "ticketai.chatGet":
                     return new JsonObject { ["ok"] = true, ["chat"] = ChatStore.Get(Arg(0), TicketAi.ChatFolder) };
                 case "ticketai.chatSave":
-                    ChatStore.Save(args.Count > 0 && args[0] is JsonObject chat ? (JsonObject)chat.DeepClone() : throw new Exception("Chat fehlt"), TicketAi.ChatFolder);
+                    ChatStore.Save(args.Count > 0 && args[0] is JsonObject chat ? (JsonObject)chat.DeepClone() : throw new Exception(L.T("Chat fehlt")), TicketAi.ChatFolder);
                     break;
                 case "ticketai.chatDelete":
                     ChatStore.Delete(Arg(0), TicketAi.ChatFolder);
@@ -107,7 +107,7 @@ internal static class TicketAiModule
                     return new JsonObject { ["ok"] = true, ["name"] = await new ConfluenceClient(Arg(0), TestToken(Arg(1))).TestConnection() };
 
                 default:
-                    throw new Exception($"Unbekannte Funktion: {method}");
+                    throw new Exception(L.F("Unbekannte Funktion: {0}", method));
             }
             return new JsonObject { ["ok"] = true };
         }

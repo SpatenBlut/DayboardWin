@@ -5,7 +5,7 @@
 // done (alle Schritte erledigt) – gemeldet von state.js; comment (neuer Kommentar einer anderen
 // Person) und refresh (jeder Abruf, nur Code) – gemeldet von afterRefresh (main.js).
 //
-// Code läuft im Sandkasten (hub-script.js), Art „KI“ über die Ticket-KI mit Client „auto“
+// Code läuft im Sandkasten (hub-script.js), Art „KI“ über den AI Chat mit Client „auto“
 // (hubapi.automation): nur Lesen und lokale Aktionen, nie etwas, das eine Bestätigung braucht.
 // Jede Automation läuft je Ticket und Anlass einmal (ticket-status.json: autoRan), alle nacheinander.
 
@@ -13,13 +13,14 @@ import { api } from './api.js'
 import { state, entryOf, setEntry, pipelineOf, onPipelineEvent } from './state.js'
 import { runCode, ticketView, pipelineView } from './hub-script.js'
 import { applyHubActions } from './hub-actions.js'
+import { t } from './i18n.js'
 
 export const TRIGGERS = [
-  { id: 'enter', label: 'Ticket kommt in die Pipeline' },
-  { id: 'step', label: 'Schritt wird abgehakt' },
-  { id: 'done', label: 'Alle Schritte erledigt' },
-  { id: 'comment', label: 'Neuer Kommentar (von anderen)' },
-  { id: 'refresh', label: 'Bei jedem Abruf (nur Code)' }
+  { id: 'enter', label: t('Ticket kommt in die Pipeline') },
+  { id: 'step', label: t('Schritt wird abgehakt') },
+  { id: 'done', label: t('Alle Schritte erledigt') },
+  { id: 'comment', label: t('Neuer Kommentar (von anderen)') },
+  { id: 'refresh', label: t('Bei jedem Abruf (nur Code)') }
 ]
 
 const LOG_KEY = 'pipeline.runs'
@@ -49,12 +50,12 @@ function remember (entry) {
 export function triggerText (a, pipeline) {
   const step = pipeline?.steps?.find((s) => s.id === a.step)
   switch (a.trigger) {
-    case 'enter': return 'wenn ein Ticket hineinkommt'
-    case 'step': return `wenn „${step?.label || 'ein entfernter Schritt'}“ abgehakt wird`
-    case 'done': return 'wenn alles erledigt ist'
-    case 'comment': return 'bei neuem Kommentar'
-    case 'refresh': return 'bei jedem Abruf'
-    default: return a.trigger || 'ohne Auslöser'
+    case 'enter': return t('wenn ein Ticket hineinkommt')
+    case 'step': return t('wenn „{step}“ abgehakt wird', { step: step?.label || t('ein entfernter Schritt') })
+    case 'done': return t('wenn alles erledigt ist')
+    case 'comment': return t('bei neuem Kommentar')
+    case 'refresh': return t('bei jedem Abruf')
+    default: return a.trigger || t('ohne Auslöser')
   }
 }
 
@@ -118,10 +119,10 @@ async function run (a, pipeline, key, type, extra) {
       const res = await api.hubAutomation(key, a.instruction || '', describeEvent(type, step, extra))
       if (res.ok === false) throw new Error(res.error)
       const done = await applyHubActions(res.actions, 'auto')
-      entry.text = [res.text, ...done, ...(res.vault || []), ...(res.rejected || []).map((r) => `Nicht möglich: ${r}`)].filter(Boolean).join(' · ') || 'Nichts zu tun'
+      entry.text = [res.text, ...done, ...(res.vault || []), ...(res.rejected || []).map((r) => t('Nicht möglich: {reason}', { reason: r }))].filter(Boolean).join(' · ') || t('Nichts zu tun')
     } else {
       const res = await runCode(a.code || '', { ticket: ticketView(issue), pipeline: pipelineView(pipeline), step: step ? { id: step.id, label: step.label } : null, args: {} }, 'auto')
-      entry.text = [...res.log, res.value].filter(Boolean).join(' · ') || 'Ausgeführt'
+      entry.text = [...res.log, res.value].filter(Boolean).join(' · ') || t('Ausgeführt')
     }
   } catch (err) {
     entry.ok = false

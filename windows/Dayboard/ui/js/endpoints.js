@@ -5,11 +5,11 @@
 
 import { api } from './api.js'
 import { state } from './state.js'
+import { t } from './i18n.js'
 
 export const CLIENTS = [
-  { id: 'ticket', label: 'Ticket-KI' },
-  { id: 'chat', label: 'KI-Chat' },
-  { id: 'auto', label: 'Automationen' }
+  { id: 'ticket', label: 'AI Chat' },
+  { id: 'auto', label: t('Automationen') }
 ]
 
 let catalog = null // { endpoints, triggers, codeApi }

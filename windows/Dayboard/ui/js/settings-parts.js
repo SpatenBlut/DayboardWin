@@ -2,6 +2,7 @@
 
 import { el, icon, ICONS, validColor, startRowDrag } from './util.js'
 import { openPopover, menuItem } from './popover.js'
+import { t } from './i18n.js'
 
 export const hint = (text) => el('p', 'hint', text)
 
@@ -112,7 +113,7 @@ export function colorInput (value, onChange) {
   const node = el('input', 'edit-color')
   node.type = 'color'
   node.value = validColor(value)
-  node.title = 'Farbe'
+  node.title = t('Farbe')
   node.addEventListener('input', () => onChange(node.value))
   return node
 }
@@ -133,7 +134,7 @@ export function editRow (list, index, box, rerender) {
   // Nach dem ersten Aufbau nicht erneut einblenden (Ziehen, Hinzufügen, Entfernen).
   if (box.dataset.rendered) row.style.animation = 'none'
   const grip = el('span', 'edit-grip')
-  grip.title = 'Ziehen zum Sortieren'
+  grip.title = t('Ziehen zum Sortieren')
   grip.appendChild(icon(ICONS.grip))
   row.appendChild(grip)
   row.addEventListener('pointerdown', (e) => startRowDrag(e, row, box, (order) => {

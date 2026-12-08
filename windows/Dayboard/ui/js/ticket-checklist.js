@@ -7,6 +7,7 @@
 import { api } from './api.js'
 import { state, entryOf, setEntry, saveTicketStatus, dataChanged, checklistSummary, isNotebookRequest, markPipelines, pipelineOf, notebookPipeline, isPipelineManual, checkStep, stepsDone } from './state.js'
 import { el, fmtShortDate } from './util.js'
+import { t } from './i18n.js'
 
 export { checklistSummary, isNotebookRequest }
 
@@ -77,8 +78,8 @@ let aiRunning = false
 let aiPausedUntil = 0
 
 /**
- * Tickets, die nicht schon am Titel als Notebook-Antrag erkennbar sind, liest die
- * Ticket-KI ganz (Antrag, Beschreibung, Kommentare) und sagt ja oder nein – einmal
+ * Tickets, die nicht schon am Titel als Notebook-Antrag erkennbar sind, liest der
+ * AI Chat ganz (Antrag, Beschreibung, Kommentare) und sagt ja oder nein – einmal
  * je Ticket, höchstens 10 pro Abruf, nacheinander im Hintergrund. Was ich von Hand
  * per Rechtsklick setze, fragt sie nicht mehr. Klappt die KI nicht, 30 Minuten Pause.
  */
@@ -126,27 +127,27 @@ export async function checkNotebooksWithAi (issues) {
 /* -------------------------------------------------------------- mail */
 
 /** Bestell-Mail an Thomas als Entwurf im Mailprogramm – gesendet wird dort von Hand. */
-async function orderMail (t, button) {
+async function orderMail (issue, button) {
   button.disabled = true
-  let to = (t.participants || []).find((u) => THOMAS.test(u.display || ''))?.email || ''
+  let to = (issue.participants || []).find((u) => THOMAS.test(u.display || ''))?.email || ''
   if (!to) {
     try {
-      const res = await api.ticketUsers(t.key, 'von Allmen')
+      const res = await api.ticketUsers(issue.key, 'von Allmen')
       to = res.ok ? (res.users.find((u) => THOMAS.test(u.display || ''))?.email || '') : ''
     } catch (err) {
       api.log(`thomas suchen FEHLER: ${err.message}`)
     }
   }
-  const field = (re) => (t.fields || []).find((f) => re.test(f.label))?.value?.trim() || ''
+  const field = (re) => (issue.fields || []).find((f) => re.test(f.label))?.value?.trim() || ''
   const lines = [
     'Hoi Thomas',
     '',
-    `Kannst du bitte für ${t.reporter || 'den Benutzer'} ein neues Notebook bestellen?`,
+    `Kannst du bitte für ${issue.reporter || 'den Benutzer'} ein neues Notebook bestellen?`,
     ''
   ]
   const facts = [
-    ['Ticket', `${t.key}${t.url ? ` (${t.url})` : ''}`],
-    ['Benutzer', t.reporter],
+    ['Ticket', `${issue.key}${issue.url ? ` (${issue.url})` : ''}`],
+    ['Benutzer', issue.reporter],
     ['Notebook', field(/notebook\s*type|modell|model/i)],
     ['Tastatur', field(/keyboard|tastatur/i)],
     ['Altes Gerät', [field(/device\s*no/i), field(/serial/i)].filter(Boolean).join(' / ')]
@@ -154,11 +155,11 @@ async function orderMail (t, button) {
   for (const [k, v] of facts) lines.push(`${k}: ${v}`)
   lines.push('', 'Danke und Gruss')
   try {
-    await api.composeMail(to, `Notebook-Bestellung ${t.key} – ${t.reporter || ''}`.trim(), lines.join('\n'))
-    button.textContent = to ? 'Entwurf geöffnet ✓' : 'Entwurf geöffnet – Thomas nicht gefunden, Empfänger fehlt'
+    await api.composeMail(to, `Notebook-Bestellung ${issue.key} – ${issue.reporter || ''}`.trim(), lines.join('\n'))
+    button.textContent = to ? t('Entwurf geöffnet ✓') : t('Entwurf geöffnet – Thomas nicht gefunden, Empfänger fehlt')
   } catch (err) {
-    button.textContent = 'Mailprogramm liess sich nicht öffnen'
-    api.log(`bestell-mail ${t.key} FEHLER: ${err.message}`)
+    button.textContent = t('Mailprogramm liess sich nicht öffnen')
+    api.log(`bestell-mail ${issue.key} FEHLER: ${err.message}`)
   }
   button.disabled = false
 }
@@ -166,9 +167,9 @@ async function orderMail (t, button) {
 /* ------------------------------------------------------------ anzeigen */
 
 /** Abschnitt „Checkliste“ im Ticket. changed: nach jeder Änderung (z. B. die Liste neu zeichnen). */
-export function checklistSection (t, changed = () => {}) {
+export function checklistSection (issue, changed = () => {}) {
   const section = el('section', 'tt-section tt-checklist')
-  const key = t.key
+  const key = issue.key
 
   const paint = () => {
     const pipeline = pipelineOf(key)
@@ -177,8 +178,8 @@ export function checklistSection (t, changed = () => {}) {
     const list = checklistOf(key)
     const done = steps.filter((s) => list[s.id]?.done).length
     const head = el('div', 'tt-notes-head')
-    head.append(el('h3', null, `${pipeline?.name || 'Checkliste'} (${done}/${steps.length})`),
-      el('span', 'tt-notes-info', notebook ? 'Bis „angekommen“ erkennt der HUB einiges selbst – von Hand Gesetztes gilt immer' : 'Pipeline – Schritte unter Einstellungen → Pipeline'))
+    head.append(el('h3', null, `${pipeline?.name || t('Checkliste')} (${done}/${steps.length})`),
+      el('span', 'tt-notes-info', notebook ? t('Bis „angekommen“ erkennt der HUB einiges selbst – von Hand Gesetztes gilt immer') : t('Pipeline – Schritte unter Einstellungen → Pipeline')))
     const bar = el('div', 'tt-check-progress')
     const fill = el('span')
     fill.style.width = `${steps.length ? Math.round(done / steps.length * 100) : 0}%`
@@ -200,17 +201,17 @@ export function checklistSection (t, changed = () => {}) {
       })
       row.append(box, el('span', 'tt-check-label', step.label))
       if (item?.done && (item.by === 'auto' || item.by === 'ai')) {
-        const auto = el('span', 'tt-check-auto', item.by === 'ai' ? '✦ KI' : item.why === 'Automation' ? '✦ Automation' : '✦ erkannt')
-        auto.title = item.by === 'ai' ? 'Von der KI abgehakt' : item.why || 'Vom HUB erkannt'
+        const auto = el('span', 'tt-check-auto', item.by === 'ai' ? t('✦ KI') : item.why === 'Automation' ? t('✦ Automation') : t('✦ erkannt'))
+        auto.title = item.by === 'ai' ? t('Von der KI abgehakt') : item.why ? t(item.why) : t('Vom HUB erkannt')
         row.appendChild(auto)
       }
       const when = item?.done && item.at ? new Date(item.at) : null
       if (when && !Number.isNaN(when.getTime())) row.appendChild(el('span', 'tt-muted tt-check-when', fmtShortDate(when)))
       if (notebook && step.id === 'ordered' && !item?.done) {
-        const mail = el('button', 'link-btn tt-check-mail', 'Bestell-Mail an Thomas')
+        const mail = el('button', 'link-btn tt-check-mail', t('Bestell-Mail an Thomas'))
         mail.type = 'button'
-        mail.title = 'Öffnet einen Entwurf im Mailprogramm (Modell, Tastatur, altes Gerät aus dem Antrag) – du sendest selbst'
-        mail.addEventListener('click', (e) => { e.preventDefault(); orderMail(t, mail) })
+        mail.title = t('Öffnet einen Entwurf im Mailprogramm (Modell, Tastatur, altes Gerät aus dem Antrag) – du sendest selbst')
+        mail.addEventListener('click', (e) => { e.preventDefault(); orderMail(issue, mail) })
         row.appendChild(mail)
       }
       rows.appendChild(row)

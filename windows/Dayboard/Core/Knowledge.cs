@@ -100,7 +100,7 @@ public static partial class Knowledge
         catch (Exception err) when (err is IOException or UnauthorizedAccessException)
         {
             Log.Line($"vault: nicht lesbar: {err.Message}");
-            lock (Gate) _vaultError = "Der Vault ist nicht lesbar.";
+            lock (Gate) _vaultError = L.T("Der Vault ist nicht lesbar.");
         }
     }
 
@@ -205,14 +205,14 @@ public static partial class Knowledge
     public static void BeginSync()
     {
         var (url, token, spaces) = Source();
-        if (url.Length == 0 || token.Length == 0) throw new Exception("Confluence ist noch nicht eingerichtet – Adresse und Token unter Verbindungen.");
+        if (url.Length == 0 || token.Length == 0) throw new Exception(L.T("Confluence ist noch nicht eingerichtet – Adresse und Token unter Verbindungen."));
         CancellationTokenSource cancel;
         lock (Gate)
         {
             if (_sync is not null) return;
             cancel = _sync = new CancellationTokenSource();
             _error = "";
-            _phase = "Seiten auflisten";
+            _phase = L.T("Seiten auflisten");
             _done = _total = 0;
         }
         Notify(true);
@@ -309,7 +309,7 @@ public static partial class Knowledge
         var changed = list.Where(p => !pages.TryGetValue(p.Id, out var known) || known.Version != p.Version).ToList();
         lock (Gate)
         {
-            _phase = "Seiten laden";
+            _phase = L.T("Seiten laden");
             _total = changed.Count;
             _done = 0;
         }
@@ -348,7 +348,7 @@ public static partial class Knowledge
         }).ToList();
         await Task.WhenAll(tasks);
 
-        lock (Gate) _phase = "Suchindex bauen";
+        lock (Gate) _phase = L.T("Suchindex bauen");
         Notify(true);
         List<KnowledgePage> vault;
         lock (Gate) vault = _vaultPages;
@@ -362,7 +362,7 @@ public static partial class Knowledge
             // Der Vault hat sich während des Abgleichs geändert: beim nächsten Mal neu aufbauen.
             if (!ReferenceEquals(vault, _vaultPages)) _vaultSignature = "?";
             _lastSync = now;
-            if (failed > 0) _error = $"{failed} Seiten konnten nicht gelesen werden.";
+            if (failed > 0) _error = L.F("{0} Seiten konnten nicht gelesen werden.", failed);
             Save(pages, now, ct);
         }
         Log.Line($"wissen: {pages.Count} Seiten ({changed.Count - failed} neu oder geändert, {removed.Count} entfernt, {failed} Fehler)");

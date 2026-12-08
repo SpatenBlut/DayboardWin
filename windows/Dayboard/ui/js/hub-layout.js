@@ -3,12 +3,12 @@
 // Neue Kacheln kommen von selbst dazu, ohne eine gespeicherte Anordnung umzustellen.
 
 import { state, saveConfig } from './state.js'
+import { t } from './i18n.js'
 
-export const SIZES = [['small', 'Klein'], ['wide', 'Normal'], ['large', 'Gross']]
+export const SIZES = [['small', t('Klein')], ['wide', t('Normal')], ['large', t('Gross')]]
 
 const DEFAULTS = [
   { id: 'tickets', size: 'large' },
-  { id: 'chat', size: 'wide' },
   { id: 'ticket-ai', size: 'wide' },
   { id: 'report', size: 'wide' },
   { id: 'daily', size: 'wide' },

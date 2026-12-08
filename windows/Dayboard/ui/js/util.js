@@ -1,5 +1,7 @@
 // Kleine Helfer für DOM, Datum und Format.
 
+import { t, locale } from './i18n.js'
+
 export const $ = (id) => document.getElementById(id)
 
 export function el (tag, className, text) {
@@ -40,8 +42,8 @@ export const ICONS = {
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 export const validColor = (value, fallback = '#8b909b') => (HEX_COLOR.test(value || '') ? value : fallback)
 
-export const fmtTime = (d) => d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })
-export const fmtShortDate = (d) => d.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit' })
+export const fmtTime = (d) => d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+export const fmtShortDate = (d) => d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit' })
 
 export function startOfDay (d) {
   const x = new Date(d)
@@ -65,13 +67,13 @@ export function mondayOf (date) {
 
 export function dayLabel (date) {
   const diff = Math.round((startOfDay(date) - startOfDay(new Date())) / 864e5)
-  const name = date.toLocaleDateString('de-CH', { weekday: 'long', day: '2-digit', month: 'short' })
-  if (diff === 0) return `Heute · ${name}`
-  if (diff === 1) return `Morgen · ${name}`
+  const name = date.toLocaleDateString(locale(), { weekday: 'long', day: '2-digit', month: 'short' })
+  if (diff === 0) return t('Heute · {name}', { name })
+  if (diff === 1) return t('Morgen · {name}', { name })
   return name
 }
 
-const relativeFmt = new Intl.RelativeTimeFormat('de-CH', { numeric: 'always', style: 'short' })
+const relativeFmt = new Intl.RelativeTimeFormat(locale(), { numeric: 'always', style: 'short' })
 const RELATIVE_UNITS = [
   ['year', 31_536_000], ['month', 2_592_000], ['week', 604_800],
   ['day', 86_400], ['hour', 3600], ['minute', 60]
@@ -81,7 +83,7 @@ const RELATIVE_UNITS = [
 export function relativeTime (date) {
   const seconds = (date.getTime() - Date.now()) / 1000
   const abs = Math.abs(seconds)
-  if (abs < 60) return 'gerade eben'
+  if (abs < 60) return t('gerade eben')
   for (const [unit, size] of RELATIVE_UNITS) {
     if (abs >= size) return relativeFmt.format(Math.round(seconds / size), unit)
   }

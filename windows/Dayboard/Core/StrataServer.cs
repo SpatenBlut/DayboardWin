@@ -106,7 +106,7 @@ internal static class StrataServer
         (Cfg(settings)["ready"] as JsonArray)?.Any(r => r.Str() == $"{Family}/{v.Id}") == true;
 
     public static string NotSetUpMessage(Variant v) =>
-        $"Strata ist für Qwen3.8 {v.Label} noch nicht eingerichtet – unter Einstellungen → KI einmal „Strata einrichten“ (lädt einmalig ca. 70 GB).";
+        L.F("Strata ist für Qwen3.8 {0} noch nicht eingerichtet – unter Einstellungen → KI einmal „Strata einrichten“ (lädt einmalig ca. 70 GB).", v.Label);
 
     /* --------------------------------------------------------------------- CLI */
 
@@ -192,7 +192,7 @@ internal static class StrataServer
     public static async Task<(int Exit, string Output)> RunCli(string[] args, Action<string>? onLine, CancellationToken ct, TimeSpan? timeout,
         Action<Process>? started = null, Func<bool>? detached = null)
     {
-        var cli = FindCli(false) ?? throw new Exception("Strata nicht gefunden");
+        var cli = FindCli(false) ?? throw new Exception(L.T("Strata nicht gefunden"));
         var info = new ProcessStartInfo
         {
             UseShellExecute = false,
@@ -285,7 +285,7 @@ internal static class StrataServer
             Take(line.ToString());
         }
 
-        var process = Process.Start(info) ?? throw new Exception("Strata konnte nicht gestartet werden.");
+        var process = Process.Start(info) ?? throw new Exception(L.T("Strata konnte nicht gestartet werden."));
         // Eigenes Job-Objekt mit BREAKAWAY_OK: CLI, Vordergrund-Server und Download enden mit dem HUB (auch bei
         // einem Absturz); ein Daemon, der sich löst, läuft weiter und wird über „launch --stop“ beendet.
         try
@@ -311,7 +311,7 @@ internal static class StrataServer
                 if (timeout is { } limit && clock.Elapsed > limit)
                 {
                     Kill(process);
-                    throw new TimeoutException("Zeitlimit bei Strata");
+                    throw new TimeoutException(L.T("Zeitlimit bei Strata"));
                 }
                 await Task.Delay(250).ConfigureAwait(false);
             }
@@ -501,7 +501,7 @@ internal static class StrataServer
 
     private sealed class AuthRequired : Exception
     {
-        public AuthRequired() : base("Strata verlangt einen API-Schlüssel – Strata läuft schon mit anderen Einstellungen. Im Terminal `strata launch --stop`, dann nochmals.") { }
+        public AuthRequired() : base(L.T("Strata verlangt einen API-Schlüssel – Strata läuft schon mit anderen Einstellungen. Im Terminal `strata launch --stop`, dann nochmals.")) { }
     }
 
     private static async Task<HttpStatusCode?> Get(string url, CancellationToken ct, Action<string>? body = null)
@@ -573,7 +573,7 @@ internal static class StrataServer
         var clock = Stopwatch.StartNew();
         while (!await Probe(baseUrl, rootUrl, ct).ConfigureAwait(false))
         {
-            if (clock.Elapsed > limit) throw new TimeoutException("Der Strata-Server antwortet nicht.");
+            if (clock.Elapsed > limit) throw new TimeoutException(L.T("Der Strata-Server antwortet nicht."));
             await Task.Delay(1000, ct).ConfigureAwait(false);
         }
     }
@@ -601,7 +601,7 @@ internal static class StrataServer
         if (_running && _runningModel == v.Id && _runningCtx == ctx) return;
         if (_running) StopLocked(_runningModel == v.Id ? "anderer Kontext" : "andere Grösse");
         if (LlamaServer.LoadedModel is not null) LlamaServer.Stop("Engine gewechselt");
-        if (FindCli(false) is null) throw new Exception("Strata ist nicht installiert – unter Einstellungen → KI steht, wie.");
+        if (FindCli(false) is null) throw new Exception(L.T("Strata ist nicht installiert – unter Einstellungen → KI steht, wie."));
 
         // Port: fest, damit der HUB einen Server nach einem Neustart wiederfindet. Belegt und kein Strata dort: freien nehmen.
         var port = PortSetting();
@@ -626,7 +626,7 @@ internal static class StrataServer
 
         _error = "";
         _percent = null;
-        _phase = setup ? "Wird eingerichtet …" : "Startet …";
+        _phase = setup ? L.T("Wird eingerichtet …") : L.T("Startet …");
         _starting = true;
         Changed?.Invoke();
         var clock = Stopwatch.StartNew();
@@ -692,9 +692,9 @@ internal static class StrataServer
             {
                 var (exit, output) = await cli.ConfigureAwait(false);
                 _cliProcess = null; // beendet (und freigegeben)
-                if (exit != 0) throw new Exception($"Strata konnte nicht starten (Code {exit}). {LastError(output)}".Trim());
+                if (exit != 0) throw new Exception(L.F("Strata konnte nicht starten (Code {0}). {1}", exit, LastError(output)).Trim());
                 (baseUrl, rootUrl) = ParseAddress(output, port);
-                _phase = "Warte auf den Server …";
+                _phase = L.T("Warte auf den Server …");
                 _percent = null;
                 Changed?.Invoke();
                 var wait = total is { } t ? TimeSpan.FromTicks(Math.Max(TimeSpan.FromSeconds(30).Ticks, (t - clock.Elapsed).Ticks)) : ReadyLimit;
@@ -724,7 +724,7 @@ internal static class StrataServer
         catch (TimeoutException)
         {
             await StopCliQuiet().ConfigureAwait(false);
-            throw new Exception("Strata braucht zu lange zum Starten – unter Einstellungen → KI von Hand starten.");
+            throw new Exception(L.T("Strata braucht zu lange zum Starten – unter Einstellungen → KI von Hand starten."));
         }
         catch (OperationCanceledException)
         {
@@ -797,8 +797,8 @@ internal static class StrataServer
     /// <summary>Erste Einrichtung bzw. Start von Hand, im Hintergrund. Fortschritt über <see cref="Changed"/>.</summary>
     public static void BeginSetup()
     {
-        if (_setupTask is { IsCompleted: false } || _starting) throw new Exception("Strata richtet sich schon ein.");
-        if (FindCli(true) is null) throw new Exception("Strata nicht gefunden");
+        if (_setupTask is { IsCompleted: false } || _starting) throw new Exception(L.T("Strata richtet sich schon ein."));
+        if (FindCli(true) is null) throw new Exception(L.T("Strata nicht gefunden"));
         var settings = LocalAi.Settings();
         var v = Selected(settings);
         var ctx = ContextSetting(settings);
@@ -806,7 +806,7 @@ internal static class StrataServer
         _setupCancel = cancel;
         _error = "";
         _starting = true;
-        _phase = "Vorbereiten …";
+        _phase = L.T("Vorbereiten …");
         _percent = null;
         Changed?.Invoke();
         _setupTask = Task.Run(async () =>
@@ -1018,7 +1018,7 @@ internal static class StrataServer
         using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         using var response = await Http.PostAsync($"{_baseUrl}/chat/completions", content, limit.Token);
         var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(limit.Token));
-        if (!response.IsSuccessStatusCode) throw new Exception($"Strata-Fehler: {(json.Str("error", "message") is { Length: > 0 } m ? m : response.ReasonPhrase)}");
+        if (!response.IsSuccessStatusCode) throw new Exception(L.F("Strata-Fehler: {0}", json.Str("error", "message") is { Length: > 0 } m ? m : response.ReasonPhrase));
         var seconds = clock.Elapsed.TotalSeconds;
         var tokens = json.Int(0, "usage", "completion_tokens");
         return (seconds, tokens > 0 && seconds > 0 ? tokens / seconds : 0);
@@ -1051,7 +1051,7 @@ internal static class StrataServer
     {
         _running = false;
         _startedByHub = false;
-        return new Exception("Strata antwortet nicht – es startet bei der nächsten Anfrage neu.");
+        return new Exception(L.T("Strata antwortet nicht – es startet bei der nächsten Anfrage neu."));
     }
 
     public static async Task<string> Chat(string system, string user, int maxTokens, bool think)
@@ -1085,7 +1085,7 @@ internal static class StrataServer
                 {
                     var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(limit.Token));
                     if (!response.IsSuccessStatusCode)
-                        throw new Exception($"Strata-Fehler: {(json.Str("error", "message") is { Length: > 0 } m ? m : response.ReasonPhrase)}");
+                        throw new Exception(L.F("Strata-Fehler: {0}", json.Str("error", "message") is { Length: > 0 } m ? m : response.ReasonPhrase));
                     return json?["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? "";
                 }
             }
@@ -1098,7 +1098,7 @@ internal static class StrataServer
             }
             catch (OperationCanceledException) when (limit.IsCancellationRequested)
             {
-                throw new Exception("Strata antwortet nicht rechtzeitig.");
+                throw new Exception(L.T("Strata antwortet nicht rechtzeitig."));
             }
         }
         finally
@@ -1141,13 +1141,13 @@ internal static class StrataServer
                 try
                 {
                     using var request = Request(WithTools(Body(messages, temperature, true, think, 0, false)));
-                    stats = await ChatReply.Read(Http, request, "Strata-Fehler", onEvent, ct);
+                    stats = await ChatReply.Read(Http, request, L.T("Strata-Fehler"), onEvent, ct);
                 }
                 catch (ChatHttpException err) when (err.Status is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity)
                 {
                     // Der Server lehnt Zusatzfelder ab (chat_template_kwargs, stream_options): einmal minimal.
                     using var request = Request(WithTools(Body(messages, temperature, true, think, 0, true)));
-                    stats = await ChatReply.Read(Http, request, "Strata-Fehler", onEvent, ct);
+                    stats = await ChatReply.Read(Http, request, L.T("Strata-Fehler"), onEvent, ct);
                 }
             }
             catch (HttpRequestException)
@@ -1219,7 +1219,7 @@ internal static class StrataServer
             ["contextChoices"] = new JsonArray(ContextChoices.Select(c => (JsonNode?)JsonValue.Create(c)).ToArray()),
             ["hardware"] = hardware,
             ["freeDiskGB"] = freeDisk,
-            ["downloadHint"] = DownloadHint,
+            ["downloadHint"] = L.T(DownloadHint),
             ["releaseUrl"] = ReleaseUrl,
             ["installCommand"] = InstallCommand
         };

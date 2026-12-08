@@ -16,7 +16,7 @@ internal sealed class ReadOnlyHandler(HttpMessageHandler inner) : DelegatingHand
         if (!Allows(request.Method))
         {
             Log.Line($"nur-lesen: {request.Method} an {request.RequestUri?.Host} blockiert");
-            throw new InvalidOperationException($"Nur Lesen erlaubt – {request.Method} wurde blockiert.");
+            throw new InvalidOperationException(L.F("Nur Lesen erlaubt – {0} wurde blockiert.", request.Method));
         }
         return base.SendAsync(request, ct);
     }

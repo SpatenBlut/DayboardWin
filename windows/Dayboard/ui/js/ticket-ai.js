@@ -16,6 +16,7 @@ import { onView, currentView, currentTab, showView, renderTiles, openSettings } 
 import { num, markdown, metaRow, stat, card } from './chat-render.js'
 import { thinkPicker, renderUsage, sideToggle, readLocal, writeLocal, fitChatInput, nearBottom, newChatId, chatTitle, renderChatList } from './chat-composer.js'
 import { attachments, userParts, withImages, slashMenu, sendQueue, restoreQueued, improveCommand } from './chat-input.js'
+import { t, tn } from './i18n.js'
 
 const chat = {
   id: null, // gespeicherter Chat (ticket-ai\chats\<id>.json), null = noch nicht gespeichert
@@ -79,7 +80,7 @@ function sourceLink (source) {
   if (!source.url) return el('span', 'ta-source', label)
   const link = el('button', 'ta-source link', label)
   link.type = 'button'
-  link.title = `${source.heading ? `${source.heading} – ` : ''}in Confluence öffnen`
+  link.title = `${source.heading ? `${source.heading} – ` : ''}${t('in Confluence öffnen')}`
   link.addEventListener('click', () => api.openInBrowser(source.url))
   return link
 }
@@ -91,14 +92,14 @@ function paintAnswer (msg) {
 
   const waiting = !!live && (live.loading || live.reading || (!shown && !msg.thinking))
   p.status.hidden = !waiting
-  if (waiting) p.statusText.textContent = live.reading ? `Liest ${live.reading} …` : live.loading ? 'Modell wird geladen …' : live.started ? 'Schreibt …' : 'Sucht in Tickets und Dokumentation …'
+  if (waiting) p.statusText.textContent = live.reading ? t('Liest {what} …', { what: live.reading }) : live.loading ? t('Modell wird geladen …') : live.started ? t('Schreibt …') : t('Sucht in Tickets und Dokumentation …')
 
   p.thought.hidden = !msg.thinking
   if (msg.thinking) {
     const thinkingNow = !!live && !shown
     const open = msg.thoughtOpen ?? thinkingNow
     if (p.thought.open !== open) p.thought.open = open
-    p.summary.textContent = thinkingNow ? 'Denkt nach …' : 'Gedanken'
+    p.summary.textContent = thinkingNow ? t('Denkt nach …') : t('Gedanken')
     if (p.thoughtText.textContent !== msg.thinking) p.thoughtText.textContent = msg.thinking
   }
 
@@ -140,38 +141,38 @@ function renderKnowledge () {
   const k = state.knowledge
   const rows = []
   if (k?.vaultEnabled) {
-    rows.push(stat('Notizen im Vault', num(k.vaultPages), `${k.vaultPath}\nDeine Ordner liest die KI nur. Im Ordner AI schreibt sie selbst, und unter AI\\tickets liegen die Verläufe deiner Tickets.`))
-    const open = el('button', 'btn btn-ghost ta-action', 'Ordner der KI öffnen')
+    rows.push(stat(t('Notizen im Vault'), num(k.vaultPages), `${k.vaultPath}\n${t('Deine Ordner liest die KI nur. Im Ordner AI schreibt sie selbst, und unter AI\\tickets liegen die Verläufe deiner Tickets.')}`))
+    const open = el('button', 'btn btn-ghost ta-action', t('Ordner der KI öffnen'))
     open.type = 'button'
-    open.title = 'Der Ordner AI im Vault: Gedächtnis (memory.md), Ticket-Verläufe und eigene Notizen der KI'
+    open.title = t('Der Ordner AI im Vault: Gedächtnis (memory.md), Ticket-Verläufe und eigene Notizen der KI')
     open.addEventListener('click', () => api.ticketAiVaultOpen('ai').catch(() => {}))
     rows.push(open)
   }
   if (k?.vaultError) rows.push(el('p', 'ta-hint problem', k.vaultError))
   if (!k?.configured && !k?.pages) {
-    rows.push(el('p', 'ta-hint', 'Confluence ist noch nicht verbunden. Die Dokumentation wird nur gelesen und bleibt als Kopie auf diesem PC.'))
-    const setup = el('button', 'btn btn-ghost ta-action', 'Confluence einrichten')
+    rows.push(el('p', 'ta-hint', t('Confluence ist noch nicht verbunden. Die Dokumentation wird nur gelesen und bleibt als Kopie auf diesem PC.')))
+    const setup = el('button', 'btn btn-ghost ta-action', t('Confluence einrichten'))
     setup.type = 'button'
     setup.addEventListener('click', () => openSettings('connections'))
     rows.push(setup)
-    return card('Dokumentation', ...rows)
+    return card(t('Dokumentation'), ...rows)
   }
-  rows.push(stat('Seiten in Confluence', num(k.pages)), stat('Abschnitte', num(k.chunks), 'So fein durchsucht die KI die Dokumentation'))
+  rows.push(stat(t('Seiten in Confluence'), num(k.pages)), stat(t('Abschnitte'), num(k.chunks), t('So fein durchsucht die KI die Dokumentation')))
   const when = Date.parse(k.lastSync || '')
-  rows.push(stat('Stand', when ? relativeTime(new Date(when)) : 'noch nie'))
+  rows.push(stat(t('Stand'), when ? relativeTime(new Date(when)) : t('noch nie')))
   if (k.running) {
     const meter = el('div', 'ac-meter')
     meter.appendChild(el('span')).style.width = k.total ? `${Math.min(100, (k.done / k.total) * 100)}%` : '0%'
-    rows.push(meter, el('p', 'ta-hint', `${k.phase || 'Abgleich'} … ${k.total ? `${num(k.done)} / ${num(k.total)}` : num(k.done)}`))
-    const cancel = el('button', 'btn btn-ghost ta-action', 'Abbrechen')
+    rows.push(meter, el('p', 'ta-hint', `${k.phase || t('Abgleich')} … ${k.total ? `${num(k.done)} / ${num(k.total)}` : num(k.done)}`))
+    const cancel = el('button', 'btn btn-ghost ta-action', t('Abbrechen'))
     cancel.type = 'button'
     cancel.addEventListener('click', () => api.ticketAiSyncCancel().catch(() => {}))
     rows.push(cancel)
   } else {
     if (k.error) rows.push(el('p', 'ta-hint problem', k.error))
-    const sync = el('button', 'btn btn-ghost ta-action', 'Jetzt abgleichen')
+    const sync = el('button', 'btn btn-ghost ta-action', t('Jetzt abgleichen'))
     sync.type = 'button'
-    sync.title = 'Nur geänderte Seiten werden neu geladen. Automatisch alle 6 Stunden.'
+    sync.title = t('Nur geänderte Seiten werden neu geladen. Automatisch alle 6 Stunden.')
     sync.addEventListener('click', async () => {
       const res = await api.ticketAiSync().catch((err) => ({ ok: false, error: err.message }))
       if (res.ok === false) {
@@ -181,7 +182,7 @@ function renderKnowledge () {
     })
     rows.push(sync)
   }
-  return card('Dokumentation', ...rows)
+  return card(t('Dokumentation'), ...rows)
 }
 
 function renderSide () {
@@ -194,24 +195,24 @@ function renderSide () {
     const meter = el('div', 'ac-meter')
     meter.appendChild(el('span')).style.width = ctxSize ? `${Math.min(100, (last.ctxUsed / ctxSize) * 100)}%` : '0%'
     meter.classList.toggle('full', !!ctxSize && last.ctxUsed / ctxSize > 0.85)
-    parts.push(card('Kontext', meter, stat('Belegt', ctxSize ? `${num(last.ctxUsed)} / ${num(ctxSize)}` : num(last.ctxUsed), 'Tickets, Dokumentation, Verlauf und Antwort in Tokens')))
+    parts.push(card(t('Kontext'), meter, stat(t('Belegt'), ctxSize ? `${num(last.ctxUsed)} / ${num(ctxSize)}` : num(last.ctxUsed), t('Tickets, Dokumentation, Verlauf und Antwort in Tokens'))))
   }
 
   const boundary = el('ul', 'ta-rules')
   const sending = chat.ai?.ticketClaude
-    ? ['Mit „Senden“ gehen Frage, Tickets, Dokumentation und passende Obsidian-Notizen an Claude, dazu alles, was sie nachliest.']
-    : ['Mit „Senden“ entstehen Antworten nur auf diesem PC.', 'Zu Claude kommt etwas nur, wenn du es dort selbst einfügst.']
+    ? [t('Mit „Senden“ gehen Frage, Tickets, Dokumentation und passende Obsidian-Notizen an Claude, dazu alles, was sie nachliest.')]
+    : [t('Mit „Senden“ entstehen Antworten nur auf diesem PC.'), t('Zu Claude kommt etwas nur, wenn du es dort selbst einfügst.')]
   for (const text of [
     ...sending,
-    'Sie liest selbst: Tickets, Dokumentation, System-Prompts, Einstellungen, Modelle und Computerdaten.',
-    'Antworten im Ticket, Einstellungen, Prompts und Modelle laufen erst nach deiner Bestätigung im Chat.',
-    'Notizen, eigener Status, Zusammenfassungen und Todos setzt sie direkt, wenn du sie darum bittest.',
-    'Im Vault liest sie alles. Schreiben, ändern und löschen kann sie nur im Ordner AI, dort ohne zu fragen.',
-    'Zugangsdaten und Server-Adressen kann sie weder sehen noch ändern.'
+    t('Sie liest selbst: Tickets, Dokumentation, System-Prompts, Einstellungen, Modelle und Computerdaten.'),
+    t('Antworten im Ticket, Einstellungen, Prompts und Modelle laufen erst nach deiner Bestätigung im Chat.'),
+    t('Notizen, eigener Status, Zusammenfassungen und Todos setzt sie direkt, wenn du sie darum bittest.'),
+    t('Im Vault liest sie alles. Schreiben, ändern und löschen kann sie nur im Ordner AI, dort ohne zu fragen.'),
+    t('Zugangsdaten und Server-Adressen kann sie weder sehen noch ändern.')
   ]) {
     boundary.appendChild(el('li', null, text))
   }
-  parts.push(card('Grenzen', boundary))
+  parts.push(card(t('Grenzen'), boundary))
   $('ta-side').replaceChildren(...parts)
 }
 
@@ -230,26 +231,26 @@ function renderModel () {
   if (ai) {
     if (claude) {
       if (ai.claude?.checked && !ai.claude.ready) {
-        text = ai.claude.found ? 'nicht angemeldet (Einstellungen → Verbindungen)' : 'CLI fehlt (Einstellungen → Verbindungen)'
+        text = ai.claude.found ? t('nicht angemeldet (Einstellungen → Verbindungen)') : t('CLI fehlt (Einstellungen → Verbindungen)')
         status = 'problem'
       } else {
-        text = ai.busy ? 'arbeitet' : 'Texte gehen an Anthropic'
+        text = ai.busy ? t('arbeitet') : t('Texte gehen an Anthropic')
         status = ai.busy ? 'busy' : 'cloud'
       }
     } else if (ai.engine === 'strata' ? !ai.strata?.found : ai.download ? false : !ai.runtimeReady || !ai.model?.exists) {
-      text = 'fehlt (Einstellungen → KI)'
+      text = t('fehlt (Einstellungen → KI)')
       status = 'problem'
     } else if (ai.download) {
-      text = 'wird heruntergeladen'
+      text = t('wird heruntergeladen')
       status = 'busy'
     } else if (ai.busy) {
-      text = 'arbeitet'
+      text = t('arbeitet')
       status = 'busy'
     } else if (ai.loaded) {
-      text = 'geladen – nur lokal'
+      text = t('geladen – nur lokal')
       status = 'on'
     } else {
-      text = 'lädt beim Senden – nur lokal'
+      text = t('lädt beim Senden – nur lokal')
     }
   }
   $('ta-model-status').textContent = text
@@ -264,10 +265,10 @@ function renderModel () {
   if (shape !== modelsShape) {
     modelsShape = shape
     const options = models.map((m) => [m.path, m.name])
-    if (ai?.model && ai.engine !== 'strata' && !models.some((m) => m.path === ai.model.path)) options.unshift([ai.model.path, ai.model.name || 'Kein Modell'])
+    if (ai?.model && ai.engine !== 'strata' && !models.some((m) => m.path === ai.model.path)) options.unshift([ai.model.path, ai.model.name || t('Kein Modell')])
     if (strata) options.push(['strata', strata])
     options.push(...claudeModels)
-    const pick = select('ta-model', options.length ? options : [['', 'Kein Modell']], current)
+    const pick = select('ta-model', options.length ? options : [['', t('Kein Modell')]], current)
     pick.querySelector('select').addEventListener('change', async (e) => {
       const value = e.target.value
       try {
@@ -301,7 +302,7 @@ function renderAttached () {
     ticketShape = shape
     const options = issues.map((i) => [i.key, `${i.key} · ${i.summary}`])
     if (chat.ticket && !issues.some((i) => i.key === chat.ticket)) options.unshift([chat.ticket, chat.ticket])
-    options.unshift(['', 'Kein Ticket angehängt'])
+    options.unshift(['', t('Kein Ticket angehängt')])
     const pick = select('ta-ticket', options, chat.ticket)
     pick.querySelector('select').addEventListener('change', (e) => {
       chat.ticket = e.target.value
@@ -309,7 +310,7 @@ function renderAttached () {
       $('ta-input').focus()
     })
     const field = el('div', 'field ta-ticket-field')
-    field.title = 'Dieses Ticket liest die KI mit. Nummern in deiner Frage liest sie zusätzlich.'
+    field.title = t('Dieses Ticket liest die KI mit. Nummern in deiner Frage liest sie zusätzlich.')
     field.appendChild(pick)
     box.replaceChildren(field)
     box.hidden = false
@@ -433,7 +434,7 @@ async function saveChat () {
   try {
     const res = await api.ticketAiChatSave({
       id: chat.id,
-      title: chatTitle(chat.messages) || (chat.question ? `Frage zu ${chat.question.ticket}` : ''),
+      title: chatTitle(chat.messages) || (chat.question ? t('Frage zu {ticket}', { ticket: chat.question.ticket }) : ''),
       created: chat.created,
       updated: now,
       ticket: chat.ticket,
@@ -487,9 +488,9 @@ function renderLog () {
   if (!chat.messages.length) {
     const empty = el('div', 'ac-empty ta-empty')
     empty.append(
-      el('strong', null, 'Frag nach Tickets oder Firmenwissen.'),
-      el('span', null, 'Zum Beispiel: „Wie richte ich den VPN-Zugang ein?“, „Wie voll ist mein Arbeitsspeicher?“ oder „Antworte dem Kunden im Ticket.“ Was hinausgeht oder etwas ändert, bestätigst du hier im Chat.'),
-      el('span', null, 'Mit „/“ gibt es Befehle, Bilder, Dateien und Ordner kannst du hineinziehen (ganze Ordner liest nur Claude), und während einer Antwort kannst du schon weiterschreiben.'))
+      el('strong', null, t('Frag nach Tickets oder Firmenwissen.')),
+      el('span', null, t('Zum Beispiel: „Wie richte ich den VPN-Zugang ein?“, „Wie voll ist mein Arbeitsspeicher?“ oder „Antworte dem Kunden im Ticket.“ Was hinausgeht oder etwas ändert, bestätigst du hier im Chat.')),
+      el('span', null, t('Mit „/“ gibt es Befehle, Bilder, Dateien und Ordner kannst du hineinziehen (ganze Ordner liest nur Claude), und während einer Antwort kannst du schon weiterschreiben.')))
     log.replaceChildren(empty)
     return
   }
@@ -521,7 +522,7 @@ on('ai.chat', (e) => {
     // Die KI liest etwas nach und schreibt danach weiter: bisherigen Text ohne Aktionsblock behalten.
     const written = visibleText(msg.content, true).trimEnd()
     msg.content = written ? `${written}\n\n` : ''
-    live.reading = (e.reads || []).join(', ') || 'HUB-Daten'
+    live.reading = (e.reads || []).join(', ') || t('HUB-Daten')
   } else if (e.type === 'delta') {
     const now = Date.now()
     live.loading = false
@@ -573,10 +574,10 @@ function historyFor (except) {
 
 function setBusy (busy) {
   const btn = $('ta-send')
-  btn.textContent = busy ? 'Stop' : 'Senden'
+  btn.textContent = busy ? t('Stop') : t('Senden')
   btn.classList.toggle('btn-primary', !busy)
   btn.classList.toggle('btn-stop', busy)
-  btn.title = busy ? 'Antwort abbrechen (Esc)' : 'Senden (Enter)'
+  btn.title = busy ? t('Antwort abbrechen (Esc)') : t('Senden (Enter)')
   $('ta-claude').disabled = busy
   clearInterval(ticker)
   if (busy) ticker = setInterval(schedulePaint, 200)
@@ -626,40 +627,43 @@ async function localExchange (question, reply, error = '') {
   await saveChat()
 }
 
+/** Befehlsname in der Sprache der Oberfläche: /neu bzw. /new (Wörterbuch: „/neu“ → „/new“). */
+const cmd = (name) => t(`/${name}`).slice(1)
+
 /** Die Befehle hinter „/“. Vorgefertigte Fragen gehen wie getippt an die KI, der Rest läuft im HUB. */
 const COMMANDS = [
-  { name: 'neu', hint: 'Neuen Chat beginnen', run: () => newChat() },
+  { name: cmd('neu'), hint: t('Neuen Chat beginnen'), run: () => newChat() },
   {
-    name: 'merken',
-    arg: '<Text>',
-    hint: 'Etwas ins Gedächtnis der KI schreiben (AI/memory.md)',
+    name: cmd('merken'),
+    arg: t('<Text>'),
+    hint: t('Etwas ins Gedächtnis der KI schreiben (AI/memory.md)'),
     async run (rest) {
       if (!rest) return
       try {
         const res = await api.ticketAiRemember(rest)
         if (res.ok === false) throw new Error(res.error)
-        await localExchange(`/merken ${rest}`, `Gemerkt. Das steht jetzt in \`${res.path}\` und gilt ab der nächsten Frage.`)
+        await localExchange(`/${cmd('merken')} ${rest}`, t('Gemerkt. Das steht jetzt in `{path}` und gilt ab der nächsten Frage.', { path: res.path }))
         refreshKnowledge()
       } catch (err) {
-        await localExchange(`/merken ${rest}`, '', err.message)
+        await localExchange(`/${cmd('merken')} ${rest}`, '', err.message)
       }
     }
   },
-  { name: 'gedächtnis', hint: 'Ordner der KI im Vault öffnen', run: () => api.ticketAiVaultOpen('ai').catch(() => {}) },
-  { name: 'vault', hint: 'Ganzen Vault im Explorer öffnen', run: () => api.ticketAiVaultOpen().catch(() => {}) },
-  { name: 'zusammenfassung', hint: 'Angehängtes Ticket zusammenfassen', run: () => submit({ text: 'Fasse das angehängte Ticket zusammen: worum es geht, was bisher passiert ist und was der nächste Schritt ist.', images: [] }) },
+  { name: cmd('gedächtnis'), hint: t('Ordner der KI im Vault öffnen'), run: () => api.ticketAiVaultOpen('ai').catch(() => {}) },
+  { name: cmd('vault'), hint: t('Ganzen Vault im Explorer öffnen'), run: () => api.ticketAiVaultOpen().catch(() => {}) },
+  { name: cmd('zusammenfassung'), hint: t('Angehängtes Ticket zusammenfassen'), run: () => submit({ text: t('Fasse das angehängte Ticket zusammen: worum es geht, was bisher passiert ist und was der nächste Schritt ist.'), images: [] }) },
   {
-    name: 'antwort',
-    arg: '[Hinweis]',
-    hint: 'Antwort an den Kunden im angehängten Ticket vorschlagen',
-    run: (rest) => submit({ text: `Schlage eine Antwort an den Kunden im angehängten Ticket vor, so wie ich in ähnlichen Tickets geschrieben habe.${rest ? ` Hinweis von mir: ${rest}` : ''}`, images: [] })
+    name: cmd('antwort'),
+    arg: t('[Hinweis]'),
+    hint: t('Antwort an den Kunden im angehängten Ticket vorschlagen'),
+    run: (rest) => submit({ text: t('Schlage eine Antwort an den Kunden im angehängten Ticket vor, so wie ich in ähnlichen Tickets geschrieben habe.') + (rest ? t(' Hinweis von mir: {rest}', { rest }) : ''), images: [] })
   },
-  { name: 'lernen', hint: 'Aus dem angehängten Ticket lernen und es notieren', run: () => submit({ text: 'Lies das angehängte Ticket und schreibe in deinen Ordner AI, was du daraus für ähnliche Tickets lernst. Ist dir unklar, was ich gemacht habe, frag mich zuerst.', images: [] }) },
-  { name: 'aufgaben', hint: 'Was heute bei den offenen Tickets ansteht', run: () => submit({ text: 'Was muss ich heute bei meinen offenen Tickets tun? Das Wichtigste zuerst, je Ticket ein Satz.', images: [] }) },
+  { name: cmd('lernen'), hint: t('Aus dem angehängten Ticket lernen und es notieren'), run: () => submit({ text: t('Lies das angehängte Ticket und schreibe in deinen Ordner AI, was du daraus für ähnliche Tickets lernst. Ist dir unklar, was ich gemacht habe, frag mich zuerst.'), images: [] }) },
+  { name: cmd('aufgaben'), hint: t('Was heute bei den offenen Tickets ansteht'), run: () => submit({ text: t('Was muss ich heute bei meinen offenen Tickets tun? Das Wichtigste zuerst, je Ticket ein Satz.'), images: [] }) },
   improveCommand(submit),
-  { name: 'bild', hint: 'Bild auswählen und anhängen', run: () => attach.pick() },
-  { name: 'datei', hint: 'Dateien anhängen', run: () => attach.pickPaths('file') },
-  { name: 'ordner', hint: 'Ordner anhängen (ganze Ordner liest nur Claude)', run: () => attach.pickPaths('folder') }
+  { name: cmd('bild'), hint: t('Bild auswählen und anhängen'), run: () => attach.pick() },
+  { name: cmd('datei'), hint: t('Dateien anhängen'), run: () => attach.pickPaths('file') },
+  { name: cmd('ordner'), hint: t('Ordner anhängen (ganze Ordner liest nur Claude)'), run: () => attach.pickPaths('folder') }
 ]
 
 async function answer (text, images = [], paths = []) {
@@ -683,7 +687,7 @@ async function answer (text, images = [], paths = []) {
     const { ok, text: _text, thinking, sources, actions, proposals, reads, rejected, tickets, vault, ...stats } = res
     msg.stats = stats
     msg.reads = reads || []
-    if (res.stopped && !msg.content) msg.error = 'Abgebrochen, bevor eine Antwort kam.'
+    if (res.stopped && !msg.content) msg.error = t('Abgebrochen, bevor eine Antwort kam.')
     if (!res.stopped) {
       // vault: was die KI in ihrem Ordner AI geschrieben hat, schon vom Host ausgeführt.
       msg.done = [...await applyHubActions(actions, 'ticket'), ...(vault || [])]
@@ -745,7 +749,7 @@ async function copyBridgePrompt () {
   const run = ++open.run
   open.parts.apply.disabled = true
   open.parts.again.disabled = true
-  bridgeInfo('Wird vorbereitet …')
+  bridgeInfo(t('Wird vorbereitet …'))
   try {
     const history = [...historyFor(null), { role: 'user', content: open.question }]
     const res = await api.ticketAiBridgePrompt(history, askOptions())
@@ -755,15 +759,15 @@ async function copyBridgePrompt () {
     if (bridge !== open || run !== open.run) return false
     open.prompt = res.prompt
     open.sources = res.sources || []
-    const parts = [`${num(res.prompt.length)} Zeichen kopiert`]
-    if (res.tickets?.length) parts.push(`Ticket ${res.tickets.join(', ')}`)
-    parts.push(`${num(open.sources.length)} Dokumentationsstellen`)
+    const parts = [t('{n} Zeichen kopiert', { n: num(res.prompt.length) })]
+    if (res.tickets?.length) parts.push(t('Ticket {list}', { list: res.tickets.join(', ') }))
+    parts.push(tn(open.sources.length, '{n} Dokumentationsstelle', '{n} Dokumentationsstellen', { n: num(open.sources.length) }))
     bridgeInfo(parts.join(' · '))
     return true
   } catch (err) {
     if (bridge !== open || run !== open.run) return false
     api.log(`ticket-ki claude kopieren FEHLER: ${err.message}`)
-    bridgeInfo(`Kopieren hat nicht geklappt: ${err.message}`, true)
+    bridgeInfo(t('Kopieren hat nicht geklappt: {error}', { error: err.message }), true)
     return false
   } finally {
     if (bridge === open && run === open.run) {
@@ -775,22 +779,22 @@ async function copyBridgePrompt () {
 
 function renderBridge () {
   const steps = el('ol', 'ta-bridge-steps')
-  for (const text of ['Im Browser bei Claude einfügen (Strg+V) und senden.', 'Die Antwort mit dem Kopieren-Knopf unter der Antwort von Claude kopieren.', 'Hier einfügen und übernehmen.']) {
+  for (const text of [t('Im Browser bei Claude einfügen (Strg+V) und senden.'), t('Die Antwort mit dem Kopieren-Knopf unter der Antwort von Claude kopieren.'), t('Hier einfügen und übernehmen.')]) {
     steps.appendChild(el('li', null, text))
   }
   const info = el('div', 'ta-bridge-info')
   const answer = el('textarea')
-  answer.placeholder = 'Antwort von Claude hier einfügen …'
-  answer.setAttribute('aria-label', 'Antwort von Claude')
+  answer.placeholder = t('Antwort von Claude hier einfügen …')
+  answer.setAttribute('aria-label', t('Antwort von Claude'))
   answer.spellcheck = false
-  const apply = bridgeButton('Antwort übernehmen', 'btn-primary', applyBridgeAnswer)
-  const again = bridgeButton('Nochmals kopieren', 'btn-ghost', copyBridgePrompt)
-  const cancel = bridgeButton('Abbrechen', 'btn-ghost', () => closeBridge())
+  const apply = bridgeButton(t('Antwort übernehmen'), 'btn-primary', applyBridgeAnswer)
+  const again = bridgeButton(t('Nochmals kopieren'), 'btn-ghost', copyBridgePrompt)
+  const cancel = bridgeButton(t('Abbrechen'), 'btn-ghost', () => closeBridge())
   const actions = el('div', 'ta-bridge-actions')
   actions.append(apply, again, cancel)
 
   bridge.parts = { info, answer, apply, again }
-  $('ta-bridge').replaceChildren(el('strong', null, 'An Claude mit deinem Firmenkonto'), steps, info, answer, actions)
+  $('ta-bridge').replaceChildren(el('strong', null, t('An Claude mit deinem Firmenkonto')), steps, info, answer, actions)
   $('ta-bridge').hidden = false
   $('ta-form').hidden = true
 }
@@ -905,7 +909,7 @@ export async function openQuestionChat (todo) {
   const question = { todo: todo.id, ticket: todo.ticket, text: todo.text }
   const msg = {
     role: 'assistant',
-    content: `**Frage zu ${todo.ticket}**${issue?.summary ? ` · ${issue.summary}` : ''}\n\n${todo.detail || todo.text}\n\nSchreib deine Antwort hier. Sie kommt in die Notiz des Tickets, damit ich ähnliche Tickets später so löse wie du.`,
+    content: `**${t('Frage zu {ticket}', { ticket: todo.ticket })}**${issue?.summary ? ` · ${issue.summary}` : ''}\n\n${todo.detail || todo.text}\n\n${t('Schreib deine Antwort hier. Sie kommt in die Notiz des Tickets, damit ich ähnliche Tickets später so löse wie du.')}`,
     thinking: '',
     local: true,
     stats: { local: true },

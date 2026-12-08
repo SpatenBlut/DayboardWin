@@ -91,7 +91,6 @@ internal static partial class ChatImages
         || message.Contains("image input is not supported", StringComparison.OrdinalIgnoreCase)
         || message.Contains("does not support image", StringComparison.OrdinalIgnoreCase);
 
-    public const string UnsupportedHint =
-        "Dieses lokale Modell kann keine Bilder lesen. Wähle Claude, ein Cloud-Modell mit Bilderkennung oder ein lokales Modell, das Bilder versteht (zum Beispiel Gemma). " +
-        "Bei einem von Hand abgelegten Modell gehört sein Bildteil dazu: die mmproj-Datei von derselben Hugging-Face-Seite, im selben Ordner.";
+    public static string UnsupportedHint => L.T(
+        "Dieses lokale Modell kann keine Bilder lesen. Wähle Claude oder ein lokales Modell, das Bilder versteht (zum Beispiel Gemma). Bei einem von Hand abgelegten Modell gehört sein Bildteil dazu: die mmproj-Datei von derselben Hugging-Face-Seite, im selben Ordner.");
 }

@@ -10,6 +10,7 @@
 // breiter Akzentstrich unter dem aktiven, gedimmter Punkt unter minimierten.
 
 import { el, icon, fmtTime } from './util.js'
+import { t, locale } from './i18n.js'
 import { openPopover, closePopover, menuItem, menuHead } from './popover.js'
 import { WIDGETS } from './desktop-widgets.js'
 import {
@@ -41,14 +42,14 @@ export function initTaskbar (surface) {
   if (bar || !surface) return
   bar = el('div', 'tb-bar')
   bar.setAttribute('role', 'toolbar')
-  bar.setAttribute('aria-label', 'Taskleiste')
+  bar.setAttribute('aria-label', t('Taskleiste'))
 
   // Links: automatische Anordnung als Schalter
   const side = el('div', 'tb-side')
   layoutBtn = el('button', 'tb-layout')
   layoutBtn.type = 'button'
   layoutBtn.setAttribute('role', 'switch')
-  layoutBtn.append(icon(TILES_ICON), el('span', 'tb-layout-text', 'Automatisch anordnen'), el('span', 'tb-switch'))
+  layoutBtn.append(icon(TILES_ICON), el('span', 'tb-layout-text', t('Automatisch anordnen')), el('span', 'tb-switch'))
   layoutBtn.addEventListener('click', () => toggleLayout())
   side.appendChild(layoutBtn)
 
@@ -56,7 +57,7 @@ export function initTaskbar (surface) {
   center = el('div', 'tb-center')
   const start = el('button', 'tb-start')
   start.type = 'button'
-  start.title = 'Start – alle Fenster'
+  start.title = t('Start – alle Fenster')
   start.setAttribute('aria-label', 'Start')
   start.appendChild(icon(START_ICON))
   start.addEventListener('click', () => openStart(start))
@@ -88,7 +89,7 @@ export function initTaskbar (surface) {
   const tray = el('div', 'tb-tray')
   focusBtn = el('button', 'tb-tray-btn tb-focus')
   focusBtn.type = 'button'
-  focusBtn.append(icon(FOCUS_ICON), el('span', 'tb-focus-text', 'Fokus'))
+  focusBtn.append(icon(FOCUS_ICON), el('span', 'tb-focus-text', t('Fokus')))
   focusBtn.addEventListener('click', () => toggleFocus())
   clockBtn = el('button', 'tb-clock')
   clockBtn.type = 'button'
@@ -98,8 +99,8 @@ export function initTaskbar (surface) {
   clockBtn.addEventListener('click', () => { if (WIDGETS.calendar) openWindow('calendar') })
   const peek = el('button', 'tb-peek')
   peek.type = 'button'
-  peek.title = 'Desktop anzeigen'
-  peek.setAttribute('aria-label', 'Desktop anzeigen')
+  peek.title = t('Desktop anzeigen')
+  peek.setAttribute('aria-label', t('Desktop anzeigen'))
   peek.addEventListener('click', () => toggleShowDesktop())
   tray.append(focusBtn, clockBtn, peek)
 
@@ -139,29 +140,29 @@ function render () {
     btn.classList.toggle('min', !!win?.min)
     btn.setAttribute('aria-pressed', String(isActive))
     const title = win ? windowTitle(win) : WIDGETS[kind]?.title || kind
-    btn.setAttribute('aria-label', win ? `${title}${win.min ? ' (minimiert)' : ''}` : `${title} öffnen`)
+    btn.setAttribute('aria-label', win ? (win.min ? t('{title} (minimiert)', { title }) : title) : t('{title} öffnen', { title }))
   }
   const auto = layoutMode() === 'auto'
   layoutBtn.classList.toggle('on', auto)
   layoutBtn.setAttribute('aria-checked', String(auto))
   layoutBtn.title = auto
-    ? 'Fenster werden automatisch nebeneinander angeordnet – klicken zum freien Anordnen'
-    : 'Alle Fenster automatisch nebeneinander anordnen'
+    ? t('Fenster werden automatisch nebeneinander angeordnet – klicken zum freien Anordnen')
+    : t('Alle Fenster automatisch nebeneinander anordnen')
   const focus = isFocus()
   focusBtn.classList.toggle('on', focus)
   focusBtn.setAttribute('aria-pressed', String(focus))
   focusBtn.title = focus
-    ? 'Fokus-Modus beenden (Strg+Umschalt+F)'
-    : 'Fokus-Modus: ganzer Bildschirm, Alt+Tab wechselt zwischen den Fenstern (Strg+Umschalt+F)'
+    ? t('Fokus-Modus beenden (Strg+Umschalt+F)')
+    : t('Fokus-Modus: ganzer Bildschirm, Alt+Tab wechselt zwischen den Fenstern (Strg+Umschalt+F)')
 }
 
 function tickClock () {
   if (!clockBtn) return
   const now = new Date()
   clockTime.textContent = fmtTime(now)
-  clockDate.textContent = now.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric' })
-  const long = now.toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  clockBtn.title = WIDGETS.calendar ? `${long} · Klick öffnet den Kalender` : long
+  clockDate.textContent = now.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const long = now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  clockBtn.title = WIDGETS.calendar ? t('{date} · Klick öffnet den Kalender', { date: long }) : long
 }
 
 /* --------------------------------------------------------------- tooltip */
@@ -174,8 +175,8 @@ function showTip (btn, kind) {
     if (!def) return
     const win = windowByKind(kind)
     hideTip()
-    let sub = def.hint ? `${def.hint} · öffnen` : 'Öffnen'
-    if (win) sub = win.min ? 'Minimiert · Klick holt es zurück' : win === activeWindow() ? 'Aktiv · Klick minimiert' : 'Geöffnet'
+    let sub = def.hint ? t('{hint} · öffnen', { hint: def.hint }) : t('Öffnen')
+    if (win) sub = win.min ? t('Minimiert · Klick holt es zurück') : win === activeWindow() ? t('Aktiv · Klick minimiert') : t('Geöffnet')
     tip = el('div', 'tb-tip')
     tip.append(el('strong', null, win ? windowTitle(win) : def.title), el('span', null, sub))
     document.body.appendChild(tip)
@@ -201,19 +202,19 @@ function openAppMenu (kind, anchor) {
   const menu = el('div', 'tb-menu')
   menu.appendChild(menuHead(win ? windowTitle(win) : def.title))
   if (!win) {
-    menu.appendChild(menuItem('Öffnen', () => openWindow(kind), { hint: def.hint || '' }))
+    menu.appendChild(menuItem(t('Öffnen'), () => openWindow(kind), { hint: def.hint || '' }))
   } else {
-    menu.appendChild(menuItem(win.min ? 'Wiederherstellen' : 'In den Vordergrund', () => activateWindow(win)))
-    if (!win.min) menu.appendChild(menuItem('Minimieren', () => minimizeWindow(win)))
-    menu.appendChild(menuItem(win.max ? 'Verkleinern' : 'Maximieren', () => toggleMaximize(win)))
+    menu.appendChild(menuItem(win.min ? t('Wiederherstellen') : t('In den Vordergrund'), () => activateWindow(win)))
+    if (!win.min) menu.appendChild(menuItem(t('Minimieren'), () => minimizeWindow(win)))
+    menu.appendChild(menuItem(win.max ? t('Verkleinern') : t('Maximieren'), () => toggleMaximize(win)))
     if (layoutMode() === 'auto') {
-      menu.appendChild(menuItem('Als Hauptfenster', () => makeMain(win)))
+      menu.appendChild(menuItem(t('Als Hauptfenster'), () => makeMain(win)))
     } else {
       menu.appendChild(snapGrid(win))
-      if (win.snap || win.max) menu.appendChild(menuItem('Frei schweben lassen', () => floatWindow(win)))
+      if (win.snap || win.max) menu.appendChild(menuItem(t('Frei schweben lassen'), () => floatWindow(win)))
     }
     menu.appendChild(el('div', 'menu-sep'))
-    menu.appendChild(menuItem('Schliessen', () => closeWindow(win)))
+    menu.appendChild(menuItem(t('Schliessen'), () => closeWindow(win)))
   }
   // popover.js nimmt dem Anker beim Schliessen die Klasse „active“ weg – die zeigt hier
   // aber das aktive Fenster an. Darum danach neu zeichnen.
@@ -239,7 +240,7 @@ function openStart (anchor) {
   const open = windowsList()
   const box = el('div', 'tb-start-menu')
   const head = el('div', 'tb-start-head')
-  head.append(el('strong', null, 'Alle Fenster'), el('span', null, open.length ? `${open.length} offen` : 'keines offen'))
+  head.append(el('strong', null, t('Alle Fenster')), el('span', null, open.length ? t('{n} offen', { n: open.length }) : t('keines offen')))
 
   const grid = el('div', 'tb-start-grid')
   for (const [kind, def] of Object.entries(WIDGETS)) {
@@ -259,9 +260,9 @@ function openStart (anchor) {
 
   const foot = el('div', 'tb-start-foot')
   foot.append(
-    startAction(TILES_ICON, 'Automatisch anordnen', layoutMode() === 'auto', toggleLayout),
-    startAction(FOCUS_ICON, 'Fokus-Modus', isFocus(), toggleFocus),
-    startAction(CLOSE_ALL_ICON, 'Alle schliessen', false, closeAll, { toggle: false, disabled: !open.length })
+    startAction(TILES_ICON, t('Automatisch anordnen'), layoutMode() === 'auto', toggleLayout),
+    startAction(FOCUS_ICON, t('Fokus-Modus'), isFocus(), toggleFocus),
+    startAction(CLOSE_ALL_ICON, t('Alle schliessen'), false, closeAll, { toggle: false, disabled: !open.length })
   )
   box.append(head, grid, foot)
 

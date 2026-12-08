@@ -14,6 +14,7 @@ import { TRIGGERS, triggerText, testAutomation, runLog, onRunLog } from './pipel
 import { checkCode } from './hub-script.js'
 import { endpointCatalog } from './endpoints.js'
 import { initSegmented } from './segmented.js'
+import { t, tn, locale } from './i18n.js'
 
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
 
@@ -37,7 +38,7 @@ export function buildPipelinePage (page, draft) {
   const list = el('div', 'pipe-list')
   list.id = 'pipeline-editor'
   const add = el('div', 'pipe-add')
-  add.appendChild(addButton('Pipeline hinzufügen', () => {
+  add.appendChild(addButton(t('Pipeline hinzufügen'), () => {
     const p = newPipeline()
     draft.push(p)
     openId = p.id
@@ -47,9 +48,9 @@ export function buildPipelinePage (page, draft) {
   page.append(
     list,
     add,
-    hint('Ein Ticket bekommt die erste Pipeline, deren Wort in seinem Titel steht – oder du wählst sie per Rechtsklick in der Ticketliste. ' +
-      'Tickets mit Pipeline haben statt Notizen die Schritte zum Abhaken. Schritte umbenennen oder umsortieren behält die Häkchen. ' +
-      '⚙ öffnet die Automationen einer Pipeline: was passieren soll, wenn ein Ticket hineinkommt, ein Schritt abgehakt wird oder ein Kommentar kommt.'))
+    hint(t('Ein Ticket bekommt die erste Pipeline, deren Wort in seinem Titel steht – oder du wählst sie per Rechtsklick in der Ticketliste.') + ' ' +
+      t('Tickets mit Pipeline haben statt Notizen die Schritte zum Abhaken. Schritte umbenennen oder umsortieren behält die Häkchen.') + ' ' +
+      t('⚙ öffnet die Automationen einer Pipeline: was passieren soll, wenn ein Ticket hineinkommt, ein Schritt abgehakt wird oder ein Kommentar kommt.')))
 }
 
 function summaryOf (p) {
@@ -57,9 +58,9 @@ function summaryOf (p) {
   const autos = (p.automations || []).length
   const on = (p.automations || []).filter((a) => a.enabled !== false).length
   return [
-    `${steps} ${steps === 1 ? 'Schritt' : 'Schritte'}`,
-    p.match.trim() ? `Titel: ${p.match.trim()}` : 'nur von Hand',
-    autos ? `${on}/${autos} ${autos === 1 ? 'Automation' : 'Automationen'} an` : ''
+    tn(steps, '{n} Schritt', '{n} Schritte'),
+    p.match.trim() ? t('Titel: {match}', { match: p.match.trim() }) : t('nur von Hand'),
+    autos ? tn(autos, '{on}/{n} Automation an', '{on}/{n} Automationen an', { on }) : ''
   ].filter(Boolean).join(' · ')
 }
 
@@ -70,7 +71,7 @@ export function renderPipelineEditor (draft) {
   box.replaceChildren()
 
   if (!draft.length) {
-    box.appendChild(card(el('p', 'pipe-empty', 'Noch keine Pipeline. Lege eine an, z. B. für Notebook-Anträge oder Eintritte: die Schritte, die du bei solchen Tickets immer abarbeitest.')))
+    box.appendChild(card(el('p', 'pipe-empty', t('Noch keine Pipeline. Lege eine an, z. B. für Notebook-Anträge oder Eintritte: die Schritte, die du bei solchen Tickets immer abarbeitest.'))))
     return
   }
 
@@ -88,24 +89,24 @@ export function renderPipelineEditor (draft) {
     const chev = el('span', 'pipe-chev')
     chev.appendChild(icon(CHEVRON))
     const title = el('span', 'pipe-title')
-    title.append(el('strong', null, p.name.trim() || 'Ohne Namen'), el('span', 'pipe-meta', summaryOf(p)))
+    title.append(el('strong', null, p.name.trim() || t('Ohne Namen')), el('span', 'pipe-meta', summaryOf(p)))
     head.append(chev, title)
     if (p.kind === 'notebook') {
       const badge = el('span', 'role-badge', 'auto')
-      badge.title = 'Bisherige Notebook-Checkliste: erkennt Freigabe, Bestellung und Lieferung selbst, die KI findet weitere Anträge, Bestell-Mail beim Schritt „bestellt“'
+      badge.title = t('Bisherige Notebook-Checkliste: erkennt Freigabe, Bestellung und Lieferung selbst, die KI findet weitere Anträge, Bestell-Mail beim Schritt „bestellt“')
       head.appendChild(badge)
     }
-    const gear = smallButton(GEAR, 'Automationen dieser Pipeline', (e) => {
+    const gear = smallButton(GEAR, t('Automationen dieser Pipeline'), (e) => {
       e.stopPropagation()
       openAutomations(p, rerender)
     })
     gear.classList.add('pipe-gear')
     if (p.automations.some((a) => a.enabled !== false)) gear.classList.add('active')
-    const remove = smallButton(ICONS.x, 'Pipeline entfernen', (e) => {
+    const remove = smallButton(ICONS.x, t('Pipeline entfernen'), (e) => {
       e.stopPropagation()
       const used = ticketsIn(p.id)
-      if (used && !confirm(`${used} Ticket(s) stehen in der Pipeline „${p.name || 'ohne Namen'}“.\n` +
-        'Sie zeigen danach wieder Notizen; die Häkchen bleiben gespeichert, solange es die Pipeline nicht mehr gibt.\n\nTrotzdem entfernen?')) return
+      if (used && !confirm(tn(used, '{n} Ticket steht in der Pipeline „{name}“.', '{n} Tickets stehen in der Pipeline „{name}“.', { name: p.name || t('ohne Namen') }) + '\n' +
+        t('Sie zeigen danach wieder Notizen; die Häkchen bleiben gespeichert, solange es die Pipeline nicht mehr gibt.\n\nTrotzdem entfernen?'))) return
       draft.splice(i, 1)
       rerender()
     }, { danger: true })
@@ -125,7 +126,7 @@ export function renderPipelineEditor (draft) {
 
     if (open) item.appendChild(pipelineBody(p, () => {
       // Name und Zusammenfassung oben nachführen, ohne das Feld zu verlieren.
-      title.firstChild.textContent = p.name.trim() || 'Ohne Namen'
+      title.firstChild.textContent = p.name.trim() || t('Ohne Namen')
       title.lastChild.textContent = summaryOf(p)
     }))
     listCard.appendChild(item)
@@ -136,13 +137,13 @@ export function renderPipelineEditor (draft) {
 /** Aufgeklappter Teil: Name und Titel-Wörter nebeneinander, darunter die Schritte. */
 function pipelineBody (p, changed) {
   const body = el('div', 'pipe-body')
-  const name = textInput(p.name, 'z. B. Notebook-Antrag', 'pipe-name', (v) => { p.name = v; changed() })
-  const match = textInput(p.match, 'z. B. new notebook request, neues notebook', 'pipe-match', (v) => { p.match = v; changed() })
+  const name = textInput(p.name, t('z. B. Notebook-Antrag'), 'pipe-name', (v) => { p.name = v; changed() })
+  const match = textInput(p.match, t('z. B. new notebook request, neues notebook'), 'pipe-match', (v) => { p.match = v; changed() })
   const grid = el('div', 'pipe-fields')
   const nameField = el('label', 'field')
   nameField.append(el('span', 'field-label', 'Name'), name)
   const matchField = el('label', 'field')
-  matchField.append(el('span', 'field-label', 'Titel enthält (Komma trennt, leer = nur von Hand)'), match)
+  matchField.append(el('span', 'field-label', t('Titel enthält (Komma trennt, leer = nur von Hand)')), match)
   grid.append(nameField, matchField)
 
   const steps = el('div', 'edit-list pipe-steps')
@@ -151,14 +152,14 @@ function pipelineBody (p, changed) {
     p.steps.forEach((s, j) => {
       const row = editRow(p.steps, j, steps, renderSteps)
       row.appendChild(el('span', 'pipe-step-no', String(j + 1)))
-      row.appendChild(textInput(s.label, 'Schritt', 'grow', (v) => { s.label = v; changed() }))
+      row.appendChild(textInput(s.label, t('Schritt'), 'grow', (v) => { s.label = v; changed() }))
       const used = (p.automations || []).filter((a) => a.trigger === 'step' && a.step === s.id).length
       if (used) {
         const tag = el('span', 'pipe-step-auto', `⚙ ${used}`)
-        tag.title = `${used} Automation(en) bei diesem Schritt`
+        tag.title = tn(used, '{n} Automation bei diesem Schritt', '{n} Automationen bei diesem Schritt')
         row.appendChild(tag)
       }
-      row.appendChild(smallButton(ICONS.x, 'Schritt entfernen', () => {
+      row.appendChild(smallButton(ICONS.x, t('Schritt entfernen'), () => {
         p.steps.splice(j, 1)
         renderSteps()
         changed()
@@ -169,13 +170,13 @@ function pipelineBody (p, changed) {
   }
   renderSteps()
 
-  const add = addButton('Schritt hinzufügen', () => {
+  const add = addButton(t('Schritt hinzufügen'), () => {
     p.steps.push({ id: newId('s'), label: '' })
     renderSteps()
     changed()
     steps.querySelector('.edit-row:last-child input')?.focus()
   })
-  body.append(grid, el('div', 'look-label pipe-steps-label', 'Schritte'), steps, add)
+  body.append(grid, el('div', 'look-label pipe-steps-label', t('Schritte')), steps, add)
   return body
 }
 
@@ -200,14 +201,14 @@ function openAutomations (p, done) {
   const overlay = $('dialog')
   const box = el('div', 'modal auto-dialog')
   box.setAttribute('role', 'dialog')
-  box.setAttribute('aria-label', 'Automationen')
+  box.setAttribute('aria-label', t('Automationen'))
   const head = el('div', 'modal-head')
   const close = el('button', 'icon-btn')
   close.type = 'button'
-  close.title = 'Schliessen'
+  close.title = t('Schliessen')
   close.appendChild(icon(ICONS.x))
   close.addEventListener('click', closeAutomations)
-  head.append(el('h2', null, `Automationen – ${p.name.trim() || 'Pipeline ohne Namen'}`), close)
+  head.append(el('h2', null, t('Automationen – {name}', { name: p.name.trim() || t('Pipeline ohne Namen') })), close)
 
   const list = el('div', 'auto-list')
   const editor = el('div', 'auto-editor')
@@ -215,8 +216,8 @@ function openAutomations (p, done) {
   main.append(list, editor)
 
   const foot = el('div', 'modal-foot')
-  const note = el('span', 'auto-foot-note', 'Gilt nach „Speichern“ in den Einstellungen.')
-  const fine = el('button', 'btn btn-primary', 'Fertig')
+  const note = el('span', 'auto-foot-note', t('Gilt nach „Speichern“ in den Einstellungen.'))
+  const fine = el('button', 'btn btn-primary', t('Fertig'))
   fine.type = 'button'
   fine.addEventListener('click', closeAutomations)
   foot.append(note, fine)
@@ -229,9 +230,9 @@ function openAutomations (p, done) {
       const row = el('button', `auto-item${a.id === current ? ' active' : ''}${a.enabled === false ? ' off' : ''}`)
       row.type = 'button'
       const label = el('span', 'auto-item-text')
-      label.append(el('strong', null, a.name.trim() || 'Ohne Namen'), el('span', null, `${a.mode === 'ai' ? 'KI' : 'Code'} · ${triggerText(a, p)}`))
+      label.append(el('strong', null, a.name.trim() || t('Ohne Namen')), el('span', null, `${a.mode === 'ai' ? t('KI') : 'Code'} · ${triggerText(a, p)}`))
       row.appendChild(label)
-      if (a.enabled === false) row.appendChild(el('span', 'auto-off', 'aus'))
+      if (a.enabled === false) row.appendChild(el('span', 'auto-off', t('aus')))
       row.addEventListener('click', () => {
         current = a.id
         renderList()
@@ -239,8 +240,8 @@ function openAutomations (p, done) {
       })
       list.appendChild(row)
     }
-    if (!p.automations.length) list.appendChild(el('p', 'auto-empty', 'Noch keine Automation.'))
-    list.appendChild(addButton('Automation', () => {
+    if (!p.automations.length) list.appendChild(el('p', 'auto-empty', t('Noch keine Automation.')))
+    list.appendChild(addButton(t('Automation'), () => {
       const a = newAutomation(p)
       p.automations.push(a)
       current = a.id
@@ -286,10 +287,10 @@ function openAutomations (p, done) {
 function automationIntro () {
   const box = el('div', 'auto-intro')
   box.append(
-    el('h3', null, 'Was eine Automation kann'),
-    el('p', null, 'Sie läuft, wenn ein Ticket in die Pipeline kommt, ein bestimmter Schritt abgehakt wird, alle Schritte erledigt sind oder ein neuer Kommentar kommt – je Ticket und Anlass einmal.'),
-    el('p', null, 'Selbst coden: ein Stück JavaScript im Sandkasten, ohne Netz. Es kann Notizen, Stati, Todos und Schritte setzen, Mail-Entwürfe öffnen, Meldungen zeigen und Daten lesen – nur über die Endpunkte, die unter KI-Endpunkte für Automationen an sind.'),
-    el('p', null, 'KI machen lassen: Die Ticket-KI bekommt das Ticket und deine Anweisung und erledigt sie mit denselben Endpunkten. Was eine Bestätigung braucht (Kommentar in Jira, Einstellungen), kann eine Automation nie.'))
+    el('h3', null, t('Was eine Automation kann')),
+    el('p', null, t('Sie läuft, wenn ein Ticket in die Pipeline kommt, ein bestimmter Schritt abgehakt wird, alle Schritte erledigt sind oder ein neuer Kommentar kommt – je Ticket und Anlass einmal.')),
+    el('p', null, t('Selbst coden: ein Stück JavaScript im Sandkasten, ohne Netz. Es kann Notizen, Stati, Todos und Schritte setzen, Mail-Entwürfe öffnen, Meldungen zeigen und Daten lesen – nur über die Endpunkte, die unter KI-Endpunkte für Automationen an sind.')),
+    el('p', null, t('KI machen lassen: Der AI Chat bekommt das Ticket und deine Anweisung und erledigt sie mit denselben Endpunkten. Was eine Bestätigung braucht (Kommentar in Jira, Einstellungen), kann eine Automation nie.')))
   return box
 }
 
@@ -299,20 +300,20 @@ function automationForm (p, a, changedList, removeIt) {
 
   // Name + an/aus
   const top = el('div', 'auto-top')
-  const name = textInput(a.name, 'Name, z. B. Lieferung prüfen', 'auto-name', (v) => { a.name = v; changedList() })
+  const name = textInput(a.name, t('Name, z. B. Lieferung prüfen'), 'auto-name', (v) => { a.name = v; changedList() })
   const sw = el('label', 'auto-switch')
   const box = el('input', 'switch')
   box.type = 'checkbox'
   box.checked = a.enabled !== false
   box.addEventListener('change', () => { a.enabled = box.checked; changedList() })
-  sw.append(el('span', null, 'An'), box)
-  top.append(name, sw, smallButton(ICONS.x, 'Automation entfernen', removeIt, { danger: true }))
+  sw.append(el('span', null, t('An')), box)
+  top.append(name, sw, smallButton(ICONS.x, t('Automation entfernen'), removeIt, { danger: true }))
 
   // Auslöser
   const when = el('div', 'auto-when')
   const trig = select(`auto-trigger-${uid}`, TRIGGERS.map((t) => [t.id, t.label]), a.trigger)
   const steps = p.steps.filter((s) => s.label.trim())
-  const stepSel = select(`auto-step-${uid}`, steps.length ? steps.map((s) => [s.id, s.label]) : [['', '(keine Schritte)']], a.step || steps[0]?.id || '')
+  const stepSel = select(`auto-step-${uid}`, steps.length ? steps.map((s) => [s.id, s.label]) : [['', t('(keine Schritte)')]], a.step || steps[0]?.id || '')
   if (a.trigger === 'step' && !a.step) a.step = steps[0]?.id || ''
   stepSel.hidden = a.trigger !== 'step'
   trig.querySelector('select').addEventListener('change', (e) => {
@@ -323,16 +324,16 @@ function automationForm (p, a, changedList, removeIt) {
     rebuild()
   })
   stepSel.querySelector('select').addEventListener('change', (e) => { a.step = e.target.value; changedList() })
-  when.append(el('span', 'auto-label', 'Wann'), trig, stepSel)
+  when.append(el('span', 'auto-label', t('Wann')), trig, stepSel)
 
   // Art: Code oder KI
   const kind = el('div', 'auto-kind ai-tabs')
-  const modes = [['code', 'Selbst coden'], ['ai', 'KI machen lassen']]
+  const modes = [['code', t('Selbst coden')], ['ai', t('KI machen lassen')]]
   for (const [id, label] of modes) {
     const b = el('button', a.mode === id ? 'active' : '', label)
     b.type = 'button'
     b.disabled = id === 'ai' && a.trigger === 'refresh'
-    if (b.disabled) b.title = 'Bei jedem Abruf geht nur Code – die KI wäre dafür zu langsam'
+    if (b.disabled) b.title = t('Bei jedem Abruf geht nur Code – die KI wäre dafür zu langsam')
     b.addEventListener('click', () => {
       a.mode = id
       changedList()
@@ -358,11 +359,11 @@ function aiPart (a) {
   const area = el('textarea', 'auto-text')
   area.value = a.instruction || ''
   area.rows = 6
-  area.placeholder = 'z. B. Wenn im Ticket steht, welches Modell bestellt wurde, schreib es als Notiz dazu und hake „Bestellt“ ab. Sonst nichts tun.'
+  area.placeholder = t('z. B. Wenn im Ticket steht, welches Modell bestellt wurde, schreib es als Notiz dazu und hake „Bestellt“ ab. Sonst nichts tun.')
   area.addEventListener('input', () => { a.instruction = area.value })
   return [
     area,
-    el('p', 'auto-hint', 'Die Ticket-KI (lokal oder Claude, wie unter KI gewählt) liest das Ticket samt Kommentaren und führt die Anweisung aus. Sie darf nur, was unter KI-Endpunkte bei „Automationen“ an ist – nie Kommentare in Jira oder Einstellungen.')
+    el('p', 'auto-hint', t('Der AI Chat (lokal oder Claude, wie unter KI gewählt) liest das Ticket samt Kommentaren und führt die Anweisung aus. Er darf nur, was unter KI-Endpunkte bei „Automationen“ an ist – nie Kommentare in Jira oder Einstellungen.'))
   ]
 }
 
@@ -371,7 +372,7 @@ function codePart (p, a) {
   area.value = a.code || ''
   area.rows = 9
   area.spellcheck = false
-  area.placeholder = '// z. B.\nif (step?.label === \'Bestellt\') {\n  await hub.todo(`${ticket.key}: Lieferung in 5 Tagen prüfen`)\n}'
+  area.placeholder = t('// z. B.\nif (step?.label === \'Bestellt\') {\n  await hub.todo(`${ticket.key}: Lieferung in 5 Tagen prüfen`)\n}')
   area.addEventListener('input', () => { a.code = area.value })
   area.addEventListener('keydown', (e) => {
     if (e.key !== 'Tab') return
@@ -382,23 +383,23 @@ function codePart (p, a) {
 
   // Beschreibung → Code von der KI
   const ask = el('div', 'auto-ask')
-  const describe = textInput(a.describe || '', 'Beschreibe, was passieren soll – die KI schreibt den Code', 'grow', (v) => { a.describe = v })
-  const write = el('button', 'btn btn-ghost', 'KI schreibt den Code')
+  const describe = textInput(a.describe || '', t('Beschreibe, was passieren soll – die KI schreibt den Code'), 'grow', (v) => { a.describe = v })
+  const write = el('button', 'btn btn-ghost', t('KI schreibt den Code'))
   write.type = 'button'
   const info = el('span', 'auto-ask-info')
   write.addEventListener('click', async () => {
     const text = (a.describe || '').trim()
     if (!text) { describe.focus(); return }
     write.disabled = true
-    info.textContent = 'KI schreibt …'
+    info.textContent = t('KI schreibt …')
     try {
       const res = await api.hubWriteCode(text, { pipeline: { id: p.id, name: p.name, steps: p.steps.map((s) => ({ id: s.id, label: s.label })) }, trigger: a.trigger, step: a.step })
       if (res.ok === false) throw new Error(res.error)
       a.code = res.code
       area.value = res.code
-      info.textContent = 'Fertig – bitte durchlesen, dann testen.'
+      info.textContent = t('Fertig – bitte durchlesen, dann testen.')
     } catch (err) {
-      info.textContent = `Ging nicht: ${err.message}`
+      info.textContent = t('Ging nicht: {error}', { error: err.message })
     }
     write.disabled = false
   })
@@ -406,33 +407,33 @@ function codePart (p, a) {
   // Beim Verlassen des Felds: Lässt sich der Code übersetzen?
   area.addEventListener('change', async () => {
     const problem = await checkCode(area.value)
-    info.textContent = problem ? `Syntaxfehler: ${problem}` : ''
+    info.textContent = problem ? t('Syntaxfehler: {error}', { error: problem }) : ''
     info.classList.toggle('problem', !!problem)
   })
 
   const help = el('details', 'auto-help')
-  help.append(el('summary', null, 'Was der Code kann'), el('pre', null, codeHelp()))
+  help.append(el('summary', null, t('Was der Code kann')), el('pre', null, codeHelp()))
   return [area, ask, info, help]
 }
 
 function codeHelp () {
   return [
-    'Variablen: ticket { key, summary, status, reporter, assignee, url, lastComment }, pipeline { id, name, steps }, step (der abgehakte Schritt oder null)',
+    t('Variablen: ticket { key, summary, status, reporter, assignee, url, lastComment }, pipeline { id, name, steps }, step (der abgehakte Schritt oder null)'),
     '',
-    'await hub.note(key, text)            Notiz (nur Tickets ohne Pipeline)',
-    'await hub.status(key, "Wartet")      eigener Status (ID oder Name)',
-    'await hub.summary(key, text)         Zusammenfassung',
+    t('await hub.note(key, text)            Notiz (nur Tickets ohne Pipeline)'),
+    t('await hub.status(key, "Wartet")      eigener Status (ID oder Name)'),
+    t('await hub.summary(key, text)         Zusammenfassung'),
     'await hub.todo(text)                 Todo',
-    'await hub.step(key, "Bestellt")      Schritt abhaken (false = Häkchen weg)',
-    'await hub.pipeline(key, "Eintritt")  Ticket in eine andere Pipeline',
-    'await hub.mail(to, betreff, text)    Mail-Entwurf öffnen – senden tust du',
-    'await hub.notify(text, key)          Meldung unten links',
-    'await hub.read("ticket", { ticket: key })  lesen wie die KI (calendar, docs, …)',
-    'await hub.call("name", { … })        eigener Endpunkt',
-    'hub.log(text)                        steht im Protokoll',
+    t('await hub.step(key, "Bestellt")      Schritt abhaken (false = Häkchen weg)'),
+    t('await hub.pipeline(key, "Eintritt")  Ticket in eine andere Pipeline'),
+    t('await hub.mail(to, betreff, text)    Mail-Entwurf öffnen – senden tust du'),
+    t('await hub.notify(text, key)          Meldung unten links'),
+    t('await hub.read("ticket", { ticket: key })  lesen wie die KI (calendar, docs, …)'),
+    t('await hub.call("name", { … })        eigener Endpunkt'),
+    t('hub.log(text)                        steht im Protokoll'),
     '',
-    'Kein Netz, kein DOM, höchstens 15 Sekunden. Jeder Aufruf nur, wenn sein Endpunkt',
-    'unter Einstellungen → KI-Endpunkte für „Automationen“ an ist.'
+    t('Kein Netz, kein DOM, höchstens 15 Sekunden. Jeder Aufruf nur, wenn sein Endpunkt'),
+    t('unter Einstellungen → KI-Endpunkte für „Automationen“ an ist.')
   ].join('\n')
 }
 
@@ -442,17 +443,17 @@ function testPart (p, a) {
   let key = keys[0]?.[0] || ''
   const pick = keys.length
     ? select(`auto-test-${a.id}`, keys, key)
-    : textInput('', 'Ticket, z. B. ABC-123', 'auto-test-key', (v) => { key = v.trim().toUpperCase() })
+    : textInput('', t('Ticket, z. B. ABC-123'), 'auto-test-key', (v) => { key = v.trim().toUpperCase() })
   pick.querySelector?.('select')?.addEventListener('change', (e) => { key = e.target.value })
-  const go = el('button', 'btn btn-ghost', 'Jetzt testen')
+  const go = el('button', 'btn btn-ghost', t('Jetzt testen'))
   go.type = 'button'
-  go.title = 'Führt die Automation einmal für dieses Ticket aus – wirklich, nicht zum Schein'
+  go.title = t('Führt die Automation einmal für dieses Ticket aus – wirklich, nicht zum Schein')
   const out = el('div', 'auto-test-out')
   go.addEventListener('click', async () => {
-    if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) { out.textContent = 'Erst ein Ticket wählen.'; return }
+    if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) { out.textContent = t('Erst ein Ticket wählen.'); return }
     go.disabled = true
     out.className = 'auto-test-out'
-    out.textContent = 'Läuft …'
+    out.textContent = t('Läuft …')
     const res = await testAutomation(a, p, key)
     out.classList.toggle('problem', !res.ok)
     out.textContent = `${res.ok ? '✓' : '✕'} ${res.text}`
@@ -464,13 +465,13 @@ function testPart (p, a) {
   const runs = el('div', 'auto-runs')
   const paintRuns = (all = runLog()) => {
     const mine = all.filter((r) => r.id === a.id).slice(0, 5)
-    runs.replaceChildren(...mine.map((r) => el('div', `auto-run${r.ok ? '' : ' problem'}`, `${new Date(r.at).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' })} · ${r.key} · ${r.text}`)))
+    runs.replaceChildren(...mine.map((r) => el('div', `auto-run${r.ok ? '' : ' problem'}`, `${new Date(r.at).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' })} · ${r.key} · ${r.text}`)))
     runs.hidden = !mine.length
   }
   paintRuns()
   onRunLog((all) => { if (runs.isConnected) paintRuns(all) })
   wrap.append(row, out, runs)
-  if (!endpointCatalog()) wrap.appendChild(el('p', 'auto-hint problem', 'Die Liste der Endpunkte fehlt noch – Code kann gerade nichts aufrufen.'))
+  if (!endpointCatalog()) wrap.appendChild(el('p', 'auto-hint problem', t('Die Liste der Endpunkte fehlt noch – Code kann gerade nichts aufrufen.')))
   return wrap
 }
 

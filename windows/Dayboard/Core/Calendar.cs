@@ -81,7 +81,7 @@ public static class Calendar
         }
         catch (Exception err)
         {
-            throw new Exception($"ICS-Feed nicht erreichbar: {err.Message}");
+            throw new Exception(L.F("ICS-Feed nicht erreichbar: {0}", err.Message));
         }
         return IcsParser.Parse(text, from, to);
     }
@@ -184,7 +184,7 @@ public static class Outlook
     {
         if (await Task.WhenAny(task, Task.Delay(timeout)) != task)
         {
-            throw new Exception("Outlook hat nicht rechtzeitig geantwortet (läuft Outlook bzw. reagiert es?)");
+            throw new Exception(L.T("Outlook hat nicht rechtzeitig geantwortet (läuft Outlook bzw. reagiert es?)"));
         }
         return await task;
     }
@@ -209,7 +209,7 @@ public static class Outlook
                 // Schon nach dem ersten Fehlschlag (ein Versuch kann selbst ~35 s dauern, ein zweiter
                 // ginge über die Frist hinaus): ein hängender, unsichtbarer Outlook-Start blockiert sonst alles.
                 KillStuckHeadlessOutlook();
-                if (clock.Elapsed + RetryDelay > Deadline) throw new Exception($"Outlook nicht erreichbar: {err.Message}");
+                if (clock.Elapsed + RetryDelay > Deadline) throw new Exception(L.F("Outlook nicht erreichbar: {0}", err.Message));
                 Thread.Sleep(RetryDelay);
             }
         }
@@ -314,7 +314,7 @@ public static class Outlook
     private static List<CalendarEvent> ReadOnce(DateTime start, DateTime end)
     {
         var type = Type.GetTypeFromProgID("Outlook.Application")
-            ?? throw new Exception("Outlook ist nicht installiert (klassisches Outlook nötig).");
+            ?? throw new Exception(L.T("Outlook ist nicht installiert (klassisches Outlook nötig)."));
 
         dynamic? app = null;
         dynamic? items = null;
@@ -332,7 +332,7 @@ public static class Outlook
             }
             catch (Exception err)
             {
-                throw new Exception($"Outlook nicht erreichbar: {err.Message}");
+                throw new Exception(L.F("Outlook nicht erreichbar: {0}", err.Message));
             }
 
             items = app!.GetNamespace("MAPI").GetDefaultFolder(9).Items; // 9 = olFolderCalendar
@@ -362,7 +362,7 @@ public static class Outlook
                     found = null;
                 }
             }
-            if (found is null) throw new Exception("Termine konnten nicht gefiltert werden (Datumsformat).");
+            if (found is null) throw new Exception(L.T("Termine konnten nicht gefiltert werden (Datumsformat)."));
 
             var events = new List<CalendarEvent>();
             var seen = new HashSet<string>();

@@ -2,6 +2,7 @@
 
 import { api, on } from './api.js'
 import { $, el, relativeTime } from './util.js'
+import { t } from './i18n.js'
 import { openPopover, closePopover, isPopoverOpen } from './popover.js'
 import { showTicketInTool } from './tickets-tool.js'
 
@@ -17,7 +18,7 @@ function renderBadge () {
 function renderList (list) {
   list.replaceChildren()
   if (!notifications.length) {
-    list.appendChild(el('div', 'bell-empty', 'Keine Benachrichtigungen'))
+    list.appendChild(el('div', 'bell-empty', t('Keine Benachrichtigungen')))
     return
   }
   for (const n of notifications) {
@@ -26,7 +27,7 @@ function renderList (list) {
     const top = el('div', 'b-top')
     top.append(
       el('span', 'b-key', n.key),
-      el('span', null, n.type === 'comment' ? `Kommentar von ${n.author || '?'}` : 'Neues Ticket'),
+      el('span', null, n.type === 'comment' ? t('Kommentar von {author}', { author: n.author || '?' }) : t('Neues Ticket')),
       el('span', 'b-time', relativeTime(new Date(n.at))))
     item.append(top, el('div', 'b-text', n.text || n.summary || ''))
     item.addEventListener('click', async () => {
@@ -44,12 +45,12 @@ function openBell (anchor) {
   const wrap = el('div')
   wrap.style.display = 'contents'
   const head = el('div', 'bell-head')
-  head.appendChild(el('span', null, 'Benachrichtigungen'))
+  head.appendChild(el('span', null, t('Benachrichtigungen')))
   const actions = el('span')
   actions.style.display = 'flex'
   actions.style.gap = '12px'
-  const readAll = el('button', 'link-btn', 'Alle gelesen')
-  const clear = el('button', 'link-btn', 'Alle löschen')
+  const readAll = el('button', 'link-btn', t('Alle gelesen'))
+  const clear = el('button', 'link-btn', t('Alle löschen'))
   actions.append(readAll, clear)
   head.appendChild(actions)
   const list = el('div', 'bell-list')

@@ -1,5 +1,5 @@
 // Desktop: Reiter im HUB mit Fenstern wie bei Windows 11 – Kalender, Tickets,
-// Todos, Termine und die Werkzeuge (KI-Chat, Ticket-KI, Tickets). Unten liegt die
+// Todos, Termine und die Werkzeuge (AI Chat, Tickets). Unten liegt die
 // Taskleiste (desktop-taskbar.js), dazu kommt der Fokus-Modus (desktop-focus.js):
 // Der HUB füllt den ganzen Bildschirm und Alt+Tab wechselt zwischen den Fenstern.
 //
@@ -17,6 +17,7 @@
 // der Taskleiste – kein Fenster verschwindet darunter.
 
 import { api } from './api.js'
+import { t } from './i18n.js'
 import { $, el, icon, ICONS } from './util.js'
 import { openPopover, closePopover, menuItem, menuHead } from './popover.js'
 import { onTab, currentTab } from './hub.js'
@@ -41,20 +42,20 @@ const TILE = 'tile' // snap-Wert gekachelter Fenster
 
 /** Einrast-Stellen als Anteile der Fläche; group: Zeile im Raster-Menü. */
 const SNAPS = [
-  { id: 'left', label: 'Linke Hälfte', group: 'Hälften', r: [0, 0, 1 / 2, 1] },
-  { id: 'right', label: 'Rechte Hälfte', group: 'Hälften', r: [1 / 2, 0, 1 / 2, 1] },
-  { id: 'top', label: 'Obere Hälfte', group: 'Hälften', r: [0, 0, 1, 1 / 2] },
-  { id: 'bottom', label: 'Untere Hälfte', group: 'Hälften', r: [0, 1 / 2, 1, 1 / 2] },
-  { id: 'third-1', label: 'Linkes Drittel', group: 'Drittel', r: [0, 0, 1 / 3, 1] },
-  { id: 'third-2', label: 'Mittleres Drittel', group: 'Drittel', r: [1 / 3, 0, 1 / 3, 1] },
-  { id: 'third-3', label: 'Rechtes Drittel', group: 'Drittel', r: [2 / 3, 0, 1 / 3, 1] },
-  { id: 'two-left', label: 'Links zwei Drittel', group: 'Drittel', r: [0, 0, 2 / 3, 1] },
-  { id: 'two-right', label: 'Rechts zwei Drittel', group: 'Drittel', r: [1 / 3, 0, 2 / 3, 1] },
-  { id: 'q-tl', label: 'Oben links', group: 'Viertel', r: [0, 0, 1 / 2, 1 / 2] },
-  { id: 'q-tr', label: 'Oben rechts', group: 'Viertel', r: [1 / 2, 0, 1 / 2, 1 / 2] },
-  { id: 'q-bl', label: 'Unten links', group: 'Viertel', r: [0, 1 / 2, 1 / 2, 1 / 2] },
-  { id: 'q-br', label: 'Unten rechts', group: 'Viertel', r: [1 / 2, 1 / 2, 1 / 2, 1 / 2] },
-  { id: 'full', label: 'Ganze Fläche', group: 'Viertel', r: [0, 0, 1, 1] }
+  { id: 'left', label: t('Linke Hälfte'), group: t('Hälften'), r: [0, 0, 1 / 2, 1] },
+  { id: 'right', label: t('Rechte Hälfte'), group: t('Hälften'), r: [1 / 2, 0, 1 / 2, 1] },
+  { id: 'top', label: t('Obere Hälfte'), group: t('Hälften'), r: [0, 0, 1, 1 / 2] },
+  { id: 'bottom', label: t('Untere Hälfte'), group: t('Hälften'), r: [0, 1 / 2, 1, 1 / 2] },
+  { id: 'third-1', label: t('Linkes Drittel'), group: t('Drittel'), r: [0, 0, 1 / 3, 1] },
+  { id: 'third-2', label: t('Mittleres Drittel'), group: t('Drittel'), r: [1 / 3, 0, 1 / 3, 1] },
+  { id: 'third-3', label: t('Rechtes Drittel'), group: t('Drittel'), r: [2 / 3, 0, 1 / 3, 1] },
+  { id: 'two-left', label: t('Links zwei Drittel'), group: t('Drittel'), r: [0, 0, 2 / 3, 1] },
+  { id: 'two-right', label: t('Rechts zwei Drittel'), group: t('Drittel'), r: [1 / 3, 0, 2 / 3, 1] },
+  { id: 'q-tl', label: t('Oben links'), group: t('Viertel'), r: [0, 0, 1 / 2, 1 / 2] },
+  { id: 'q-tr', label: t('Oben rechts'), group: t('Viertel'), r: [1 / 2, 0, 1 / 2, 1 / 2] },
+  { id: 'q-bl', label: t('Unten links'), group: t('Viertel'), r: [0, 1 / 2, 1 / 2, 1 / 2] },
+  { id: 'q-br', label: t('Unten rechts'), group: t('Viertel'), r: [1 / 2, 1 / 2, 1 / 2, 1 / 2] },
+  { id: 'full', label: t('Ganze Fläche'), group: t('Viertel'), r: [0, 0, 1, 1] }
 ]
 
 const GRID_ICON = '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="1.8" width="5.4" height="12.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="1.8" width="5.4" height="5.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="8.8" width="5.4" height="5.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>'
@@ -240,7 +241,7 @@ function syncMaxButton (win, m) {
   if (m.maxState === max) return
   m.maxState = max
   m.maxBtn.replaceChildren(icon(max ? ICONS.restore : ICONS.maximize))
-  const label = max ? 'Verkleinern' : 'Maximieren'
+  const label = max ? t('Verkleinern') : t('Maximieren')
   m.maxBtn.title = label
   m.maxBtn.setAttribute('aria-label', label)
 }
@@ -704,7 +705,7 @@ function splitter (kind, data) {
   const node = el('div', `dw-split ${kind}`)
   const a = activeSplit
   if (a && a.kind === kind && a.col === data.col && (kind === 'v' || a.row === data.row)) node.classList.add('active')
-  node.title = 'Ziehen: Grösse anpassen · Doppelklick: zurücksetzen'
+  node.title = t('Ziehen: Grösse anpassen · Doppelklick: zurücksetzen')
   node.addEventListener('pointerdown', (e) => startSplitDrag(e, kind, data, node))
   areaNode.appendChild(node)
   return node
@@ -818,10 +819,10 @@ function mount (win) {
     })
     return btn
   }
-  const snapBtn = button('dw-ctl-snap', 'Anordnen: Hälfte, Drittel, Viertel …', GRID_ICON, (btn) => openSnapMenu(win, btn))
-  const minBtn = button('dw-ctl-min', 'Minimieren', MIN_ICON, () => minimizeWindow(win))
-  const maxBtn = button('dw-ctl-max', 'Maximieren', ICONS.maximize, () => toggleMaximize(win))
-  const closeBtn = button('dw-ctl-close', 'Schliessen', CLOSE_ICON, () => closeWindow(win))
+  const snapBtn = button('dw-ctl-snap', t('Anordnen: Hälfte, Drittel, Viertel …'), GRID_ICON, (btn) => openSnapMenu(win, btn))
+  const minBtn = button('dw-ctl-min', t('Minimieren'), MIN_ICON, () => minimizeWindow(win))
+  const maxBtn = button('dw-ctl-max', t('Maximieren'), ICONS.maximize, () => toggleMaximize(win))
+  const closeBtn = button('dw-ctl-close', t('Schliessen'), CLOSE_ICON, () => closeWindow(win))
   tools.append(snapBtn, minBtn, maxBtn, closeBtn)
   head.append(title, tools)
 
@@ -861,7 +862,7 @@ function mount (win) {
     m.widget = def.create(body, ctx) || {}
   } catch (err) {
     logError(`fenster ${win.kind}`, err)
-    body.replaceChildren(el('p', 'dw-muted', `Dieses Fenster konnte nicht geladen werden: ${err.message}`))
+    body.replaceChildren(el('p', 'dw-muted', t('Dieses Fenster konnte nicht geladen werden: {error}', { error: err.message })))
     m.widget = {}
   }
   const initial = typeof m.widget.title === 'function' ? safe('titel', () => m.widget.title()) : m.widget.title
@@ -872,8 +873,8 @@ function mount (win) {
 /** Kurzhilfe am Fensterkopf – je nach Anordnung. */
 function syncHead (m) {
   m.head.title = desktop.layout === 'auto'
-    ? 'Ziehen: auf ein anderes Fenster ziehen tauscht die beiden · Doppelklick: maximieren · Rechtsklick: Menü'
-    : 'Ziehen: verschieben, an den Rand ziehen rastet ein · Doppelklick: maximieren · Rechtsklick: einrasten'
+    ? t('Ziehen: auf ein anderes Fenster ziehen tauscht die beiden · Doppelklick: maximieren · Rechtsklick: Menü')
+    : t('Ziehen: verschieben, an den Rand ziehen rastet ein · Doppelklick: maximieren · Rechtsklick: einrasten')
 }
 
 const syncHeads = () => { for (const m of mounted.values()) syncHead(m) }
@@ -919,21 +920,21 @@ export function openSnapMenu (win, anchor, x, y) {
   const menu = el('div', 'snap-menu')
   if (desktop.layout === 'auto') {
     const tiles = tiledWindows()
-    menu.appendChild(menuHead('Automatisch angeordnet'))
-    menu.appendChild(menuItem('Als Hauptfenster', () => makeMain(win), { disabled: tiles[0] === win }))
+    menu.appendChild(menuHead(t('Automatisch angeordnet')))
+    menu.appendChild(menuItem(t('Als Hauptfenster'), () => makeMain(win), { disabled: tiles[0] === win }))
     for (const other of tiles.filter((w) => w !== win)) {
-      menu.appendChild(menuItem(`Tauschen mit „${windowTitle(other)}“`, () => swapWindows(win, other)))
+      menu.appendChild(menuItem(t('Tauschen mit „{title}“', { title: windowTitle(other) }), () => swapWindows(win, other)))
     }
     menu.appendChild(el('div', 'menu-sep'))
-    menu.appendChild(menuItem(win.max ? 'Verkleinern' : 'Maximieren', () => toggleMaximize(win)))
-    if (isFocus()) menu.appendChild(menuItem('Minimieren', () => minimizeWindow(win)))
-    menu.appendChild(menuItem('Frei anordnen', () => setLayout('free'), { hint: 'Kacheln lösen' }))
+    menu.appendChild(menuItem(win.max ? t('Verkleinern') : t('Maximieren'), () => toggleMaximize(win)))
+    if (isFocus()) menu.appendChild(menuItem(t('Minimieren'), () => minimizeWindow(win)))
+    menu.appendChild(menuItem(t('Frei anordnen'), () => setLayout('free'), { hint: t('Kacheln lösen') }))
   } else {
     menu.appendChild(snapGrid(win))
     menu.appendChild(el('div', 'menu-sep'))
-    menu.appendChild(menuItem(win.max ? 'Verkleinern' : 'Maximieren', () => toggleMaximize(win)))
-    if (win.snap || win.max) menu.appendChild(menuItem('Frei schweben lassen', () => floatWindow(win)))
-    menu.appendChild(menuItem('Alle automatisch anordnen', () => setLayout('auto')))
+    menu.appendChild(menuItem(win.max ? t('Verkleinern') : t('Maximieren'), () => toggleMaximize(win)))
+    if (win.snap || win.max) menu.appendChild(menuItem(t('Frei schweben lassen'), () => floatWindow(win)))
+    menu.appendChild(menuItem(t('Alle automatisch anordnen'), () => setLayout('auto')))
   }
   openPopover(menu, anchor ? { anchor, align: 'right', className: 'snap-pop' } : { x, y, className: 'snap-pop' })
 }
@@ -1203,7 +1204,7 @@ function startResize (e, win, edge) {
 export function openDesktopMenu (x, y) {
   const auto = desktop.layout === 'auto'
   const menu = el('div', 'dw-menu')
-  menu.appendChild(menuHead('Fenster öffnen'))
+  menu.appendChild(menuHead(t('Fenster öffnen')))
   for (const [kind, def] of Object.entries(WIDGETS)) {
     const open = !!windowByKind(kind)
     const label = el('span', 'dw-menu-app')
@@ -1211,17 +1212,17 @@ export function openDesktopMenu (x, y) {
     menu.appendChild(menuItem(label, () => openWindow(kind), { mark: open ? '✓' : '', hint: def.hint || '' }))
   }
   menu.appendChild(el('div', 'menu-sep'))
-  menu.appendChild(menuItem('Automatisch anordnen', toggleLayout, { mark: auto ? '✓' : '', hint: 'kacheln' }))
+  menu.appendChild(menuItem(t('Automatisch anordnen'), toggleLayout, { mark: auto ? '✓' : '', hint: t('kacheln') }))
   const visible = desktop.windows.filter((w) => !w.min)
-  if (!auto && visible.length > 1) menu.appendChild(menuItem('Jetzt nebeneinander anordnen', arrangeNow))
+  if (!auto && visible.length > 1) menu.appendChild(menuItem(t('Jetzt nebeneinander anordnen'), arrangeNow))
   // Minimieren nur mit Taskleiste, also im Fokus-Modus.
   if (desktop.windows.length && isFocus()) {
-    menu.appendChild(menuItem(visible.length ? 'Alle minimieren' : 'Alle wiederherstellen', toggleShowDesktop))
+    menu.appendChild(menuItem(visible.length ? t('Alle minimieren') : t('Alle wiederherstellen'), toggleShowDesktop))
   }
-  menu.appendChild(menuItem('Fokus-Modus', toggleFocus, { mark: isFocus() ? '✓' : '', hint: 'Strg+Umschalt+F' }))
+  menu.appendChild(menuItem(t('Fokus-Modus'), toggleFocus, { mark: isFocus() ? '✓' : '', hint: t('Strg+Umschalt+F') }))
   if (desktop.windows.length) {
     menu.appendChild(el('div', 'menu-sep'))
-    menu.appendChild(menuItem('Alle Fenster schliessen', closeAll))
+    menu.appendChild(menuItem(t('Alle Fenster schliessen'), closeAll))
   }
   openPopover(menu, { x, y })
 }
@@ -1237,8 +1238,8 @@ function renderEmpty () {
   if (hint) return
   hint = el('div', 'dw-empty')
   hint.append(
-    el('strong', null, 'Dein Desktop'),
-    el('span', null, 'Öffne Fenster hier oder per Rechtsklick – im Fokus-Modus (Strg+Umschalt+F) auch über die Taskleiste. Ziehen verschiebt, an den Rand ziehen rastet ein – oder lass alles automatisch nebeneinander anordnen.')
+    el('strong', null, t('Dein Desktop')),
+    el('span', null, t('Öffne Fenster hier oder per Rechtsklick – im Fokus-Modus (Strg+Umschalt+F) auch über die Taskleiste. Ziehen verschiebt, an den Rand ziehen rastet ein – oder lass alles automatisch nebeneinander anordnen.'))
   )
   const apps = el('div', 'dw-empty-apps')
   for (const [kind, def] of Object.entries(WIDGETS)) {

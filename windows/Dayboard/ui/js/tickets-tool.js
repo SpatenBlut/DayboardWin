@@ -16,11 +16,12 @@ import { checklistSummary } from './ticket-checklist.js'
 import { openInTicketAi } from './ticket-ai.js'
 import { createTicketPane, fmtDateTime, APPROVAL_TEXT, makeSplitter } from './ticket-detail.js'
 import { moved, setTicketHooks } from './nav.js'
+import { t } from './i18n.js'
 
 const MODES = [
-  { id: 'queue', label: 'Queue', hint: 'Deine Queue – dieselben Tickets wie auf dem Desktop' },
-  { id: 'open', label: 'Alle offenen', hint: 'Alle offenen Tickets im Projekt' },
-  { id: 'done', label: 'Erledigt', hint: 'Deine Tickets, in den letzten 14 Tagen erledigt' }
+  { id: 'queue', label: t('Queue'), hint: t('Deine Queue – dieselben Tickets wie auf dem Desktop') },
+  { id: 'open', label: t('Alle offenen'), hint: t('Alle offenen Tickets im Projekt') },
+  { id: 'done', label: t('Erledigt'), hint: t('Deine Tickets, in den letzten 14 Tagen erledigt') }
 ]
 
 /** Stelle in der Liste der Einstellungen; ohne Status zählt „Kein Status“, ein gelöschter Status ganz hinten. */
@@ -32,17 +33,17 @@ function ownStatusRank (issue) {
 
 /** Spalten der Liste; sort: Wert zum Sortieren (fehlt = nicht sortierbar). */
 const COLUMNS = [
-  { id: 'key', label: 'Nr.', sort: (i) => Number(i.key.split('-')[1]) || 0 },
-  { id: 'summary', label: 'Titel', sort: (i) => i.summary.toLocaleLowerCase('de-CH') },
-  { id: 'reporter', label: 'Melder', sort: (i) => (i.reporter || '').toLocaleLowerCase('de-CH') },
-  { id: 'assignee', label: 'Bearbeiter', sort: (i) => (i.assignee || '~').toLocaleLowerCase('de-CH') },
-  { id: 'status', label: 'Jira-Status', sort: (i) => i.status || '' },
-  { id: 'approval', label: 'Freigabe', sort: (i) => APPROVAL_RANK[approvalOf(i.key)?.state] ?? 9 },
-  { id: 'own', label: 'Mein Status', sort: ownStatusRank },
-  { id: 'note', label: 'Notiz' },
-  { id: 'priority', label: 'Prio', sort: (i) => PRIO_RANK[(i.priority || '').toLowerCase()] ?? 9 },
-  { id: 'created', label: 'Erstellt', sort: (i) => Date.parse(i.created || '') || 0 },
-  { id: 'updated', label: 'Aktivität', sort: (i) => Date.parse(i.updated || '') || 0 }
+  { id: 'key', label: t('Nr.'), sort: (i) => Number(i.key.split('-')[1]) || 0 },
+  { id: 'summary', label: t('Titel'), sort: (i) => i.summary.toLocaleLowerCase('de-CH') },
+  { id: 'reporter', label: t('Melder'), sort: (i) => (i.reporter || '').toLocaleLowerCase('de-CH') },
+  { id: 'assignee', label: t('Bearbeiter'), sort: (i) => (i.assignee || '~').toLocaleLowerCase('de-CH') },
+  { id: 'status', label: t('Jira-Status'), sort: (i) => i.status || '' },
+  { id: 'approval', label: t('Freigabe'), sort: (i) => APPROVAL_RANK[approvalOf(i.key)?.state] ?? 9 },
+  { id: 'own', label: t('Mein Status'), sort: ownStatusRank },
+  { id: 'note', label: t('Notiz') },
+  { id: 'priority', label: t('Prio'), sort: (i) => PRIO_RANK[(i.priority || '').toLowerCase()] ?? 9 },
+  { id: 'created', label: t('Erstellt'), sort: (i) => Date.parse(i.created || '') || 0 },
+  { id: 'updated', label: t('Aktivität'), sort: (i) => Date.parse(i.updated || '') || 0 }
 ]
 
 const APPROVAL_RANK = { pending: 0, declined: 1, approved: 2 }
@@ -72,7 +73,7 @@ let pane = null
 async function load ({ quiet = false } = {}) {
   if (!state.config?.jira?.token) {
     view.items = []
-    view.error = 'Jira noch nicht verbunden – Token unter HUB → Einstellungen → Verbindungen.'
+    view.error = t('Jira noch nicht verbunden – Token unter HUB → Einstellungen → Verbindungen.')
     render()
     return
   }
@@ -138,8 +139,8 @@ function approvalCell (issue) {
   // Ausstehend schlicht als Text – wer noch genehmigen muss, steht im Tooltip und im Detail.
   if (a.state !== 'pending') chip.appendChild(el('span', 'tt-appr-mark', a.state === 'approved' ? '✓' : '✕'))
   chip.appendChild(el('span', null, APPROVAL_TEXT[a.state]))
-  chip.title = `${a.name || 'Freigabe'}: ${APPROVAL_TEXT[a.state]}` +
-    (who.length ? `\n${a.state === 'pending' ? 'Wartet auf' : 'Von'}: ${who.join(', ')}` : '') +
+  chip.title = `${a.name || t('Freigabe')}: ${APPROVAL_TEXT[a.state]}` +
+    (who.length ? '\n' + (a.state === 'pending' ? t('Wartet auf: {names}', { names: who.join(', ') }) : t('Von: {names}', { names: who.join(', ') })) : '') +
     (a.at ? `\n${fmtDateTime(a.at)}` : '')
   cell.appendChild(chip)
   return cell
@@ -279,16 +280,16 @@ function noteCell (issue) {
   if (hasChecklist(issue.key)) {
     const text = `☑ ${checklistSummary(issue.key)}`
     cell.appendChild(el('span', null, text))
-    cell.title = `${pipelineOf(issue.key)?.name || 'Pipeline'}: ${text}`
+    cell.title = `${pipelineOf(issue.key)?.name || t('Pipeline')}: ${text}`
     return cell
   }
   const notes = notesOf(issue.key)
   const newest = notes.at(-1)
   if (!newest) return cell
-  const more = notes.length > 1 ? `\n(${notes.length} Notizen im Ticket)` : ''
+  const more = notes.length > 1 ? '\n' + t('({n} Notizen im Ticket)', { n: notes.length }) : ''
   if (newest.by === 'ai') {
     cell.classList.add('ai')
-    cell.title = `Notiz der Ticket-KI: ${newest.text}${more}`
+    cell.title = t('Notiz vom AI Chat: {text}', { text: newest.text }) + more
     cell.append(el('span', 'tt-ai-mark', '✦'), el('span', null, newest.text))
   } else {
     cell.appendChild(el('span', null, newest.text))
@@ -352,17 +353,17 @@ function rowMenu (issue, x, y) {
   const menu = el('div', 'tt-row-menu')
   for (const p of pipelines()) {
     const on = current?.id === p.id
-    menu.appendChild(menuItem(`Pipeline: ${p.name || 'ohne Namen'}`, () => {
+    menu.appendChild(menuItem(t('Pipeline: {name}', { name: p.name || t('ohne Namen') }), () => {
       setPipeline(issue.key, on ? null : p.id)
       render()
-    }, { mark: on ? '✓' : '', hint: on ? 'ausschalten' : current ? 'beginnt leer' : 'Notizen fallen weg' }))
+    }, { mark: on ? '✓' : '', hint: on ? t('ausschalten') : current ? t('beginnt leer') : t('Notizen fallen weg') }))
   }
   if (!pipelines().length) {
-    menu.appendChild(menuItem('Pipeline anlegen …', () => openSettings('pipeline'), { hint: 'Einstellungen' }))
+    menu.appendChild(menuItem(t('Pipeline anlegen …'), () => openSettings('pipeline'), { hint: t('Einstellungen') }))
   }
-  menu.appendChild(menuItem('Öffnen', () => loadDetail(issue.key)))
-  menu.appendChild(menuItem('In Jira öffnen', () => openTicket(issue)))
-  menu.appendChild(menuItem('In der Ticket-KI fragen', () => openInTicketAi(issue.key)))
+  menu.appendChild(menuItem(t('Öffnen'), () => loadDetail(issue.key)))
+  menu.appendChild(menuItem(t('In Jira öffnen'), () => openTicket(issue)))
+  menu.appendChild(menuItem(t('Im AI Chat fragen'), () => openInTicketAi(issue.key)))
   openPopover(menu, { x, y, className: 'tt-row-pop' })
 }
 
@@ -375,7 +376,7 @@ function header () {
     cell.append(el('span', null, col.label))
     if (col.sort) {
       cell.type = 'button'
-      cell.title = 'Sortieren'
+      cell.title = t('Sortieren')
       if (sort.col === col.id) {
         cell.classList.add('sorted')
         cell.appendChild(icon(sort.dir < 0 ? ICONS.down : ICONS.up))
@@ -401,19 +402,19 @@ function renderList () {
   const items = sortedItems()
 
   if (view.loading && !view.items.length) {
-    list.replaceChildren(el('div', 'tt-empty', 'Lädt …'))
+    list.replaceChildren(el('div', 'tt-empty', t('Lädt …')))
     return
   }
   if (view.error) {
     const box = el('div', 'error', view.error)
-    const retry = el('button', null, 'Erneut versuchen')
+    const retry = el('button', null, t('Erneut versuchen'))
     retry.addEventListener('click', () => load())
     box.appendChild(retry)
     list.replaceChildren(box)
     return
   }
   if (!items.length) {
-    list.replaceChildren(header(), el('div', 'tt-empty', view.items.length ? 'Kein Ticket passt zum Filter.' : 'Keine Tickets.'))
+    list.replaceChildren(header(), el('div', 'tt-empty', view.items.length ? t('Kein Ticket passt zum Filter.') : t('Keine Tickets.')))
     return
   }
   // Kopf fest, nur die Zeilen scrollen (.tt-rows) – Scrollstand bleibt beim Neuzeichnen.
@@ -433,7 +434,7 @@ function renderModes () {
   }
   const chip = $('tt-query')
   chip.hidden = !view.query
-  chip.firstChild.textContent = view.query ? `Suche: ${view.query}` : ''
+  chip.firstChild.textContent = view.query ? t('Suche: {query}', { query: view.query }) : ''
 }
 
 function render () {
@@ -485,9 +486,9 @@ export function initTicketsTool () {
     onClose: closeDetail,
     onAskAi: (key) => openInTicketAi(key),
     onChange: renderList,
-    onLoaded: (t) => {
-      if (t.approvals?.length) view.approvals.set(t.key, t.approvals) // Liste gleich mitführen
-      dropIfResolved(t)
+    onLoaded: (ticket) => {
+      if (ticket.approvals?.length) view.approvals.set(ticket.key, ticket.approvals) // Liste gleich mitführen
+      dropIfResolved(ticket)
     },
     onShow: (open) => $('tickets-tool').classList.toggle('has-detail', open)
   })

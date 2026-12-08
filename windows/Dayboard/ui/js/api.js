@@ -5,6 +5,8 @@
 // Jede Anfrage hat ein Zeitlimit: Antwortet der Host nicht (hängt in Outlook,
 // Antwort beim Neuladen verloren), wird sie abgewiesen statt ewig zu warten.
 
+import { t } from './i18n.js'
+
 const webview = window.chrome?.webview
 // Länger als der längste Abruf im Host (Outlook bis 90 s, Jira mehrere Anfragen à 45 s).
 const TIMEOUT_MS = 180_000
@@ -27,7 +29,7 @@ function receive (message) {
   pending.delete(message.id)
   clearTimeout(waiting.timer)
   if (message.ok) waiting.resolve(message.result)
-  else waiting.reject(new Error(message.error || 'Unbekannter Fehler'))
+  else waiting.reject(new Error(message.error || t('Unbekannter Fehler')))
 }
 
 const call = (method, ...args) => send(TIMEOUT_MS, method, args)
@@ -35,12 +37,12 @@ const call = (method, ...args) => send(TIMEOUT_MS, method, args)
 const callAi = (method, ...args) => send(10 * 60_000, method, args)
 
 function send (timeoutMs, method, args, files) {
-  if (!webview) return Promise.reject(new Error('Kein Host'))
+  if (!webview) return Promise.reject(new Error(t('Kein Host')))
   return new Promise((resolve, reject) => {
     const id = ++seq
     const timer = setTimeout(() => {
       pending.delete(id)
-      reject(new Error(`Keine Antwort vom Host (${method})`))
+      reject(new Error(t('Keine Antwort vom Host ({method})', { method })))
     }, timeoutMs)
     pending.set(id, { resolve, reject, timer })
     // Mit Dateien: Der Host sieht dann ihren Pfad (hineingezogene Dateien und Ordner).
@@ -91,10 +93,9 @@ export const api = {
   aiImprove: (text) => callAi('ai.improve', text),
   aiReply: (ticket) => callAi('ai.reply', ticket),
   aiStatus: (key, hints) => callAi('ai.status', key, hints || {}),
-  // Lange Antworten (mit Denken, auf der CPU) dürfen dauern – abbrechen geht über aiChatStop.
+  // Lange Antworten (mit Denken, auf der CPU) dürfen dauern.
   aiPickPaths: (kind) => send(30 * 60_000, 'ai.pickPaths', [kind]),
   aiDroppedPaths: (files) => send(TIMEOUT_MS, 'ai.droppedPaths', [], files),
-  aiChat: (id, messages, think, web, effort) => send(30 * 60_000, 'ai.chat', [id, messages, !!think, !!web, effort || '']),
   aiTicketModel: (target) => call('ai.ticketModel', target),
   aiClaudeRefresh: () => send(60_000, 'ai.claudeRefresh', []),
   aiClaudeLogin: () => call('ai.claudeLogin'),
@@ -105,7 +106,6 @@ export const api = {
   aiWebKeySave: (key) => call('ai.webKeySave', key),
   aiWebKeyRemove: () => call('ai.webKeyRemove'),
   aiWebOpen: (url) => call('ai.webOpen', url),
-  aiChatStop: () => call('ai.chatStop'),
   aiSetContext: (tokens) => call('ai.setContext', tokens),
   aiSetOptions: (options) => call('ai.setOptions', options),
   aiUnload: () => call('ai.unload'),
@@ -118,15 +118,6 @@ export const api = {
   aiStrataTest: () => callAi('ai.strataTest'),
   aiHfSearch: (query) => call('ai.hfSearch', query),
   aiHfFiles: (repo) => call('ai.hfFiles', repo),
-  aiProviderSave: (provider) => call('ai.providerSave', provider),
-  aiProviderRefresh: (id) => call('ai.providerRefresh', id),
-  aiProviderRemove: (id) => call('ai.providerRemove', id),
-  aiProviderShow: (id, model, show) => call('ai.providerShow', id, model, show),
-  aiChatModel: (target) => call('ai.chatModel', target),
-  aiChatList: () => call('ai.chatList'),
-  aiChatGet: (id) => call('ai.chatGet', id),
-  aiChatSave: (chat) => call('ai.chatSave', chat),
-  aiChatDelete: (id) => call('ai.chatDelete', id),
   // Ticket-KI: lokal oder Claude, nach aussen nur lesend (Core/TicketAi.cs).
   ticketAiChat: (id, messages, options) => send(30 * 60_000, 'ticketai.chat', [id, messages, options || {}]),
   ticketAiStop: () => call('ticketai.stop'),

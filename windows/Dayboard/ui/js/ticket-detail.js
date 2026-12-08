@@ -10,12 +10,13 @@ import { el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } fr
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { notesSection } from './ticket-notes.js'
 import { checklistSection, applyDetected } from './ticket-checklist.js'
+import { t, tn, locale } from './i18n.js'
 
-export const APPROVAL_TEXT = { approved: 'Genehmigt', declined: 'Abgelehnt', pending: 'Ausstehend' }
+export const APPROVAL_TEXT = { approved: t('Genehmigt'), declined: t('Abgelehnt'), pending: t('Ausstehend') }
 
 export function fmtDateTime (iso) {
   const d = new Date(iso || '')
-  return Number.isNaN(d.getTime()) ? '' : `${d.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${fmtTime(d)}`
+  return Number.isNaN(d.getTime()) ? '' : `${d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' })} ${fmtTime(d)}`
 }
 
 function fmtSize (bytes) {
@@ -45,7 +46,7 @@ function richText (text, className = 'tt-text', attachments = []) {
     } else {
       // Bild aus den Anhängen dieses Tickets; ohne passenden Anhang nur der Name.
       const file = attachments?.find((a) => a.name === m[2] && isImage(a))
-      node.appendChild(file ? imageThumb(file, 'tt-inline-img') : el('span', 'tt-muted', `[Bild: ${m[2]}]`))
+      node.appendChild(file ? imageThumb(file, 'tt-inline-img') : el('span', 'tt-muted', t('[Bild: {name}]', { name: m[2] })))
     }
     last = m.index + m[0].length
   }
@@ -77,7 +78,7 @@ function loadImage (url) {
 function imageThumb (a, className = 'tt-thumb') {
   const btn = el('button', className)
   btn.type = 'button'
-  btn.title = `${a.name} – gross anzeigen`
+  btn.title = t('{name} – gross anzeigen', { name: a.name })
   const img = el('img')
   img.alt = a.name
   img.decoding = 'async'
@@ -86,7 +87,7 @@ function imageThumb (a, className = 'tt-thumb') {
   // Im Text das ganze Bild, im Raster das kleinere Vorschaubild von Jira.
   loadImage(className === 'tt-thumb' && a.thumbnail ? a.thumbnail : a.url)
     .then((src) => { img.src = src })
-    .catch(() => { btn.classList.add('broken'); img.replaceWith(el('span', 'tt-muted', 'Bild nicht ladbar')) })
+    .catch(() => { btn.classList.add('broken'); img.replaceWith(el('span', 'tt-muted', t('Bild nicht ladbar'))) })
   btn.addEventListener('click', () => openLightbox(a))
   return btn
 }
@@ -98,7 +99,7 @@ function openLightbox (a) {
   const img = el('img')
   img.alt = a.name
   const bar = el('div', 'tt-lightbox-bar')
-  const open = el('button', 'btn btn-ghost', 'Im Browser öffnen')
+  const open = el('button', 'btn btn-ghost', t('Im Browser öffnen'))
   open.type = 'button'
   open.addEventListener('click', (e) => { e.stopPropagation(); api.openInBrowser(a.url) })
   bar.append(el('span', null, a.name), open)
@@ -113,26 +114,26 @@ function openLightbox (a) {
   overlay.addEventListener('click', close)
   document.addEventListener('keydown', onKey, true)
   document.body.appendChild(overlay)
-  loadImage(a.url).then((src) => { img.src = src }).catch(() => img.replaceWith(el('p', 'tt-muted', 'Bild nicht ladbar')))
+  loadImage(a.url).then((src) => { img.src = src }).catch(() => img.replaceWith(el('p', 'tt-muted', t('Bild nicht ladbar'))))
 }
-const DECISION_TEXT = { approved: 'genehmigt', declined: 'abgelehnt', pending: 'ausstehend' }
+const DECISION_TEXT = { approved: t('genehmigt'), declined: t('abgelehnt'), pending: t('ausstehend') }
 
 /**
  * Kommentare, der neueste oben, der älteste unten. Status- und
  * Bearbeiterwechsel (t.history) werden bewusst nicht gezeigt; sie bleiben in den
  * Daten für die Ticket-KI.
  */
-function timeline (t) {
-  const comments = [...t.comments].sort((a, b) => Date.parse(b.created) - Date.parse(a.created))
+function timeline (ticket) {
+  const comments = [...ticket.comments].sort((a, b) => Date.parse(b.created) - Date.parse(a.created))
   const box = el('div', 'tt-timeline')
-  if (!comments.length) box.appendChild(el('p', 'tt-muted', 'Noch keine Kommentare.'))
+  if (!comments.length) box.appendChild(el('p', 'tt-muted', t('Noch keine Kommentare.')))
   for (const c of comments) {
     const node = el('div', `tt-comment${c.mine ? ' mine' : ''}${c.public === false ? ' internal' : ''}`)
     const head = el('div', 'tt-comment-head')
-    head.append(el('b', null, c.author || 'Unbekannt'), el('span', 'tt-muted', fmtDateTime(c.created)))
-    if (c.public === false) head.appendChild(el('span', 'tt-badge internal', 'Intern'))
-    else if (c.public === true) head.appendChild(el('span', 'tt-badge public', 'Öffentlich'))
-    node.append(head, richText(c.body, 'tt-text', t.attachments))
+    head.append(el('b', null, c.author || t('Unbekannt')), el('span', 'tt-muted', fmtDateTime(c.created)))
+    if (c.public === false) head.appendChild(el('span', 'tt-badge internal', t('Intern')))
+    else if (c.public === true) head.appendChild(el('span', 'tt-badge public', t('Öffentlich')))
+    node.append(head, richText(c.body, 'tt-text', ticket.attachments))
     box.appendChild(node)
   }
   return box
@@ -146,7 +147,7 @@ function timeline (t) {
  */
 const MAX_MENTIONS = 8
 
-function mentionPicker (text, t) {
+function mentionPicker (text, ticket) {
   const chosen = new Map() // Anzeigename → Benutzername
   const list = el('div', 'tt-mention-list')
   list.hidden = true
@@ -198,14 +199,14 @@ function mentionPicker (text, t) {
     range = { start: before.length - m[2].length - 1, end: before.length }
     const mine = ++seq
     const query = m[2].toLocaleLowerCase('de-CH')
-    const inTicket = (t.participants || []).filter((u) => [u.display, u.name, u.email].some((v) => (v || '').toLocaleLowerCase('de-CH').includes(query)))
+    const inTicket = (ticket.participants || []).filter((u) => [u.display, u.name, u.email].some((v) => (v || '').toLocaleLowerCase('de-CH').includes(query)))
     users = inTicket.slice(0, MAX_MENTIONS)
     active = 0
     show()
     if (m[2].length < 2) return
     timer = setTimeout(async () => {
       try {
-        const res = await api.ticketUsers(t.key, m[2])
+        const res = await api.ticketUsers(ticket.key, m[2])
         if (mine !== seq || !res.ok) return
         const others = res.users.filter((u) => !inTicket.some((known) => known.name === u.name))
         users = [...inTicket, ...others].slice(0, MAX_MENTIONS)
@@ -267,42 +268,42 @@ function replyInput (t) {
 // Überlebt ein Neuzeichnen des Tickets (Abruf im Hintergrund): Angefangenes bleibt stehen.
 const commentDrafts = new Map() // Schlüssel → Text im Kommentarfeld
 
-function composer (t, ctx) {
+function composer (ticket, ctx) {
   const wrap = el('form', 'tt-composer')
   wrap.autocomplete = 'off'
   const text = el('textarea')
-  text.placeholder = 'Kommentar schreiben …  (@ erwähnt jemanden, Strg+Enter sendet intern)'
+  text.placeholder = t('Kommentar schreiben …  (@ erwähnt jemanden, Strg+Enter sendet intern)')
   text.rows = 3
-  text.setAttribute('aria-label', 'Kommentar')
-  const mentions = mentionPicker(text, t)
+  text.setAttribute('aria-label', t('Kommentar'))
+  const mentions = mentionPicker(text, ticket)
 
   // Leeres Feld: „Antwort generieren“ (mit deinen früheren Antworten als Vorbild), sonst „Mit KI verbessern“.
   const improve = el('button', 'btn btn-ghost tt-ai-btn')
   improve.type = 'button'
   const improveLabel = document.createTextNode('')
   improve.append(el('span', 'tt-ai-mark', '✦'), improveLabel)
-  text.value = commentDrafts.get(t.key) || ''
+  text.value = commentDrafts.get(ticket.key) || ''
   const fitHeight = growToDouble(text)
   const updateImprove = () => {
-    if (text.value) commentDrafts.set(t.key, text.value)
-    else commentDrafts.delete(t.key)
+    if (text.value) commentDrafts.set(ticket.key, text.value)
+    else commentDrafts.delete(ticket.key)
     fitHeight()
     const empty = !text.value.trim()
-    improveLabel.textContent = empty ? ' Antwort generieren' : ' Mit KI verbessern'
+    improveLabel.textContent = ' ' + (empty ? t('Antwort generieren') : t('Mit KI verbessern'))
     improve.title = empty
-      ? 'Entwirft eine Antwort im Stil deiner früheren Antworten auf ähnliche Tickets – mit dem Modell aus Einstellungen → KI. Im Ticket wird nichts gesendet'
-      : 'Rechtschreibung und Formulierung verbessern – mit dem Modell aus Einstellungen → KI. Im Ticket wird nichts gesendet'
+      ? t('Entwirft eine Antwort im Stil deiner früheren Antworten auf ähnliche Tickets – mit dem Modell aus Einstellungen → KI. Im Ticket wird nichts gesendet')
+      : t('Rechtschreibung und Formulierung verbessern – mit dem Modell aus Einstellungen → KI. Im Ticket wird nichts gesendet')
   }
   updateImprove()
   text.addEventListener('input', updateImprove)
 
   const status = el('span', 'tt-send-state')
-  const internal = el('button', 'btn btn-ghost tt-send-internal', 'Intern senden')
+  const internal = el('button', 'btn btn-ghost tt-send-internal', t('Intern senden'))
   internal.type = 'button'
-  internal.title = 'Nur für das Team sichtbar (Strg+Enter)'
-  const customer = el('button', 'btn btn-primary tt-send-public', 'An Kunde senden')
+  internal.title = t('Nur für das Team sichtbar (Strg+Enter)')
+  const customer = el('button', 'btn btn-primary tt-send-public', t('An Kunde senden'))
   customer.type = 'button'
-  customer.title = 'Der Kunde sieht den Kommentar und bekommt eine Mail'
+  customer.title = t('Der Kunde sieht den Kommentar und bekommt eine Mail')
 
   const foot = el('div', 'tt-composer-foot')
   foot.append(improve, status, internal, customer)
@@ -322,33 +323,37 @@ function composer (t, ctx) {
     // Während die KI arbeitet, nichts senden – sonst ginge der alte Text raus.
     improve.disabled = text.readOnly = internal.disabled = customer.disabled = true
     const ai = await api.aiState().catch(() => null)
-    const doing = generate ? 'schreibt einen Entwurf' : 'verbessert den Text'
-    showStatus(ai?.loaded ? `KI ${doing} …` : `KI wird geladen und ${doing} …`, 'info')
+    const doing = generate
+      ? (ai?.loaded ? t('KI schreibt einen Entwurf …') : t('KI wird geladen und schreibt einen Entwurf …'))
+      : (ai?.loaded ? t('KI verbessert den Text …') : t('KI wird geladen und verbessert den Text …'))
+    showStatus(doing, 'info')
     try {
       // view.detail: im Hintergrund nachgeladene Kommentare zählen mit.
-      const res = generate ? await api.aiReply(replyInput(ctx.current()?.key === t.key ? ctx.current() : t)) : await api.aiImprove(draft)
+      const res = generate ? await api.aiReply(replyInput(ctx.current()?.key === ticket.key ? ctx.current() : ticket)) : await api.aiImprove(draft)
       if (!res.ok) throw new Error(res.error)
       // Inzwischen anderes Ticket geöffnet? Dann gibt es dieses Feld nicht mehr.
       if (!text.isConnected) return
       const before = text.value
       text.value = res.text
       updateImprove()
-      showStatus(generate
-        ? `Entwurf${res.examples ? ` (Vorbild: ${res.examples} frühere Antworten)` : ''} – prüfen, gesendet wird nichts. `
-        : 'Verbessert – noch nicht gesendet. ', 'ok')
-      const undo = el('button', 'link-btn', generate ? 'Verwerfen' : 'Rückgängig')
+      showStatus((generate
+        ? (res.examples
+            ? tn(res.examples, 'Entwurf (Vorbild: {n} frühere Antwort) – prüfen, gesendet wird nichts.', 'Entwurf (Vorbild: {n} frühere Antworten) – prüfen, gesendet wird nichts.')
+            : t('Entwurf – prüfen, gesendet wird nichts.'))
+        : t('Verbessert – noch nicht gesendet.')) + ' ', 'ok')
+      const undo = el('button', 'link-btn', generate ? t('Verwerfen') : t('Rückgängig'))
       undo.type = 'button'
       undo.addEventListener('click', () => {
         text.value = before
         updateImprove()
-        showStatus(generate ? 'Entwurf verworfen.' : 'Ursprünglicher Text wiederhergestellt.', 'info')
+        showStatus(generate ? t('Entwurf verworfen.') : t('Ursprünglicher Text wiederhergestellt.'), 'info')
         text.focus()
       })
       status.appendChild(undo)
       text.focus()
     } catch (err) {
       showStatus(err.message, 'problem')
-      api.log(`ki ${generate ? 'antwort' : 'verbessern'} ${t.key} FEHLER: ${err.message}`)
+      api.log(`ki ${generate ? 'antwort' : 'verbessern'} ${ticket.key} FEHLER: ${err.message}`)
     } finally {
       improve.disabled = text.readOnly = internal.disabled = customer.disabled = false
     }
@@ -362,18 +367,18 @@ function composer (t, ctx) {
       return
     }
     internal.disabled = customer.disabled = true
-    showStatus('Wird gesendet …', 'info')
+    showStatus(t('Wird gesendet …'), 'info')
     try {
-      const res = await api.ticketComment(t.key, body, isPublic)
+      const res = await api.ticketComment(ticket.key, body, isPublic)
       if (!res.ok) throw new Error(res.error)
       text.value = ''
       updateImprove()
       mentions.reset()
-      showStatus(isPublic ? 'An Kunde gesendet ✓' : 'Intern gespeichert ✓')
+      showStatus(isPublic ? t('An Kunde gesendet ✓') : t('Intern gespeichert ✓'))
       await ctx.reload()
     } catch (err) {
-      showStatus(`NICHT gesendet: ${err.message}`, 'problem')
-      api.log(`kommentar ${t.key} FEHLER: ${err.message}`)
+      showStatus(t('NICHT gesendet: {error}', { error: err.message }), 'problem')
+      api.log(`kommentar ${ticket.key} FEHLER: ${err.message}`)
     }
     internal.disabled = customer.disabled = false
   }
@@ -398,7 +403,7 @@ function detailPills (issue, onChange) {
 /** Was im Antragsformular ausgefüllt wurde (Notebook-Modell, Tastatur, Lieferung …). */
 function requestFieldsSection (fields, attachments) {
   const box = el('section', 'tt-section')
-  box.appendChild(el('h3', null, 'Angaben im Antrag'))
+  box.appendChild(el('h3', null, t('Angaben im Antrag')))
   const grid = el('div', 'tt-meta tt-fields')
   for (const f of fields) {
     const value = richText(f.value, 'tt-field-value', attachments)
@@ -409,41 +414,41 @@ function requestFieldsSection (fields, attachments) {
   return box
 }
 
-function historySection (t) {
+function historySection (ticket) {
   const history = el('section', 'tt-section tt-history')
-  history.append(el('h3', null, `Verlauf (${t.comments.length} Kommentare)`), timeline(t))
+  history.append(el('h3', null, tn(ticket.comments.length, 'Verlauf ({n} Kommentar)', 'Verlauf ({n} Kommentare)')), timeline(ticket))
   return history
 }
 
 /* ------------------------------------------------------------ aufbau */
 
 /** Rechte Spalte wie in Jira: alles Wichtige auf einen Blick. */
-function sideSection (t) {
+function sideSection (ticket) {
   const side = el('aside', 'td-side')
   const box = el('div', 'td-card')
-  box.appendChild(el('h3', null, 'Details'))
+  box.appendChild(el('h3', null, t('Details')))
 
   const reporter = el('span', 'td-person')
-  reporter.appendChild(el('b', null, t.reporter || '–'))
-  if (t.reporterEmail) {
-    const mail = el('button', 'link-btn', t.reporterEmail)
+  reporter.appendChild(el('b', null, ticket.reporter || '–'))
+  if (ticket.reporterEmail) {
+    const mail = el('button', 'link-btn', ticket.reporterEmail)
     mail.type = 'button'
-    mail.title = 'Adresse kopieren'
-    mail.addEventListener('click', () => { api.copy(t.reporterEmail); mail.textContent = 'kopiert ✓' })
+    mail.title = t('Adresse kopieren')
+    mail.addEventListener('click', () => { api.copy(ticket.reporterEmail); mail.textContent = t('kopiert ✓') })
     reporter.appendChild(mail)
   }
-  const prio = t.priority ? el('span', `prio ${prioClass(t.priority)}`, t.priority) : '–'
+  const prio = ticket.priority ? el('span', `prio ${prioClass(ticket.priority)}`, ticket.priority) : '–'
 
   box.append(
-    metaRow('Melder', reporter),
-    metaRow('Bearbeiter', t.assignee || 'Nicht zugewiesen'),
-    metaRow('Status', t.status),
-    metaRow('Anfragetyp', t.type),
-    metaRow('Priorität', prio))
+    metaRow(t('Melder'), reporter),
+    metaRow(t('Bearbeiter'), ticket.assignee || t('Nicht zugewiesen')),
+    metaRow(t('Status'), ticket.status),
+    metaRow(t('Anfragetyp'), ticket.type),
+    metaRow(t('Priorität'), prio))
 
-  if (t.approvals?.length) {
+  if (ticket.approvals?.length) {
     const approvals = el('div', 'td-approvals')
-    for (const a of t.approvals) {
+    for (const a of ticket.approvals) {
       const step = el('div', `td-approval ${a.decision}`)
       const head = el('div', 'td-approval-head')
       head.appendChild(el('span', `tt-appr ${a.decision}`, APPROVAL_TEXT[a.decision] || a.decision))
@@ -457,33 +462,33 @@ function sideSection (t) {
       step.append(head, people)
       approvals.appendChild(step)
     }
-    box.appendChild(metaRow('Freigabe', approvals))
+    box.appendChild(metaRow(t('Freigabe'), approvals))
   }
 
   box.append(
-    metaRow('Erstellt', fmtDateTime(t.created)),
-    metaRow('Aktualisiert', t.updated ? `${relativeTime(new Date(t.updated))} · ${fmtDateTime(t.updated)}` : ''))
-  if (t.due) box.appendChild(metaRow('Fällig', fmtShortDate(new Date(t.due))))
-  if (t.resolution) box.appendChild(metaRow('Lösung', `${t.resolution} · ${fmtDateTime(t.resolved)}`))
-  if (t.labels?.length) box.appendChild(metaRow('Labels', t.labels.join(', ')))
+    metaRow(t('Erstellt'), fmtDateTime(ticket.created)),
+    metaRow(t('Aktualisiert'), ticket.updated ? `${relativeTime(new Date(ticket.updated))} · ${fmtDateTime(ticket.updated)}` : ''))
+  if (ticket.due) box.appendChild(metaRow(t('Fällig'), fmtShortDate(new Date(ticket.due))))
+  if (ticket.resolution) box.appendChild(metaRow(t('Lösung'), `${ticket.resolution} · ${fmtDateTime(ticket.resolved)}`))
+  if (ticket.labels?.length) box.appendChild(metaRow(t('Labels'), ticket.labels.join(', ')))
   side.appendChild(box)
   return side
 }
 
-function attachmentsSection (t) {
+function attachmentsSection (ticket) {
   const files = el('section', 'tt-section')
-  files.appendChild(el('h3', null, `Anhänge (${t.attachments.length})`))
-  const images = t.attachments.filter(isImage)
+  files.appendChild(el('h3', null, t('Anhänge ({n})', { n: ticket.attachments.length })))
+  const images = ticket.attachments.filter(isImage)
   if (images.length) {
     const grid = el('div', 'tt-thumbs')
     for (const a of images) grid.appendChild(imageThumb(a))
     files.appendChild(grid)
   }
   const list = el('div', 'tt-files')
-  for (const a of t.attachments.filter((x) => !isImage(x))) {
+  for (const a of ticket.attachments.filter((x) => !isImage(x))) {
     const file = el('button', 'tt-file')
     file.type = 'button'
-    file.title = 'Im Browser öffnen'
+    file.title = t('Im Browser öffnen')
     file.append(el('span', null, a.name), el('span', 'tt-muted', fmtSize(a.size)))
     file.addEventListener('click', () => api.openInBrowser(a.url))
     list.appendChild(file)
@@ -569,7 +574,7 @@ export function createTicketPane (pane, options = {}) {
     const top = el('div', 'tt-detail-top')
     const keyBtn = el('button', 'tt-key-link', issue.key)
     keyBtn.type = 'button'
-    keyBtn.title = 'In Jira öffnen'
+    keyBtn.title = t('In Jira öffnen')
     keyBtn.addEventListener('click', () => issue.url && openTicket(issue))
     top.appendChild(keyBtn)
     if (issue.type) top.appendChild(el('span', 'td-type', issue.type))
@@ -577,15 +582,15 @@ export function createTicketPane (pane, options = {}) {
     if (options.onAskAi) {
       const askAi = el('button', 'btn btn-ghost tt-ai-btn')
       askAi.type = 'button'
-      askAi.title = 'Ticket-KI daneben öffnen, mit diesem Ticket'
-      askAi.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' Ticket-KI'))
+      askAi.title = t('AI Chat daneben öffnen, mit diesem Ticket')
+      askAi.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' AI Chat'))
       askAi.addEventListener('click', () => options.onAskAi(issue.key))
       top.appendChild(askAi)
     }
     const closeBtn = el('button', 'icon-btn')
     closeBtn.type = 'button'
-    closeBtn.title = 'Schliessen (Esc)'
-    closeBtn.setAttribute('aria-label', 'Schliessen')
+    closeBtn.title = t('Schliessen (Esc)')
+    closeBtn.setAttribute('aria-label', t('Schliessen'))
     closeBtn.appendChild(icon(ICONS.x))
     closeBtn.addEventListener('click', () => (options.onClose ? options.onClose() : close()))
     top.appendChild(closeBtn)
@@ -595,29 +600,29 @@ export function createTicketPane (pane, options = {}) {
     if (s.error) {
       body.appendChild(el('div', 'error', s.error))
     } else if (!s.detail) {
-      body.appendChild(el('p', 'tt-muted', 'Lädt Ticket …'))
+      body.appendChild(el('p', 'tt-muted', t('Lädt Ticket …')))
     } else {
-      const t = s.detail
+      const ticket = s.detail
       const grid = el('div', 'td-grid')
       const main = el('div', 'td-main')
 
       // Eigenes zuerst: Checkliste bei einer Pipeline, sonst Notizen.
-      markPipelines([t])
-      if (hasChecklist(t.key)) {
-        if (applyDetected(t)) changed()
-        main.appendChild(checklistSection(t, changed))
+      markPipelines([ticket])
+      if (hasChecklist(ticket.key)) {
+        if (applyDetected(ticket)) changed()
+        main.appendChild(checklistSection(ticket, changed))
       } else {
-        main.appendChild(notesSection(t.key, changed))
+        main.appendChild(notesSection(ticket.key, changed))
       }
 
       const desc = el('section', 'tt-section')
-      desc.append(el('h3', null, 'Beschreibung'), richText(t.description || 'Keine Beschreibung.', 'tt-text', t.attachments))
+      desc.append(el('h3', null, t('Beschreibung')), richText(ticket.description || t('Keine Beschreibung.'), 'tt-text', ticket.attachments))
       main.appendChild(desc)
-      if (t.fields?.length) main.appendChild(requestFieldsSection(t.fields, t.attachments))
-      if (t.attachments?.length) main.appendChild(attachmentsSection(t))
-      main.appendChild(historySection(t))
+      if (ticket.fields?.length) main.appendChild(requestFieldsSection(ticket.fields, ticket.attachments))
+      if (ticket.attachments?.length) main.appendChild(attachmentsSection(ticket))
+      main.appendChild(historySection(ticket))
 
-      grid.append(main, sideSection(t))
+      grid.append(main, sideSection(ticket))
       body.appendChild(grid)
     }
 
@@ -664,7 +669,7 @@ export function makeSplitter (handle, container) {
   apply(splitRatio())
   handle.setAttribute('role', 'separator')
   handle.setAttribute('aria-orientation', 'vertical')
-  handle.title = 'Ziehen ändert die Breite · Doppelklick: halbe-halbe'
+  handle.title = t('Ziehen ändert die Breite · Doppelklick: halbe-halbe')
   handle.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return
     e.preventDefault()

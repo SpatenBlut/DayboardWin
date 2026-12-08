@@ -6,7 +6,7 @@ namespace Dayboard.Core;
 
 /// <summary>
 /// Die Endpunkte, über die eine KI oder eine Automation den HUB steuert – eine Liste für alle:
-/// Ticket-KI (<c>ticket</c>), KI-Chat (<c>chat</c>) und Automationen der Pipelines (<c>auto</c>).
+/// AI Chat (<c>ticket</c>, früher Ticket-KI) und Automationen der Pipelines (<c>auto</c>).
 /// Aus ihr entstehen die Regeln im Prompt (<see cref="Rules"/>), und <see cref="TicketAi.ParseActions"/>
 /// weist alles ab, was hier fehlt oder ausgeschaltet ist.
 ///
@@ -18,95 +18,93 @@ namespace Dayboard.Core;
 ///   niemanden, der klickt – dort gibt es keine Vorschläge.
 ///
 /// Ein- und ausschalten unter Einstellungen → KI-Endpunkte (config.json „aiEndpoints“):
-/// { chatControl, ticket: { id: bool }, chat: { … }, auto: { … }, custom: [ … ] }. Gespeichert
+/// { ticket: { id: bool }, auto: { … }, custom: [ … ] }. Gespeichert
 /// werden nur Abweichungen vom Standard. Eigene Endpunkte (custom) sind JavaScript, das in der
 /// Oberfläche in einem Sandkasten läuft und selbst nur diese Endpunkte aufrufen kann.
 /// </summary>
 internal static partial class HubEndpoints
 {
     public const string Ticket = "ticket";
-    public const string Chat = "chat";
     public const string Auto = "auto";
-    public static readonly string[] Clients = [Ticket, Chat, Auto];
+    public static readonly string[] Clients = [Ticket, Auto];
 
-    /// <param name="ChatOn">Standard im KI-Chat. Was Ticket- oder Firmendaten liest, ist dort aus: der Chat kann an einen Cloud-Anbieter gehen.</param>
     /// <param name="Auto">In Automationen möglich (Vorschläge nie).</param>
-    internal sealed record Endpoint(string Id, string Kind, string Label, string Rule, bool ChatOn, bool Auto = true);
+    internal sealed record Endpoint(string Id, string Kind, string Label, string Rule, bool Auto = true);
 
     public static readonly Endpoint[] All =
     [
         new("read.computer", "read", "Computerdaten: CPU, RAM, GPU, Laufwerke, Prozesse",
-            "{\"type\":\"read\",\"what\":\"computer\"} CPU, RAM, GPU, disks, load, biggest processes of this PC\n", true),
+            "{\"type\":\"read\",\"what\":\"computer\"} CPU, RAM, GPU, disks, load, biggest processes of this PC\n"),
         new("read.settings", "read", "Alle HUB-Einstellungen (Geheimnisse verborgen) und die Version",
-            "{\"type\":\"read\",\"what\":\"settings\"} all HUB settings with their paths and the app version (secrets are hidden)\n", true),
+            "{\"type\":\"read\",\"what\":\"settings\"} all HUB settings with their paths and the app version (secrets are hidden)\n"),
         new("read.prompts", "read", "System-Prompts auflisten und lesen",
             "{\"type\":\"read\",\"what\":\"prompts\"} list of the system prompts\n" +
-            "{\"type\":\"read\",\"what\":\"prompt\",\"id\":\"<id>\"} full text of one system prompt\n", true),
+            "{\"type\":\"read\",\"what\":\"prompt\",\"id\":\"<id>\"} full text of one system prompt\n"),
         new("read.models", "read", "Lokale KI-Modelle und Download",
-            "{\"type\":\"read\",\"what\":\"models\"} local AI models, the active one, a running download\n", true),
+            "{\"type\":\"read\",\"what\":\"models\"} local AI models, the active one, a running download\n"),
         new("read.hf", "read", "Modelle auf Hugging Face suchen",
             "{\"type\":\"read\",\"what\":\"hf_search\",\"query\":\"<text>\"} searches models on Hugging Face\n" +
-            "{\"type\":\"read\",\"what\":\"hf_files\",\"repo\":\"owner/name\"} files and sizes of a model on Hugging Face\n", true),
+            "{\"type\":\"read\",\"what\":\"hf_files\",\"repo\":\"owner/name\"} files and sizes of a model on Hugging Face\n"),
         new("read.pipelines", "read", "Pipelines mit Schritten und Automationen",
-            "{\"type\":\"read\",\"what\":\"pipelines\"} the agent's ticket pipelines with their steps and automations (code included)\n", true),
+            "{\"type\":\"read\",\"what\":\"pipelines\"} the agent's ticket pipelines with their steps and automations (code included)\n"),
         new("read.ticket", "read", "Beliebiges Ticket samt Kommentaren aus Jira",
-            "{\"type\":\"read\",\"what\":\"ticket\",\"ticket\":\"KEY\"} any ticket with its comments\n", false),
+            "{\"type\":\"read\",\"what\":\"ticket\",\"ticket\":\"KEY\"} any ticket with its comments\n"),
         new("read.docs", "read", "Firmendokumentation, Vault und Ticket-Verläufe durchsuchen",
-            "{\"type\":\"read\",\"what\":\"docs\",\"query\":\"<text>\"} searches the company documentation, the vault and the archived ticket histories again\n", false),
-        new("read.vault", "read", "Obsidian-Vault der Ticket-KI lesen",
-            "{\"type\":\"read\",\"what\":\"vault\",\"path\":\"Work\"} lists a folder of the agent's Obsidian vault (empty path = top level); a path ending in .md returns that note in full\n", false),
+            "{\"type\":\"read\",\"what\":\"docs\",\"query\":\"<text>\"} searches the company documentation, the vault and the archived ticket histories again\n"),
+        new("read.vault", "read", "Obsidian-Vault des AI Chats lesen",
+            "{\"type\":\"read\",\"what\":\"vault\",\"path\":\"Work\"} lists a folder of the agent's Obsidian vault (empty path = top level); a path ending in .md returns that note in full\n"),
         new("read.calendar", "read", "Termine",
-            "{\"type\":\"read\",\"what\":\"calendar\"} the agent's appointments\n", false),
+            "{\"type\":\"read\",\"what\":\"calendar\"} the agent's appointments\n"),
         new("read.notifications", "read", "Benachrichtigungen",
-            "{\"type\":\"read\",\"what\":\"notifications\"} the agent's notifications\n", false),
-        new("read.web", "read", "Websuche (Brave) und Seiten aus den Treffern lesen", "", false),
+            "{\"type\":\"read\",\"what\":\"notifications\"} the agent's notifications\n"),
+        new("read.web", "read", "Websuche (Brave) und Seiten aus den Treffern lesen", ""),
 
         new("note", "local", "Notiz an ein Ticket hängen",
-            "{\"type\":\"note\",\"ticket\":\"KEY\",\"text\":\"short note\"} adds a local note to a ticket\n", false),
+            "{\"type\":\"note\",\"ticket\":\"KEY\",\"text\":\"short note\"} adds a local note to a ticket\n"),
         new("status", "local", "Eigenen Status eines Tickets setzen",
-            "{\"type\":\"status\",\"ticket\":\"KEY\",\"status\":\"<letter>\",\"reason\":\"one short sentence\"} sets the agent's own status\n", false),
+            "{\"type\":\"status\",\"ticket\":\"KEY\",\"status\":\"<letter>\",\"reason\":\"one short sentence\"} sets the agent's own status\n"),
         new("summary", "local", "Zusammenfassung am Ticket speichern",
-            "{\"type\":\"summary\",\"ticket\":\"KEY\",\"text\":\"…\"} stores a short summary at the ticket, only when the agent asks for one\n", false),
+            "{\"type\":\"summary\",\"ticket\":\"KEY\",\"text\":\"…\"} stores a short summary at the ticket, only when the agent asks for one\n"),
         new("step", "local", "Schritt der Pipeline eines Tickets abhaken",
-            "{\"type\":\"step\",\"ticket\":\"KEY\",\"step\":\"<step id or label>\",\"done\":true} checks (or with false unchecks) a step of the ticket's pipeline\n", false),
+            "{\"type\":\"step\",\"ticket\":\"KEY\",\"step\":\"<step id or label>\",\"done\":true} checks (or with false unchecks) a step of the ticket's pipeline\n"),
         new("ticket_pipeline", "local", "Ticket in eine Pipeline stellen oder herausnehmen",
-            "{\"type\":\"ticket_pipeline\",\"ticket\":\"KEY\",\"pipeline\":\"<pipeline id or name, empty = none>\"} puts a ticket into a pipeline\n", false),
+            "{\"type\":\"ticket_pipeline\",\"ticket\":\"KEY\",\"pipeline\":\"<pipeline id or name, empty = none>\"} puts a ticket into a pipeline\n"),
         new("todo", "local", "Todo anlegen",
-            "{\"type\":\"todo\",\"text\":\"short task\"} adds a todo\n", true),
+            "{\"type\":\"todo\",\"text\":\"short task\"} adds a todo\n"),
         new("mail", "local", "Mail-Entwurf im Mailprogramm öffnen (senden tust du)",
-            "{\"type\":\"mail\",\"to\":\"name@firma.ch\",\"subject\":\"…\",\"text\":\"…\"} opens a mail draft in the agent's mail program; the agent sends it\n", true),
+            "{\"type\":\"mail\",\"to\":\"name@firma.ch\",\"subject\":\"…\",\"text\":\"…\"} opens a mail draft in the agent's mail program; the agent sends it\n"),
         new("notify", "local", "Meldung im HUB zeigen",
-            "{\"type\":\"notify\",\"ticket\":\"KEY or empty\",\"text\":\"short message\"} shows the agent a short HUB notification\n", false),
+            "{\"type\":\"notify\",\"ticket\":\"KEY or empty\",\"text\":\"short message\"} shows the agent a short HUB notification\n"),
 
         new("vault_write", "vault", "Notizen im eigenen Ordner AI des Vaults schreiben",
-            "{\"type\":\"vault_write\",\"path\":\"AI/memory.md\",\"mode\":\"append\",\"text\":\"- 2026-01-31 Kunden immer siezen\"} writes a Markdown note in YOUR folder AI of the vault; mode append adds at the end, replace overwrites the note\n", false),
+            "{\"type\":\"vault_write\",\"path\":\"AI/memory.md\",\"mode\":\"append\",\"text\":\"- 2026-01-31 Kunden immer siezen\"} writes a Markdown note in YOUR folder AI of the vault; mode append adds at the end, replace overwrites the note\n"),
         new("vault_delete", "vault", "Notizen im eigenen Ordner AI löschen",
-            "{\"type\":\"vault_delete\",\"path\":\"AI/solutions/old.md\"} deletes one of your notes\n", false),
+            "{\"type\":\"vault_delete\",\"path\":\"AI/solutions/old.md\"} deletes one of your notes\n"),
 
         new("comment", "proposal", "Kommentar in Jira (intern oder an den Kunden)",
-            "{\"type\":\"comment\",\"ticket\":\"KEY\",\"public\":false,\"text\":\"the reply\"} comments on a ticket. public false = internal, public true = visible to the customer, who gets a mail. Use true only if the user wants to answer the customer. Write the text ready to send, in the ticket's language\n", false, false),
+            "{\"type\":\"comment\",\"ticket\":\"KEY\",\"public\":false,\"text\":\"the reply\"} comments on a ticket. public false = internal, public true = visible to the customer, who gets a mail. Use true only if the user wants to answer the customer. Write the text ready to send, in the ticket's language\n", false),
         new("setting", "proposal", "Einstellung ändern (keine Zugangsdaten, keine Server-Adressen)",
-            "{\"type\":\"setting\",\"path\":\"refreshMinutes\",\"value\":15} changes a setting; path and value type exactly as in the settings you read\n", true, false),
+            "{\"type\":\"setting\",\"path\":\"refreshMinutes\",\"value\":15} changes a setting; path and value type exactly as in the settings you read\n", false),
         new("prompt", "proposal", "System-Prompt ändern",
-            "{\"type\":\"prompt\",\"id\":\"<id>\",\"text\":\"the complete new text\"} changes a system prompt; empty text restores the default\n", true, false),
+            "{\"type\":\"prompt\",\"id\":\"<id>\",\"text\":\"the complete new text\"} changes a system prompt; empty text restores the default\n", false),
         new("model_download", "proposal", "KI-Modell herunterladen",
-            "{\"type\":\"model_download\",\"link\":\"owner/name or a huggingface.co link, optionally to one .gguf file\"} downloads and selects a local model\n", true, false),
+            "{\"type\":\"model_download\",\"link\":\"owner/name or a huggingface.co link, optionally to one .gguf file\"} downloads and selects a local model\n", false),
         new("model_select", "proposal", "KI-Modell wählen",
-            "{\"type\":\"model_select\",\"name\":\"<name from models>\"} switches the local model\n", true, false),
+            "{\"type\":\"model_select\",\"name\":\"<name from models>\"} switches the local model\n", false),
         new("model_remove", "proposal", "KI-Modell entfernen",
-            "{\"type\":\"model_remove\",\"name\":\"<name from models>\"} deletes a local model\n", true, false),
+            "{\"type\":\"model_remove\",\"name\":\"<name from models>\"} deletes a local model\n", false),
         new("model_unload", "proposal", "KI-Modell aus dem Speicher nehmen",
-            "{\"type\":\"model_unload\"} frees the memory of the loaded model\n", true, false),
+            "{\"type\":\"model_unload\"} frees the memory of the loaded model\n", false),
         new("pipeline_save", "proposal", "Pipeline anlegen oder ändern",
-            "{\"type\":\"pipeline_save\",\"id\":\"<existing id, or empty for a new one>\",\"name\":\"Notebook-Antrag\",\"match\":\"words in the ticket title, comma separated\",\"steps\":[\"Genehmigt\",\"Bestellt\"]} creates or changes a ticket pipeline; steps is the complete new list, steps with the same label keep their checks\n", true, false),
+            "{\"type\":\"pipeline_save\",\"id\":\"<existing id, or empty for a new one>\",\"name\":\"Notebook-Antrag\",\"match\":\"words in the ticket title, comma separated\",\"steps\":[\"Genehmigt\",\"Bestellt\"]} creates or changes a ticket pipeline; steps is the complete new list, steps with the same label keep their checks\n", false),
         new("pipeline_delete", "proposal", "Pipeline entfernen",
-            "{\"type\":\"pipeline_delete\",\"id\":\"<pipeline id>\"} removes a pipeline\n", true, false),
+            "{\"type\":\"pipeline_delete\",\"id\":\"<pipeline id>\"} removes a pipeline\n", false),
         new("automation_save", "proposal", "Automation einer Pipeline anlegen oder ändern",
             "{\"type\":\"automation_save\",\"pipeline\":\"<pipeline id>\",\"id\":\"<existing id, or empty>\",\"name\":\"…\",\"trigger\":\"enter|step|done|comment|refresh\",\"step\":\"<step id or label, only for trigger step>\",\"mode\":\"code|ai\",\"code\":\"JavaScript, only for mode code\",\"instruction\":\"what the AI shall do, only for mode ai\"} " +
             "creates or changes an automation. Triggers: enter = ticket comes into the pipeline, step = that step gets checked, done = all steps checked, comment = new comment in the ticket, refresh = every refresh (code only). " +
-            "mode ai: HUB gives the instruction and the ticket to the Ticket-KI, which may only use reads and local actions. mode code: " + CodeApi + "\n", true, false),
+            "mode ai: HUB gives the instruction and the ticket to the AI Chat, which may only use reads and local actions. mode code: " + CodeApi + "\n", false),
         new("automation_delete", "proposal", "Automation entfernen",
-            "{\"type\":\"automation_delete\",\"pipeline\":\"<pipeline id>\",\"id\":\"<automation id>\"} removes an automation\n", true, false)
+            "{\"type\":\"automation_delete\",\"pipeline\":\"<pipeline id>\",\"id\":\"<automation id>\"} removes an automation\n", false)
     ];
 
     /// <summary>Was Code in einer Automation oder einem eigenen Endpunkt aufrufen kann (läuft im Sandkasten, hub-worker.js).</summary>
@@ -123,9 +121,6 @@ internal static partial class HubEndpoints
 
     private static JsonObject Options(JsonObject? config = null) => (config ?? ConfigService.Load())["aiEndpoints"] as JsonObject ?? new JsonObject();
 
-    /// <summary>Darf der KI-Chat den HUB überhaupt steuern? Standard: ja.</summary>
-    public static bool ChatControl(JsonObject? config = null) => Options(config).Bool(true, "chatControl");
-
     public static Endpoint? Find(string id) => All.FirstOrDefault(e => e.Id == id);
 
     /// <summary>Endpunkt für einen read-Wunsch (prompt gehört zu prompts, webpage zu web …).</summary>
@@ -137,12 +132,7 @@ internal static partial class HubEndpoints
         _ => $"read.{what}"
     };
 
-    private static bool Default(Endpoint endpoint, string client) => client switch
-    {
-        Chat => endpoint.ChatOn,
-        Auto => endpoint.Auto,
-        _ => true
-    };
+    private static bool Default(Endpoint endpoint, string client) => client != Auto || endpoint.Auto;
 
     /// <summary>Ist der Endpunkt (eingebaut oder eigener: „x.name“) für diesen Client an?</summary>
     public static bool Enabled(string client, string id, JsonObject? config = null)
@@ -205,9 +195,9 @@ internal static partial class HubEndpoints
             {
                 ["id"] = e.Id,
                 ["kind"] = e.Kind,
-                ["label"] = e.Label,
+                ["label"] = L.T(e.Label),
                 ["rule"] = e.Rule.Trim(),
-                ["defaults"] = new JsonObject { [Ticket] = true, [Chat] = e.ChatOn, [Auto] = e.Auto },
+                ["defaults"] = new JsonObject { [Ticket] = true, [Auto] = e.Auto },
                 ["auto"] = e.Auto
             }).ToArray()),
             ["triggers"] = Triggers.ToJsonArray(),

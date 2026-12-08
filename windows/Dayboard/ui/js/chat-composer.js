@@ -4,9 +4,10 @@
 import { $, el, relativeTime } from './util.js'
 import { select } from './settings-parts.js'
 import { num } from './chat-render.js'
+import { t, locale } from './i18n.js'
 
-export const CLAUDE_LEVELS = [['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch'], ['xhigh', 'Sehr hoch'], ['max', 'Max']]
-const OTHER_LEVELS = [['1', 'An'], ['0', 'Aus']]
+export const CLAUDE_LEVELS = [['low', t('Niedrig')], ['medium', t('Mittel')], ['high', t('Hoch')], ['xhigh', t('Sehr hoch')], ['max', t('Max')]]
+const OTHER_LEVELS = [['1', t('An')], ['0', t('Aus')]]
 
 export function readLocal (key) {
   try { return localStorage.getItem(key) } catch { return null }
@@ -51,9 +52,9 @@ export function thinkPicker (hostId, storeKey, defaultOn) {
         field.appendChild(pick)
         const host = $(hostId)
         host.title = claude
-          ? 'Wie gründlich Claude überlegt: höher ist genauer, aber langsamer und braucht mehr von deinem Kontingent.'
-          : 'Das Modell überlegt vor der Antwort (falls es das kann): genauer, aber langsamer.'
-        host.replaceChildren(el('span', 'ac-under-label', claude ? 'Denkstufe' : 'Denken'), field)
+          ? t('Wie gründlich Claude überlegt: höher ist genauer, aber langsamer und braucht mehr von deinem Kontingent.')
+          : t('Das Modell überlegt vor der Antwort (falls es das kann): genauer, aber langsamer.')
+        host.replaceChildren(el('span', 'ac-under-label', claude ? t('Denkstufe') : t('Denken')), field)
       }
       const btn = $(hostId).querySelector('.select-btn')
       if (btn) btn.disabled = busy
@@ -95,10 +96,10 @@ export function renderUsage (hostId, answers, used, size) {
 
   const context = el('span', 'ac-usage-item')
   const parts = [size
-    ? `Kontext: ${num(used)} von ${num(size)} Tokens belegt (${num(share * 100)} %). Ist er voll, hilft ein neuer Chat.`
-    : `Kontext: ${num(used)} Tokens belegt. Die Grösse meldet das Modell erst mit der ersten Antwort.`]
-  parts.push(`Tokens in diesem Chat: ${num(read)} neu gelesen, ${num(cached)} aus dem Zwischenspeicher, ${num(made)} erzeugt.`)
-  if (cost) parts.push(`Kosten laut Claude: ${cost.toLocaleString('de-CH', { maximumFractionDigits: 3 })} USD.`)
+    ? t('Kontext: {used} von {size} Tokens belegt ({share} %). Ist er voll, hilft ein neuer Chat.', { used: num(used), size: num(size), share: num(share * 100) })
+    : t('Kontext: {used} Tokens belegt. Die Grösse meldet das Modell erst mit der ersten Antwort.', { used: num(used) })]
+  parts.push(t('Tokens in diesem Chat: {read} neu gelesen, {cached} aus dem Zwischenspeicher, {made} erzeugt.', { read: num(read), cached: num(cached), made: num(made) }))
+  if (cost) parts.push(t('Kosten laut Claude: {cost} USD.', { cost: cost.toLocaleString(locale(), { maximumFractionDigits: 3 }) }))
   context.title = parts.join('\n')
   context.append(ring, size ? `${short(used)} / ${short(size)}` : short(used))
   $(hostId).replaceChildren(context)
@@ -111,7 +112,7 @@ export function sideToggle (buttonId, side, storeKey) {
     side.hidden = collapsed
     button.classList.toggle('active', !collapsed)
     button.setAttribute('aria-expanded', String(!collapsed))
-    button.title = collapsed ? 'Seitenleiste einblenden' : 'Seitenleiste ausblenden'
+    button.title = collapsed ? t('Seitenleiste einblenden') : t('Seitenleiste ausblenden')
   }
   apply(readLocal(storeKey) === '1')
   button.addEventListener('click', () => {
@@ -135,7 +136,7 @@ export const newChatId = () => `${Date.now().toString(36)}-${Math.random().toStr
 /** Titel eines Chats: die erste Frage auf einer Zeile, höchstens 70 Zeichen. */
 export function chatTitle (messages) {
   const first = messages.find((m) => m.role === 'user')
-  const title = (first?.content || (first?.images?.length ? 'Bild' : first?.paths?.[0]?.name || '')).replace(/\s+/g, ' ').trim()
+  const title = (first?.content || (first?.images?.length ? t('Bild') : first?.paths?.[0]?.name || '')).replace(/\s+/g, ' ').trim()
   return title.length > 70 ? `${title.slice(0, 68)}…` : title
 }
 
@@ -143,7 +144,7 @@ export function chatTitle (messages) {
 export function renderChatList (hostId, chats, activeId, { open, remove }) {
   const list = $(hostId)
   if (!chats.length) {
-    list.replaceChildren(el('div', 'ac-chats-empty', 'Noch keine gespeicherten Chats.'))
+    list.replaceChildren(el('div', 'ac-chats-empty', t('Noch keine gespeicherten Chats.')))
     return
   }
   list.replaceChildren(...chats.map((c) => {
@@ -151,15 +152,15 @@ export function renderChatList (hostId, chats, activeId, { open, remove }) {
     row.tabIndex = 0
     const text = el('div', 'ac-chat-text')
     const when = Date.parse(c.updated)
-    text.append(el('span', 'ac-chat-title', c.title || 'Ohne Titel'), el('span', 'ac-chat-meta', when ? relativeTime(new Date(when)) : ''))
+    text.append(el('span', 'ac-chat-title', c.title || t('Ohne Titel')), el('span', 'ac-chat-meta', when ? relativeTime(new Date(when)) : ''))
     const del = el('button', 'ac-chat-remove', '×')
     del.type = 'button'
-    del.title = 'Chat löschen'
+    del.title = t('Chat löschen')
     del.addEventListener('click', (e) => {
       e.stopPropagation()
       if (!del.classList.contains('confirm')) {
         del.classList.add('confirm')
-        del.textContent = 'Löschen?'
+        del.textContent = t('Löschen?')
         return
       }
       remove(c.id)

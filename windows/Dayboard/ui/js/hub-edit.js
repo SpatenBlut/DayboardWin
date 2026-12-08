@@ -3,6 +3,7 @@
 // Kacheln und das Ziehen; ein- und ausschalten tut hub.js.
 
 import { el, icon } from './util.js'
+import { t } from './i18n.js'
 import { openPopover, closePopover, isPopoverOpen, menuItem, menuHead } from './popover.js'
 import { SIZES, fieldOn, setField, changeTile } from './hub-layout.js'
 
@@ -77,13 +78,13 @@ export function addTile (grid, id, redraw) {
 export function openTilePicker (anchor, items, onPick) {
   if (isPopoverOpen('tile-picker')) return closePopover()
   const box = el('div')
-  box.appendChild(menuHead('Werkzeug hinzufügen'))
+  box.appendChild(menuHead(t('Werkzeug hinzufügen')))
   const list = el('div', 'tile-picker-list')
   for (const { id, title, preview } of items) {
     const pick = el('div', 'tile-pick')
     pick.tabIndex = 0
     pick.setAttribute('role', 'button')
-    pick.setAttribute('aria-label', `${title} hinzufügen`)
+    pick.setAttribute('aria-label', t('{title} hinzufügen', { title }))
     preview.inert = true
     pick.appendChild(preview)
     const choose = () => {
@@ -104,7 +105,7 @@ export function openTilePicker (anchor, items, onPick) {
 
 function fieldsMenu (anchor, id, title, fields, redraw) {
   const box = el('div')
-  box.appendChild(menuHead(`${title}: was steht`))
+  box.appendChild(menuHead(t('{title}: was steht', { title })))
   for (const [key, label, fallback = true] of fields) {
     const item = menuItem(label, () => {
       const on = !fieldOn(id, key, fallback)
@@ -122,8 +123,8 @@ export function editControls (entry, def, redraw) {
   const box = el('div', 'tile-edit')
   const hide = el('button', 'tile-hide')
   hide.type = 'button'
-  hide.title = 'Entfernen'
-  hide.setAttribute('aria-label', `${def.title} entfernen`)
+  hide.title = t('Entfernen')
+  hide.setAttribute('aria-label', t('{title} entfernen', { title: def.title }))
   hide.appendChild(icon(CLOSE_ICON))
   onPress(hide, () => removeTile(box.parentElement, entry.id, redraw))
   box.appendChild(hide)
@@ -131,8 +132,8 @@ export function editControls (entry, def, redraw) {
   if (def.fields?.length) {
     const tune = el('button', 'tile-tune')
     tune.type = 'button'
-    tune.title = 'Anpassen, was auf der Kachel steht'
-    tune.setAttribute('aria-label', `${def.title} anpassen`)
+    tune.title = t('Anpassen, was auf der Kachel steht')
+    tune.setAttribute('aria-label', t('{title} anpassen', { title: def.title }))
     tune.appendChild(icon(TUNE_ICON))
     tune.addEventListener('click', () => fieldsMenu(tune, entry.id, def.title, def.fields, redraw))
     box.appendChild(tune)
@@ -140,7 +141,7 @@ export function editControls (entry, def, redraw) {
 
   const sizes = el('div', 'tile-sizes')
   sizes.setAttribute('role', 'group')
-  sizes.setAttribute('aria-label', 'Grösse')
+  sizes.setAttribute('aria-label', t('Grösse'))
   for (const [size, label] of SIZES) {
     const btn = el('button', size === entry.size ? 'active' : null, label)
     btn.type = 'button'

@@ -210,10 +210,10 @@ internal static class ChatReply
         }
         var known = status switch
         {
-            HttpStatusCode.Unauthorized => "API-Schlüssel ungültig oder abgelaufen",
-            HttpStatusCode.PaymentRequired => "Kein Guthaben mehr beim Anbieter",
-            HttpStatusCode.TooManyRequests => "Zu viele Anfragen – kurz warten",
-            HttpStatusCode.ServiceUnavailable => "Anbieter überlastet – später nochmals versuchen",
+            HttpStatusCode.Unauthorized => L.T("API-Schlüssel ungültig oder abgelaufen"),
+            HttpStatusCode.PaymentRequired => L.T("Kein Guthaben mehr beim Anbieter"),
+            HttpStatusCode.TooManyRequests => L.T("Zu viele Anfragen – kurz warten"),
+            HttpStatusCode.ServiceUnavailable => L.T("Anbieter überlastet – später nochmals versuchen"),
             _ => ""
         };
         if (known.Length > 0) return detail.Length > 0 ? $"{known} ({detail})" : known;

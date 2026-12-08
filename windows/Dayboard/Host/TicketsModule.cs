@@ -57,7 +57,7 @@ internal static class TicketsModule
                     await jira.AddComment(Arg(0), Arg(1), args.Count > 2 && args[2].Bool(false));
                     return new JsonObject { ["ok"] = true };
                 default:
-                    throw new Exception($"Unbekannte Funktion: {method}");
+                    throw new Exception(L.F("Unbekannte Funktion: {0}", method));
             }
         }
         catch (Exception err)

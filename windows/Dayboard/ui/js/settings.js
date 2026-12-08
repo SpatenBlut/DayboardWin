@@ -16,13 +16,14 @@ import { renderAppearance } from './settings-appearance.js'
 import { BRAND_ICON, fillInfo } from './settings-info.js'
 import { renderAiPage, renderAiConnections } from './settings-ai.js'
 import { buildEndpointPage, renderEndpointEditor, endpointDraftFrom, cleanEndpoints, endpointProblem } from './settings-endpoints.js'
+import { t, tn, locale, LANGUAGES, language, reloadInLanguage } from './i18n.js'
 
-const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
+const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'].map((day) => t(day))
 
 /** Angebotene Abstände fürs automatische Aktualisieren (Minuten) – auch im Menü am Aktualisieren-Knopf (main.js). */
 const REFRESH_STEPS = [1, 2, 5, 10, 15, 30, 60]
 
-export const refreshLabel = (minutes) => minutes === 1 ? 'Jede Minute' : minutes === 60 ? 'Jede Stunde' : `Alle ${minutes} Minuten`
+export const refreshLabel = (minutes) => minutes === 1 ? t('Jede Minute') : minutes === 60 ? t('Jede Stunde') : t('Alle {n} Minuten', { n: minutes })
 
 /** Gespeicherter Abstand in Minuten (1–120, sonst 10). */
 export const refreshMinutes = () => clamp(state.config?.refreshMinutes, 1, 120, 10)
@@ -36,17 +37,17 @@ const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hid
 
 // group: Überschrift in der Seitenleiste – erst der HUB, dann je Werkzeug.
 const PAGES = [
-  { id: 'appearance', group: 'HUB', label: 'Darstellung', desc: 'Farben und Stil der Oberfläche – wirkt sofort.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 0 0 12.4z" fill="currentColor" stroke="none"/>') },
-  { id: 'connections', group: 'HUB', label: 'Verbindungen', desc: 'Zugänge und Tokens für Jira, Confluence, Claude, Cloud-Anbieter und Websuche.', icon: svg('<rect x="2.6" y="7" width="10.8" height="7" rx="1.8"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/><circle cx="8" cy="10.5" r=".9" fill="currentColor" stroke="none"/>') },
-  { id: 'sync', group: 'HUB', label: 'Aktualisierung', desc: 'Wie oft der HUB Tickets, Termine und Benachrichtigungen neu holt.', icon: svg('<path d="M13.4 6.4A5.6 5.6 0 0 0 3.2 5.1"/><path d="M2.6 2.4v3h3"/><path d="M2.6 9.6a5.6 5.6 0 0 0 10.2 1.3"/><path d="M13.4 13.6v-3h-3"/>') },
-  { id: 'ai', group: 'HUB', label: 'KI', desc: 'Welches Modell antwortet, wie es läuft und mit welchen Anweisungen. Zugänge stehen unter Verbindungen.', icon: svg('<path d="M8 1.8l1.5 4.7L14.2 8l-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z"/>') },
-  { id: 'endpoints', group: 'HUB', label: 'KI-Endpunkte', desc: 'Was Ticket-KI, KI-Chat und Automationen im HUB dürfen – einzeln ausschalten oder eigene Endpunkte hinzufügen.', icon: svg('<path d="M5.5 4.2L2 8l3.5 3.8M10.5 4.2L14 8l-3.5 3.8"/><path d="M9 2.8L7 13.2"/>') },
-  { id: 'system', group: 'HUB', label: 'System', desc: 'Dein Name, Start mit Windows, Updates und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
-  { id: 'info', group: 'HUB', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
-  { id: 'status', group: 'Tickets & Kalender', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
-  { id: 'pipeline', group: 'Tickets & Kalender', label: 'Pipeline', desc: 'Eigene Ticket-Pipelines: feste Schritte statt Notizen für eine Art Ticket.', icon: svg('<circle cx="3.2" cy="4" r="1.6"/><circle cx="3.2" cy="12" r="1.6"/><path d="M3.2 5.6v4.8"/><path d="M6.6 4h7M6.6 8h5M6.6 12h7"/>') },
-  { id: 'jira', group: 'Tickets & Kalender', label: 'Tickets', desc: 'Welche Jira-Tickets der HUB als deine Queue zeigt.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
-  { id: 'calendar', group: 'Tickets & Kalender', label: 'Kalender', desc: 'Woher die Meetings kommen und welche Tage angezeigt werden.', icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') }
+  { id: 'appearance', group: 'HUB', label: t('Darstellung'), desc: t('Farben und Stil der Oberfläche – wirkt sofort.'), icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 0 0 12.4z" fill="currentColor" stroke="none"/>') },
+  { id: 'connections', group: 'HUB', label: t('Verbindungen'), desc: t('Zugänge und Tokens für Jira, Confluence, Claude und Websuche.'), icon: svg('<rect x="2.6" y="7" width="10.8" height="7" rx="1.8"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/><circle cx="8" cy="10.5" r=".9" fill="currentColor" stroke="none"/>') },
+  { id: 'sync', group: 'HUB', label: t('Aktualisierung'), desc: t('Wie oft der HUB Tickets, Termine und Benachrichtigungen neu holt.'), icon: svg('<path d="M13.4 6.4A5.6 5.6 0 0 0 3.2 5.1"/><path d="M2.6 2.4v3h3"/><path d="M2.6 9.6a5.6 5.6 0 0 0 10.2 1.3"/><path d="M13.4 13.6v-3h-3"/>') },
+  { id: 'ai', group: 'HUB', label: t('KI'), desc: t('Welches Modell antwortet, wie es läuft und mit welchen Anweisungen. Zugänge stehen unter Verbindungen.'), icon: svg('<path d="M8 1.8l1.5 4.7L14.2 8l-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z"/>') },
+  { id: 'endpoints', group: 'HUB', label: t('KI-Endpunkte'), desc: t('Was AI Chat und Automationen im HUB dürfen – einzeln ausschalten oder eigene Endpunkte hinzufügen.'), icon: svg('<path d="M5.5 4.2L2 8l3.5 3.8M10.5 4.2L14 8l-3.5 3.8"/><path d="M9 2.8L7 13.2"/>') },
+  { id: 'system', group: 'HUB', label: 'System', desc: t('Dein Name, Start mit Windows, Updates und wie Tickets geöffnet werden.'), icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
+  { id: 'info', group: 'HUB', label: 'Info', desc: t('Version, Updates und wo deine Daten liegen.'), icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
+  { id: 'status', group: t('Tickets & Kalender'), label: t('Ticket-Status'), desc: t('Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.'), icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
+  { id: 'pipeline', group: t('Tickets & Kalender'), label: 'Pipeline', desc: t('Eigene Ticket-Pipelines: feste Schritte statt Notizen für eine Art Ticket.'), icon: svg('<circle cx="3.2" cy="4" r="1.6"/><circle cx="3.2" cy="12" r="1.6"/><path d="M3.2 5.6v4.8"/><path d="M6.6 4h7M6.6 8h5M6.6 12h7"/>') },
+  { id: 'jira', group: t('Tickets & Kalender'), label: 'Tickets', desc: t('Welche Jira-Tickets der HUB als deine Queue zeigt.'), icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
+  { id: 'calendar', group: t('Tickets & Kalender'), label: t('Kalender'), desc: t('Woher die Meetings kommen und welche Tage angezeigt werden.'), icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') }
 ]
 
 let statusDraft = []
@@ -104,12 +105,12 @@ function build () {
   const statusList = el('div', 'edit-list')
   statusList.id = 'status-editor'
   page.status.append(
-    card(statusList, addButton('Status hinzufügen', () => {
+    card(statusList, addButton(t('Status hinzufügen'), () => {
       statusDraft.push({ id: `s-${Date.now().toString(36)}`, label: '', menu: '', color: '#5b8cff', sortLast: false })
       renderStatusEditor(statusDraft)
       $('status-editor').querySelector('.edit-row:last-child .short')?.focus()
     })),
-    hint('Reihenfolge (ziehen) = Reihenfolge im Menü und beim Sortieren. „Kein Status“ ist fest, steht aber an der Stelle, die du ihm gibst: Tickets ohne Status werden dort einsortiert. Nur die Farbe ist änderbar.'))
+    hint(t('Reihenfolge (ziehen) = Reihenfolge im Menü und beim Sortieren. „Kein Status“ ist fest, steht aber an der Stelle, die du ihm gibst: Tickets ohne Status werden dort einsortiert. Nur die Farbe ist änderbar.')))
 
   // Pipelines
   buildPipelinePage(page.pipeline, pipelineDraft)
@@ -124,44 +125,57 @@ function build () {
   styleGrid.id = 'style-grid'
   const backdropGrid = el('div', 'look-grid styles')
   backdropGrid.id = 'backdrop-grid'
+  // Sprache: wirkt sofort – die Oberfläche lädt dafür neu (i18n.js). Die KI antwortet weiter in der Sprache der Frage.
+  const languagePick = select('cfg-language', LANGUAGES, language())
+  languagePick.querySelector('select').addEventListener('change', async (e) => {
+    try {
+      await saveConfig({ language: e.target.value })
+    } catch (err) {
+      api.log(`sprache speichern FEHLER: ${err.message}`)
+    }
+    reloadInLanguage(e.target.value)
+  })
   page.appearance.append(
+    el('div', 'look-label', t('Sprache')),
+    card(field(t('Sprache der Oberfläche'), languagePick),
+      hint(t('Die KI erkennt die Sprache weiterhin selbst: Sie antwortet in der Sprache deiner Frage bzw. des Tickets.'))),
     el('div', 'look-label', 'Theme'),
     card(themeGrid),
-    el('div', 'look-label', 'Stil'),
+    el('div', 'look-label', t('Stil')),
     card(styleGrid),
-    el('div', 'look-label', 'Hintergrund'),
+    el('div', 'look-label', t('Hintergrund')),
     card(backdropGrid))
 
   // Verbindungen: Zugänge, die alle Werkzeuge nutzen
   page.connections.append(
     el('div', 'look-label', 'Jira'),
     card(
-      field('Basis-URL', input('cfg-jira-url', cfg.jira.baseUrl, { placeholder: 'https://jira.example.com' })),
-      field('Personal Access Token', input('cfg-jira-token', cfg.jira.token, { type: 'password', placeholder: 'Jira → Profil → Personal Access Tokens' })),
+      field(t('Basis-URL'), input('cfg-jira-url', cfg.jira.baseUrl, { placeholder: 'https://jira.example.com' })),
+      field('Personal Access Token', input('cfg-jira-token', cfg.jira.token, { type: 'password', placeholder: t('Jira → Profil → Personal Access Tokens') })),
       testRow('jira', () => api.testJira($('cfg-jira-url').value, $('cfg-jira-token').value),
-        (res) => `Verbunden als ${res.name} ✓`)),
-    el('div', 'look-label', 'Confluence (für die Ticket-KI)'),
+        (res) => t('Verbunden als {name} ✓', { name: res.name }))),
+    el('div', 'look-label', t('Confluence (für den AI Chat)')),
     card(
-      field('Basis-URL', input('cfg-confluence-url', confluence.baseUrl, { placeholder: 'https://confluence.firma.ch' })),
-      field('Personal Access Token', input('cfg-confluence-token', confluence.token, { type: 'password', placeholder: 'Confluence → Profil → Personal Access Tokens' })),
-      field('Bereiche (leer = alle, die du lesen darfst)', input('cfg-confluence-spaces', confluence.spaces, { placeholder: 'z. B. IT, HELP' })),
+      field(t('Basis-URL'), input('cfg-confluence-url', confluence.baseUrl, { placeholder: t('https://confluence.firma.ch') })),
+      field('Personal Access Token', input('cfg-confluence-token', confluence.token, { type: 'password', placeholder: t('Confluence → Profil → Personal Access Tokens') })),
+      field(t('Bereiche (leer = alle, die du lesen darfst)'), input('cfg-confluence-spaces', confluence.spaces, { placeholder: t('z. B. IT, HELP') })),
       testRow('confluence', () => api.ticketAiTest($('cfg-confluence-url').value, $('cfg-confluence-token').value),
-        (res) => `Verbunden als ${res.name} ✓`),
+        (res) => t('Verbunden als {name} ✓', { name: res.name })),
       knowledgeRow()),
-    hint('Nur lesend. Die Seiten liegen als Kopie auf diesem PC; ist Claude gewählt, gehen passende Stellen an Anthropic.'),
-    el('div', 'look-label', 'Obsidian-Vault (für die Ticket-KI)'),
+    hint(t('Nur lesend. Die Seiten liegen als Kopie auf diesem PC; ist Claude gewählt, gehen passende Stellen an Anthropic.')),
+    el('div', 'look-label', t('Obsidian-Vault (für den AI Chat)')),
     card(
-      field('Ordner des Vaults (leer = Dokumente/Obsidian Vault, falls vorhanden)', input('cfg-ticket-vault-path', cfg.ticketVaultPath || '', { placeholder: 'z. B. C:/Users/name/Documents/Obsidian Vault' })),
-      switchRow('cfg-ticket-vault', 'Eigenen Vault nutzen', 'Die Ticket-KI durchsucht die Notizen darin. Deine Ordner liest sie nur; im Ordner AI schreibt sie selbst, und der HUB legt dort die Verläufe deiner Tickets ab. Ist Claude gewählt, gehen passende Notizen und Verläufe an Anthropic.', cfg.ticketVault !== false),
+      field(t('Ordner des Vaults (leer = Dokumente/Obsidian Vault, falls vorhanden)'), input('cfg-ticket-vault-path', cfg.ticketVaultPath || '', { placeholder: t('z. B. C:/Users/name/Documents/Obsidian Vault') })),
+      switchRow('cfg-ticket-vault', t('Eigenen Vault nutzen'), t('Der AI Chat durchsucht die Notizen darin. Deine Ordner liest er nur; im Ordner AI schreibt er selbst, und der HUB legt dort die Verläufe deiner Tickets ab. Ist Claude gewählt, gehen passende Notizen und Verläufe an Anthropic.'), cfg.ticketVault !== false),
       vaultRow()),
-    hint('In Obsidian öffnest du ihn mit „Ordner als Vault öffnen“.'))
+    hint(t('In Obsidian öffnest du ihn mit „Ordner als Vault öffnen“.')))
 
   // Aktualisierung: gilt für Tickets, Termine und Benachrichtigungen zusammen – darum eine eigene Seite.
   page.sync.append(
     card(
-      field('Automatisch aktualisieren', select('cfg-refresh', refreshSteps().map((m) => [m, refreshLabel(m)]), refreshMinutes())),
+      field(t('Automatisch aktualisieren'), select('cfg-refresh', refreshSteps().map((m) => [m, refreshLabel(m)]), refreshMinutes())),
       syncRow()),
-    hint('So oft holt der HUB Tickets, Termine und Benachrichtigungen neu. Schneller geht es mit einem Rechtsklick auf den Aktualisieren-Knopf oben rechts; Strg+R lädt sofort neu.'))
+    hint(t('So oft holt der HUB Tickets, Termine und Benachrichtigungen neu. Schneller geht es mit einem Rechtsklick auf den Aktualisieren-Knopf oben rechts; Strg+R lädt sofort neu.')))
 
   // KI: wirkt sofort, eigener Stand vom Host. Die Zugänge stehen bei den Verbindungen.
   renderAiConnections(page.connections)
@@ -171,50 +185,50 @@ function build () {
   const queueRow = el('div', 'row')
   queueRow.id = 'row-queue'
   queueRow.append(
-    field('Projekt', input('cfg-jira-project', cfg.jira.projectKey, { placeholder: 'SUP' })),
-    field('Queue-ID', input('cfg-jira-queue', cfg.jira.queueId, { placeholder: '222' })))
+    field(t('Projekt'), input('cfg-jira-project', cfg.jira.projectKey, { placeholder: 'SUP' })),
+    field(t('Queue-ID'), input('cfg-jira-queue', cfg.jira.queueId, { placeholder: '222' })))
   const jql = field('JQL', input('cfg-jira-jql', cfg.jira.jql))
   jql.id = 'row-jql'
   page.jira.append(
     card(
-      field('Quelle', select('cfg-jira-mode', [['queue', 'Service-Desk-Queue'], ['jql', 'Eigene JQL-Abfrage']], cfg.jira.mode === 'jql' ? 'jql' : 'queue')),
+      field(t('Quelle'), select('cfg-jira-mode', [['queue', t('Service-Desk-Queue')], ['jql', t('Eigene JQL-Abfrage')]], cfg.jira.mode === 'jql' ? 'jql' : 'queue')),
       queueRow,
       jql))
 
   // Kalender
-  const ics = field('ICS-URL (Outlook → Kalender freigeben → ICS-Link)', input('cfg-ics', cal.icsUrl, { placeholder: 'https://outlook.office365.com/owa/calendar/…/calendar.ics' }))
+  const ics = field(t('ICS-URL (Outlook → Kalender freigeben → ICS-Link)'), input('cfg-ics', cal.icsUrl, { placeholder: 'https://outlook.office365.com/owa/calendar/…/calendar.ics' }))
   ics.id = 'row-ics'
   const weekRow = el('div', 'row')
   weekRow.id = 'row-range-week'
   const days = WEEKDAYS.map((name, i) => [i + 1, name])
   weekRow.append(
-    field('Von', select('cfg-week-from', days, clamp(cal.weekFrom, 1, 7, 1))),
-    field('Bis', select('cfg-week-to', days, clamp(cal.weekTo, 1, 7, 3))))
-  const daysRow = field('Anzahl Tage (heute mitgezählt)', input('cfg-days-ahead', clamp(cal.daysAhead, 1, 14, 7), { type: 'number' }))
+    field(t('Von'), select('cfg-week-from', days, clamp(cal.weekFrom, 1, 7, 1))),
+    field(t('Bis'), select('cfg-week-to', days, clamp(cal.weekTo, 1, 7, 3))))
+  const daysRow = field(t('Anzahl Tage (heute mitgezählt)'), input('cfg-days-ahead', clamp(cal.daysAhead, 1, 14, 7), { type: 'number' }))
   daysRow.id = 'row-range-days'
   const rangeHint = hint('')
   rangeHint.id = 'range-hint'
   page.calendar.append(
     card(
-      field('Quelle', select('cfg-cal-source', [['outlook', 'Lokales Outlook (empfohlen, kein Token nötig)'], ['ics', 'Veröffentlichter ICS-Feed']], cal.source === 'ics' ? 'ics' : 'outlook')),
+      field(t('Quelle'), select('cfg-cal-source', [['outlook', t('Lokales Outlook (empfohlen, kein Token nötig)')], ['ics', t('Veröffentlichter ICS-Feed')]], cal.source === 'ics' ? 'ics' : 'outlook')),
       ics,
       testRow('calendar', () => api.testCalendar($('cfg-cal-source').value, $('cfg-ics').value),
-        (res) => `Klappt ✓ – ${res.count} ${res.count === 1 ? 'Termin' : 'Termine'} in den nächsten 14 Tagen`)),
+        (res) => tn(res.count, 'Klappt ✓ – {n} Termin in den nächsten 14 Tagen', 'Klappt ✓ – {n} Termine in den nächsten 14 Tagen'))),
     card(
-      field('Zeitraum', select('cfg-range-mode', [['week', 'Feste Wochentage'], ['days', 'Ab heute']], cal.rangeMode === 'days' ? 'days' : 'week')),
+      field(t('Zeitraum'), select('cfg-range-mode', [['week', t('Feste Wochentage')], ['days', t('Ab heute')]], cal.rangeMode === 'days' ? 'days' : 'week')),
       weekRow,
       daysRow,
       rangeHint))
 
   // System
   page.system.append(
-    card(field('Dein Name (für die Begrüssung im HUB)', input('cfg-user-name', cfg.userName, { placeholder: 'z. B. Boss' }))),
+    card(field(t('Dein Name (für die Begrüssung im HUB)'), input('cfg-user-name', cfg.userName, { placeholder: t('z. B. Boss') }))),
     card(
-      switchRow('cfg-autostart', 'Mit Windows starten', 'Der HUB öffnet sich nach der Anmeldung.', cfg.autostart !== false),
-      switchRow('cfg-auto-update', 'Updates automatisch installieren', 'Beim Start nach Updates suchen und sie gleich installieren. Ohne Schalter erscheint nur ein Hinweis.', cfg.autoUpdate !== false)),
+      switchRow('cfg-autostart', t('Mit Windows starten'), t('Der HUB öffnet sich nach der Anmeldung.'), cfg.autostart !== false),
+      switchRow('cfg-auto-update', t('Updates automatisch installieren'), t('Beim Start nach Updates suchen und sie gleich installieren. Ohne Schalter erscheint nur ein Hinweis.'), cfg.autoUpdate !== false)),
     card(
-      switchRow('cfg-open-browser', 'Tickets im Browser öffnen', 'Ohne Schalter öffnen Tickets im eigenen App-Fenster mit dauerhafter Anmeldung.', cfg.openTicketsInBrowser !== false),
-      field('Browser', select('cfg-browser', [['brave', 'Brave'], ['', 'Standardbrowser']], cfg.browser === 'brave' ? 'brave' : ''))))
+      switchRow('cfg-open-browser', t('Tickets im Browser öffnen'), t('Ohne Schalter öffnen Tickets im eigenen App-Fenster mit dauerhafter Anmeldung.'), cfg.openTicketsInBrowser !== false),
+      field('Browser', select('cfg-browser', [['brave', 'Brave'], ['', t('Standardbrowser')]], cfg.browser === 'brave' ? 'brave' : ''))))
 
   // Info
   const about = el('div', 'about')
@@ -230,7 +244,7 @@ function build () {
 /** „Jetzt aktualisieren“ und daneben der letzte Abruf – derselbe Text wie in der Titelleiste. */
 function syncRow () {
   const wrap = el('div', 'test-row')
-  const now = el('button', 'btn btn-ghost', 'Jetzt aktualisieren')
+  const now = el('button', 'btn btn-ghost', t('Jetzt aktualisieren'))
   now.type = 'button'
   now.addEventListener('click', (e) => {
     e.preventDefault() // die Zeile steht in keinem Feld, aber sicher ist sicher
@@ -241,7 +255,7 @@ function syncRow () {
   const source = $('synced')
   const show = () => {
     const text = source ? source.textContent.trim() : ''
-    const next = !text ? 'Noch nicht aktualisiert' : /^aktualisiert/.test(text) ? `Zuletzt ${text}` : text
+    const next = !text ? t('Noch nicht aktualisiert') : /^(aktualisiert|updated)/i.test(text) ? t('Zuletzt {text}', { text }) : text
     const cls = `test-result${source && (source.classList.contains('problem') || source.classList.contains('stale')) ? ' problem' : ''}`
     // Nur bei Änderung schreiben – der MutationObserver der Einstellungen hört mit.
     if (info.textContent !== next) info.textContent = next
@@ -294,7 +308,7 @@ export function refreshMinutesChanged () {
 /** Wo der Vault liegt und wie viele Notizen die KI darin sieht. */
 function vaultRow () {
   const wrap = el('div', 'test-row')
-  const open = el('button', 'btn btn-ghost', 'Ordner öffnen')
+  const open = el('button', 'btn btn-ghost', t('Ordner öffnen'))
   open.type = 'button'
   const info = el('span', 'test-result')
   info.id = 'cfg-vault-info'
@@ -311,7 +325,7 @@ function showVaultInfo (k) {
   const info = $('cfg-vault-info')
   if (!info) return
   const count = k.vaultPages || 0
-  const stand = k.vaultEnabled ? `${count.toLocaleString('de-CH')} ${count === 1 ? 'Notiz' : 'Notizen'}` : 'wird nicht gelesen'
+  const stand = k.vaultEnabled ? tn(count, '{n} Notiz', '{n} Notizen', { n: count.toLocaleString(locale()) }) : t('wird nicht gelesen')
   info.textContent = k.vaultError || `${k.vaultPath} · ${stand}`
   info.className = k.vaultError ? 'test-result problem' : 'test-result'
 }
@@ -319,12 +333,12 @@ function showVaultInfo (k) {
 /** Lokale Kopie der Dokumentation samt Zugang wieder entfernen. */
 function knowledgeRow () {
   const wrap = el('div', 'test-row')
-  const forget = el('button', 'btn btn-ghost', 'Kopie und Zugang löschen')
+  const forget = el('button', 'btn btn-ghost', t('Kopie und Zugang löschen'))
   forget.type = 'button'
-  forget.title = 'Löscht die lokale Kopie der Dokumentation und den gespeicherten Token. In Confluence ändert sich nichts.'
+  forget.title = t('Löscht die lokale Kopie der Dokumentation und den gespeicherten Token. In Confluence ändert sich nichts.')
   const result = el('span', 'test-result')
   forget.addEventListener('click', async () => {
-    if (!confirm('Lokale Kopie der Dokumentation und den Confluence-Token löschen?\nIn Confluence selbst ändert sich nichts.')) return
+    if (!confirm(t('Lokale Kopie der Dokumentation und den Confluence-Token löschen?\nIn Confluence selbst ändert sich nichts.'))) return
     try {
       const res = await api.ticketAiForget()
       if (!res.ok) throw new Error(res.error)
@@ -332,7 +346,7 @@ function knowledgeRow () {
       for (const id of ['cfg-confluence-url', 'cfg-confluence-token', 'cfg-confluence-spaces']) $(id).value = ''
       snapshot = currentForm()
       updateFoot()
-      result.textContent = 'Gelöscht ✓'
+      result.textContent = t('Gelöscht ✓')
       result.className = 'test-result ok'
     } catch (err) {
       result.textContent = err.message
@@ -346,13 +360,13 @@ function knowledgeRow () {
 /** Knopf „Verbindung testen“ mit Ergebnis daneben – prüft die eingetippten Werte, ohne zu speichern. */
 function testRow (id, run, success) {
   const wrap = el('div', 'test-row')
-  const btn = el('button', 'btn btn-ghost', 'Verbindung testen')
+  const btn = el('button', 'btn btn-ghost', t('Verbindung testen'))
   btn.type = 'button'
   const result = el('span', 'test-result')
   btn.addEventListener('click', async () => {
     btn.disabled = true
     result.className = 'test-result'
-    result.textContent = 'Prüfe …'
+    result.textContent = t('Prüfe …')
     try {
       const res = await run()
       if (!res.ok) throw new Error(res.error)
@@ -374,14 +388,14 @@ const isUrl = (v) => /^https?:\/\/[^\s/]+\.\S+/i.test(v.trim())
 
 // Feld → Fehlermeldung (leer = in Ordnung). Ausgeblendete Felder zählen nicht.
 const RULES = {
-  'cfg-jira-url': (v) => v.trim() && !isUrl(v) ? 'Keine gültige Adresse – sie beginnt mit https://' : '',
-  'cfg-confluence-url': (v) => v.trim() && !isUrl(v) ? 'Keine gültige Adresse – sie beginnt mit https://' : '',
-  'cfg-jira-project': (v) => $('cfg-jira-mode').value === 'queue' && v.trim() && !/^[A-Za-z][A-Za-z0-9_]*$/.test(v.trim()) ? 'Nur Buchstaben und Ziffern, z. B. SUP' : '',
-  'cfg-jira-queue': (v) => $('cfg-jira-mode').value === 'queue' && v.trim() && !/^\d+$/.test(v.trim()) ? 'Nur Ziffern, z. B. 222' : '',
-  'cfg-jira-jql': (v) => $('cfg-jira-mode').value === 'jql' && !v.trim() ? 'Ohne JQL zeigt die Queue keine Tickets' : '',
-  'cfg-ics': (v) => $('cfg-cal-source').value === 'ics' && !/^(https?|webcal):\/\/\S+/i.test(v.trim()) ? 'Adresse des ICS-Links nötig (https://… oder webcal://…)' : '',
-  'cfg-days-ahead': (v) => $('cfg-range-mode').value === 'days' && !(Number(v) >= 1 && Number(v) <= 14) ? 'Zwischen 1 und 14 Tagen' : '',
-  'cfg-refresh': (v) => !(Number(v) >= 1 && Number(v) <= 120) ? 'Zwischen 1 und 120 Minuten' : ''
+  'cfg-jira-url': (v) => v.trim() && !isUrl(v) ? t('Keine gültige Adresse – sie beginnt mit https://') : '',
+  'cfg-confluence-url': (v) => v.trim() && !isUrl(v) ? t('Keine gültige Adresse – sie beginnt mit https://') : '',
+  'cfg-jira-project': (v) => $('cfg-jira-mode').value === 'queue' && v.trim() && !/^[A-Za-z][A-Za-z0-9_]*$/.test(v.trim()) ? t('Nur Buchstaben und Ziffern, z. B. SUP') : '',
+  'cfg-jira-queue': (v) => $('cfg-jira-mode').value === 'queue' && v.trim() && !/^\d+$/.test(v.trim()) ? t('Nur Ziffern, z. B. 222') : '',
+  'cfg-jira-jql': (v) => $('cfg-jira-mode').value === 'jql' && !v.trim() ? t('Ohne JQL zeigt die Queue keine Tickets') : '',
+  'cfg-ics': (v) => $('cfg-cal-source').value === 'ics' && !/^(https?|webcal):\/\/\S+/i.test(v.trim()) ? t('Adresse des ICS-Links nötig (https://… oder webcal://…)') : '',
+  'cfg-days-ahead': (v) => $('cfg-range-mode').value === 'days' && !(Number(v) >= 1 && Number(v) <= 14) ? t('Zwischen 1 und 14 Tagen') : '',
+  'cfg-refresh': (v) => !(Number(v) >= 1 && Number(v) <= 120) ? t('Zwischen 1 und 120 Minuten') : ''
 }
 
 /** Alle Regeln anwenden: Feld rot, Meldung darunter. Liefert die erste Meldung (leer = alles gut). */
@@ -419,14 +433,14 @@ function toggleRows () {
 function updateRangeHint () {
   const target = $('range-hint')
   if ($('cfg-range-mode').value === 'days') {
-    target.textContent = 'Zeigt heute und die folgenden Tage.'
+    target.textContent = t('Zeigt heute und die folgenden Tage.')
     return
   }
   const from = Number($('cfg-week-from').value)
   const to = Number($('cfg-week-to').value)
   target.textContent = from === to % 7 + 1
-    ? `Zeigt immer eine ganze Woche ab ${WEEKDAYS[from - 1]}.`
-    : `Bis ${WEEKDAYS[to - 1]} die laufende Woche, ab ${WEEKDAYS[to % 7]} bereits die kommende.`
+    ? t('Zeigt immer eine ganze Woche ab {day}.', { day: WEEKDAYS[from - 1] })
+    : t('Bis {last} die laufende Woche, ab {next} bereits die kommende.', { last: WEEKDAYS[to - 1], next: WEEKDAYS[to % 7] })
 }
 
 /* ------------------------------------------------------- öffnen/sichern */
@@ -458,13 +472,13 @@ export async function mountSettings (container, page) {
   foot.hidden = true // erst sichtbar, wenn etwas geändert wurde (updateFoot)
   const saved = el('span', 'save-state')
   saved.id = 'save-state'
-  const discard = el('button', 'btn btn-ghost', 'Verwerfen')
-  discard.title = 'Ungespeicherte Änderungen zurücksetzen'
+  const discard = el('button', 'btn btn-ghost', t('Verwerfen'))
+  discard.title = t('Ungespeicherte Änderungen zurücksetzen')
   discard.addEventListener('click', () => {
     unmountSettings()
     mountSettings(container)
   })
-  const save = el('button', 'btn btn-primary', 'Speichern')
+  const save = el('button', 'btn btn-primary', t('Speichern'))
   save.addEventListener('click', saveSettings)
   foot.append(saved, discard, save)
 
@@ -562,7 +576,7 @@ function askUnsaved () {
     const overlay = $('dialog')
     const box = el('div', 'modal confirm')
     box.setAttribute('role', 'alertdialog')
-    box.setAttribute('aria-label', 'Ungespeicherte Änderungen')
+    box.setAttribute('aria-label', t('Ungespeicherte Änderungen'))
     const done = (choice) => {
       document.removeEventListener('keydown', onKey, true)
       overlay.hidden = true
@@ -573,16 +587,16 @@ function askUnsaved () {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done('cancel') }
     }
     const actions = el('div', 'confirm-actions')
-    const cancel = el('button', 'btn btn-ghost', 'Abbrechen')
-    const discard = el('button', 'btn btn-ghost', 'Verwerfen')
-    const save = el('button', 'btn btn-primary', 'Speichern')
+    const cancel = el('button', 'btn btn-ghost', t('Abbrechen'))
+    const discard = el('button', 'btn btn-ghost', t('Verwerfen'))
+    const save = el('button', 'btn btn-primary', t('Speichern'))
     cancel.addEventListener('click', () => done('cancel'))
     discard.addEventListener('click', () => done('discard'))
     save.addEventListener('click', () => done('save'))
     actions.append(cancel, discard, save)
     box.append(
-      el('h2', null, 'Ungespeicherte Änderungen'),
-      el('p', null, 'Du hast in den Einstellungen etwas geändert, aber noch nicht gespeichert.'),
+      el('h2', null, t('Ungespeicherte Änderungen')),
+      el('p', null, t('Du hast in den Einstellungen etwas geändert, aber noch nicht gespeichert.')),
       actions)
     overlay.replaceChildren(box)
     overlay.hidden = false
@@ -601,7 +615,7 @@ export function unmountSettings () {
 async function saveSettings () {
   const invalid = validate()
   if (invalid) {
-    showSaveState(`NICHT gespeichert: ${invalid}`, true)
+    showSaveState(t('NICHT gespeichert: {error}', { error: invalid }), true)
     // Zur ersten Seite mit einem Fehler springen.
     const page = document.querySelector('.settings-page input.invalid')?.closest('.settings-page')?.dataset.page
     if (page && page !== currentPage) showPage(page)
@@ -611,10 +625,10 @@ async function saveSettings () {
     await writeSettings()
   } catch (err) {
     api.log(`einstellungen speichern FEHLER: ${err.message}`)
-    showSaveState(`NICHT gespeichert: ${err.message}`, true)
+    showSaveState(t('NICHT gespeichert: {error}', { error: err.message }), true)
     return false
   }
-  showSaveState('Gespeichert ✓', false)
+  showSaveState(t('Gespeichert ✓'), false)
   onSaved()
   return true
 }
@@ -690,7 +704,7 @@ async function writeSettings () {
   if (!markPipelines(state.issues)) saveTicketStatus()
   dataChanged()
 
-  // Schalter des Vaults sofort in der Ticket-KI und auf der Kachel zeigen.
+  // Schalter des Vaults sofort im AI Chat und auf der Kachel zeigen.
   api.ticketAiKnowledge().then((k) => {
     state.knowledge = k
     showVaultInfo(k)

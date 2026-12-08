@@ -60,18 +60,18 @@ internal static class Hardware
         var ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / GiB;
         var vendor = GpuVendor();
         var name = Gpu.Value.Name;
-        if (name.Length == 0 || Gpu.Value.Bytes == 0) return ("warn", "Grafikkarte nicht erkannt");
-        if (vendor == "other") return ("problem", $"Strata braucht eine NVIDIA- (RTX 20–50) oder AMD-Grafikkarte (RX 7000/9000) – erkannt: {name}");
+        if (name.Length == 0 || Gpu.Value.Bytes == 0) return ("warn", L.T("Grafikkarte nicht erkannt"));
+        if (vendor == "other") return ("problem", L.F("Strata braucht eine NVIDIA- (RTX 20–50) oder AMD-Grafikkarte (RX 7000/9000) – erkannt: {0}", name));
         if (vram < 11.5)
         {
             // Nur das 32-Bit-Feld der Registry (höchstens 4 GiB): der Wert sagt bei grossen Karten nichts.
-            if (!Gpu.Value.Exact) return ("warn", $"Grafikspeicher nicht sicher erkannt ({name}) – Strata braucht 12 GB");
-            return ("problem", $"Nur {vram:0.#} GB Grafikspeicher erkannt ({name}) – Strata braucht 12 GB");
+            if (!Gpu.Value.Exact) return ("warn", L.F("Grafikspeicher nicht sicher erkannt ({0}) – Strata braucht 12 GB", name));
+            return ("problem", L.F("Nur {0:0.#} GB Grafikspeicher erkannt ({1}) – Strata braucht 12 GB", vram, name));
         }
-        if (ram < minRamGiB - 2) return ("problem", $"Zu wenig Arbeitsspeicher: {ram:0} GB, nötig ca. {minRamGiB} GB");
+        if (ram < minRamGiB - 2) return ("problem", L.F("Zu wenig Arbeitsspeicher: {0:0} GB, nötig ca. {1} GB", ram, minRamGiB));
         if (vendor == "amd" && !Regex.IsMatch(Gpu.Value.Name, @"RX\s?[79]\d{3}", RegexOptions.IgnoreCase))
-            return ("warn", "AMD-Karte ausserhalb RX 7000/9000 – nicht sicher unterstützt");
-        return ("ok", $"Passt: {ram:0} GB Arbeitsspeicher + {vram:0} GB Grafikspeicher");
+            return ("warn", L.T("AMD-Karte ausserhalb RX 7000/9000 – nicht sicher unterstützt"));
+        return ("ok", L.F("Passt: {0:0} GB Arbeitsspeicher + {1:0} GB Grafikspeicher", ram, vram));
     }
 
     private static (string, long, bool) ReadGpu()

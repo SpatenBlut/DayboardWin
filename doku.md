@@ -367,7 +367,7 @@ ui/
     patchnotes.css    Patchnotes-Dialog
     hub.css           HUB: Reiter und Kacheln
     tickets-tool.css  Werkzeug „Tickets“ inkl. Notizen
-    ai-chat.css       KI-Chat und Ticket-KI (Präfixe ac-, ta-)
+    ai-chat.css       AI Chat (Präfixe ac-, ta-)
     desktop.css       Desktop-Fenster und ihre Inhalte
     themes.css        Farb-Themes (data-theme)
     style-glass.css   Stil „Apple Glass“ (data-style="glass")
@@ -383,9 +383,8 @@ ui/
     ticket-notes.js   Notizen-Abschnitt im Ticket
     ticket-status-menu.js  Status-Menü mit „Meine Notiz“
     ticket-auto-status.js  Status automatisch aus Jira-Kommentaren; räumt erledigte Tickets ab (clearResolved)
-    ai-chat.js        KI-Chat (lokal oder Cloud)
     ticket-ai.js      Ticket-KI, Ausführung lokaler Aktionen und Bestätigungskarten
-    chat-render.js    gemeinsame Darstellung von KI-Chat und Ticket-KI
+    chat-render.js    Darstellung des AI Chats
     desktop.js / desktop-widgets.js  Reiter „Desktop“: Fenster-Manager und Inhalte
     weekly-report.js  Kacheln Wochenbericht und Tagesbericht
     hub-layout.js     Anordnung der Kacheln (config.json „hubLayout“)
@@ -484,9 +483,28 @@ Titelleiste („… NICHT gespeichert“).
 - Neue Werkzeuge nach demselben Muster: Eintrag in `TOOLS`, `.<id>-only`-Markup,
   eigenes JS-Modul mit `onView`, eigenes Host-Modul mit Präfix.
 
-### Werkzeug „Ticket-KI“
+### Sprache der Oberfläche (Deutsch / Englisch)
 
-Ein Chat wie der KI-Chat: Fragen zu Tickets und zur Firmendokumentation, Ticket anhängen,
+Einstellungen → Darstellung → Sprache, gespeichert in `config.json` → `language` (`en` | `de`,
+Standard `en`). Die KI ist davon unabhängig: Sie antwortet in der Sprache der Frage bzw. des Tickets.
+
+- **Oberfläche** ([i18n.js](windows/Dayboard/ui/js/i18n.js)): Die Texte stehen im Code auf Deutsch und
+  laufen durch `t('…')` (Platzhalter `t('Alle {n} Minuten', { n })`, Einzahl/Mehrzahl `tn`).
+  Englisch steht in `ui/js/i18n/en-*.js` (Schlüssel = deutscher Text), zusammengeführt in `i18n/en.js`.
+  Feste Texte aus `index.html` übersetzt `translateStatic()` beim Start. Zahlen und Daten: `locale()`.
+- Die Sprache gilt ab dem Laden der Seite (localStorage `hub.lang`, damit auch Listen beim Import stimmen).
+  Ein Wechsel speichert die Config und lädt neu; passt die gemerkte nicht zur Config, lädt `syncLanguage` einmal neu.
+- **Host** ([L.cs](windows/Dayboard/Core/L.cs)): `L.T("…")` / `L.F("… {0}", x)` für alles, was an die
+  Oberfläche geht (Fehler, Karten, „erledigt“-Texte). Englisch in `Core/L.En.*.cs`. debug.log und Prompts bleiben, wie sie sind.
+- **Neuer Text:** deutsch in `t()` bzw. `L.T()` schreiben und die englische Fassung ins passende Wörterbuch.
+
+### Werkzeug „AI Chat“ (früher Ticket-KI)
+
+Den früheren, separaten KI-Chat (lokal oder Cloud-Anbieter mit eigenem Schlüssel) gibt es seit 3.16.2 nicht
+mehr; der AI Chat ist das einzige Chat-Werkzeug. Intern heisst er weiter `ticket-ai` (Ansicht, Dateien,
+`ticketai.*`, Datenordner `ticket-aichats`), damit gespeicherte Chats und Anordnungen bleiben.
+
+Ein Chat: Fragen zu Tickets und zur Firmendokumentation, Ticket anhängen,
 Quellen mit Link, dazu Zugriff auf den HUB. Antworten kommen vom lokalen Modell oder von
 Claude, wenn es gewählt ist. Oberfläche in
 [ticket-ai.js](windows/Dayboard/ui/js/ticket-ai.js), Host in
@@ -517,7 +535,7 @@ Welche davon es gibt und welche an sind, steht in einer Liste für alle KIs:
   `(hidden)`. `setting` weist diese Felder und `jira.baseUrl`/`confluence.baseUrl` ab, sonst
   ginge ein Token an einen fremden Server. In `ai.json` sind nur die Einträge von `AiSettings`
   erreichbar, also keine Anbieter-Schlüssel und kein Pfad zu einer ausführbaren Datei.
-- Kein Weg zu den Cloud-Anbietern des KI-Chats: `TicketAi` ruft `LocalAi.LocalChat` oder
+- Kein Weg zu Cloud-Anbietern: `TicketAi` ruft `LocalAi.LocalChat` oder
   `ClaudeCli` auf. Ist Claude gewählt, geht auch alles Nachgelesene an Anthropic.
 - Gelesen wird über [ReadOnlyHttp.cs](windows/Dayboard/Core/ReadOnlyHttp.cs)
   (`ReadOnlyHandler`), der alles ausser GET/HEAD abweist. Einen schreibenden Jira-Client
@@ -533,7 +551,7 @@ Stammformbildung. Abgleich automatisch alle 6 Stunden, nur geänderte Seiten wer
 geladen. Anhänge (PDF, Word) und Embeddings sind noch nicht dabei.
 
 Zugang unter Einstellungen → Verbindungen, Token mit DPAPI verschlüsselt in `config.json`
-(Abschnitt `confluence`). Chats liegen getrennt vom KI-Chat in `ticket-ai\chats` im Datenordner.
+(Abschnitt `confluence`). Chats liegen in `ticket-ai\chats` im Datenordner.
 
 **Eigener Vault** ([TicketVault.cs](windows/Dayboard/Core/TicketVault.cs)): Der HUB legt
 `ticket-ai\vault` im Datenordner samt `.obsidian` an, damit Obsidian den Ordner als Vault
@@ -577,53 +595,15 @@ Hugging-Face-Seite des Modells nach (Herkunft in `ai.json` unter `sources`). Bef
 „/“ sind eine feste Liste je Chat; was nicht darin steht, bleibt eine Nachricht. Wer
 während einer Antwort sendet, reiht die Nachricht ein.
 
-### Websuche im KI-Chat (nur lokale Modelle)
-
-Der Schalter „Web“ im KI-Chat lässt ein **lokales** Modell im Web recherchieren; er gilt je Chat
-und ist in einem neuen Chat aus. Code: [WebSearch.cs](windows/Dayboard/Core/WebSearch.cs)
-(`WebSearch`, `WebSession`), die Schleife `LocalAi.ChatWithWeb`, Anzeige in `ai-chat.js`.
-
-- **Suche:** Brave Search API, direkt vom Host. Das ist ein Webdienst und hat nichts mit dem
-  Brave-Browser zu tun. Der Schlüssel liegt mit DPAPI verschlüsselt in `ai.json` (`web.key`).
-- **Ablauf:** Das Modell bekommt die Werkzeuge `web_search` und `read_page` (`tools` im Request,
-  llama-server mit `--jinja`). `ChatReply` sammelt `tool_calls`, der HUB führt sie aus und gibt die
-  Ergebnisse als Rolle `tool` zurück, höchstens 5 Runden und 12 Aufrufe. Lehnt der Server die
-  Werkzeuge in der ersten Runde ab, sucht der HUB einmal vorab mit der letzten Frage.
-- **Budget:** Web-Text belegt höchstens etwa 40 % des Kontexts, eine Seite höchstens 8000 Zeichen.
-- **Anzeige:** Jede Suchanfrage und jede gelesene Seite steht über der Antwort. Quellen öffnen
-  sich in Firefox (`Browser.OpenWeb`), ohne Firefox im Standardbrowser von Windows.
-
-**Grenzen im Code:**
-
-- Nur `LocalAi.Chat` im lokalen Zweig ruft `ChatWithWeb` auf. Cloud-Modelle kehren vorher zurück,
-  auch wenn die Oberfläche `web = true` schickt. `LocalChat` (Ticket-KI) setzt nie `tools`, und
-  `TicketAi`, `TicketAiModule` und `Knowledge` kennen die Websuche nicht.
-- `read_page` öffnet nur Adressen aus Suchtreffern oder aus den Nachrichten des Benutzers. So kann
-  eine manipulierte Seite das Modell nicht dazu bringen, Daten an eine fremde Adresse zu schicken.
-- Seiten: nur GET/HEAD (`ReadOnlyHandler`), ohne Cookies, Anmeldedaten und Proxy, nur http/https auf
-  Port 80/443. Jede Verbindung prüft die aufgelösten Adressen (`IsPublic`), auch nach
-  Weiterleitungen: internes Netz, dieser PC und Cloud-Metadaten sind gesperrt.
-- Web-Inhalte stehen eingezäunt im Verlauf und gelten als Daten. Das Modell hat im KI-Chat keine
-  anderen Werkzeuge für das Web. Eine falsche Antwort verhindert das nicht, darum stehen die Quellen dabei.
-  (Den HUB steuert der KI-Chat getrennt davon über die HUB-Endpunkte, siehe unten.)
-
-`HUB_TEST_BRAVE_URL` lenkt die Suche für Tests um, wirkt aber nur für Adressen auf diesem PC.
-
 ### HUB-Endpunkte und Automationen
 
-Ticket-KI, KI-Chat und die Automationen der Pipelines steuern den HUB über **eine** Liste von
+Der AI Chat und die Automationen der Pipelines steuern den HUB über **eine** Liste von
 Endpunkten: [HubEndpoints.cs](windows/Dayboard/Core/HubEndpoints.cs). Daraus entstehen die Regeln
 im Prompt (`TicketAi.ToolRules(reads, client)`), und `TicketAi.ParseActions(..., client)` verwirft
-alles, was fehlt oder für den Client aus ist. Clients: `ticket`, `chat`, `auto`.
+alles, was fehlt oder für den Client aus ist. Clients: `ticket` (AI Chat) und `auto` (Automationen).
 
 - **Schalter** unter Einstellungen → KI-Endpunkte ([settings-endpoints.js](windows/Dayboard/ui/js/settings-endpoints.js)),
-  gespeichert in `config.json` → `aiEndpoints` (nur Abweichungen vom Standard). Im KI-Chat sind
-  Endpunkte, die Ticket- oder Firmendaten lesen, im Standard aus: Er kann an einen Cloud-Anbieter gehen.
-  `chatControl: false` macht den KI-Chat wieder zum reinen Chat.
-- **KI-Chat** ([TicketAiChatHub.cs](windows/Dayboard/Core/TicketAiChatHub.cs)): `LocalAi.Chat` baut für
-  lokal, Cloud und Claude je eine `ask`-Funktion; `TicketAi.ChatWithHub` hängt Regeln und einen kurzen
-  Kontext (Datum, eigene Stati, Pipelines) an und führt bis zu 4 Lese-Durchgänge. Karten und Chips
-  zeichnet `ai-chat.js` mit denselben Bausteinen wie die Ticket-KI (`hub-actions.js`).
+  gespeichert in `config.json` → `aiEndpoints` (nur Abweichungen vom Standard).
 - **Vorschläge zu Pipelines** ([TicketAiPipelines.cs](windows/Dayboard/Core/TicketAiPipelines.cs)):
   `pipeline_save` behält die ID eines Schritts mit gleichem Text (daran hängen die Häkchen);
   `automation_save` zeigt Code bzw. Anweisung in der Karte zum Bearbeiten, Code wird vor dem
@@ -674,14 +654,13 @@ alles, was fehlt oder für den Client aus ist. Clients: `ticket`, `chat`, `auto`
 | `desktop.get` / `desktop.set` | – / Objekt | `{ windows: [...] }` / `{ok}` |
 | `tickets.list` | mode (`queue`/`open`/`done`/`search`), Suchtext | `{ ok, total, items | error }` – höchstens 200, neueste zuerst |
 | `tickets.detail` | key | `{ ok, ticket | error }` – mit `description`, `comments` (`public`, `mine`), `history`, `attachments`, `participants` (`name`, `display`, `email`, `role`; Melder zuerst, für die Vorschläge nach „@“), `fields` (`label`, `value`: ausgefüllte Felder des Service-Desk-Formulars, z. B. Notebook-Modell, aus `/rest/servicedeskapi/request/{key}`; auch im Text für die Ticket-KI) |
-| `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API; `JiraClient.LinkMentions` macht vorher aus „@Anzeigename“ `[~benutzername]`, damit Jira die Person pingt (gilt auch für Karten der Ticket-KI) |
+| `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API; `JiraClient.LinkMentions` macht vorher aus „@Anzeigename“ `[~benutzername]`, damit Jira die Person pingt (gilt auch für Karten des AI Chats) |
 | `tickets.mentions` | key, Text | `{ ok, text }` – nur lesend: zeigt, was `LinkMentions` beim Senden daraus machen würde |
 | `tickets.approvals` | Array von keys | `{ ok, approvals: { key: [ { name, decision, approvers:[{name, decision}], completed } ] } }` – höchstens 6 Abrufe gleichzeitig |
 | `tickets.image` | URL (nur eigenes Jira) | `{ ok, dataUrl | error }` – Bild mit Token geladen, höchstens 10 MB, kein SVG |
-| `ai.chat` | id, Verlauf, Denken?, Web? | Text, Messwerte, bei Web auch `webSteps`, `sources` |
 | `ai.webKeySave` / `.webKeyRemove` | Schlüssel / – | `{ok}` – speichert erst nach erfolgreicher Prüfung |
 | `ai.webOpen` | URL | öffnet in Firefox, sonst im Standardbrowser |
-| `ticketai.chat` / `.stop` | Text, Verlauf, Optionen / – | `{ ok, text, sources, actions, … }` – nur lokal |
+| `ticketai.chat` / `.stop` | Text, Verlauf, Optionen / – | `{ ok, text, sources, actions, … }` – AI Chat, lokal oder Claude |
 | `ticketai.summary` / `.note` | key | `{ ok, text }` – Entwurf, gespeichert wird in der UI |
 | `ticketai.tasks` | `{ issues, meetings }` | `{ ok, tasks: [{ text, ticket }] }` – Liste für „Deine Aufgaben“; lässt Tickets aus, bei denen der eigene Status „warten“ sagt oder man ohne Notiz und Fälligkeit zuletzt geschrieben hat, liest die neuesten Kommentare von höchstens 30 der übrigen; in die Todos schreibt die UI |
 | `ai.prompts` / `ai.promptSet` | – / id, Text (leer = Standard) | `{ ok, prompts }` – Standard-Prompts und eigene Fassungen aus `ai.json` |
@@ -703,7 +682,7 @@ alles, was fehlt oder für den Client aus ist. Clients: `ticket`, `chat`, `auto`
 | `log` | Text | schreibt `ui: …` ins debug.log |
 | `hubapi.endpoints` | – | Liste der HUB-Endpunkte mit Standards je Client |
 | `hubapi.read` | `{ what, … }` | Lesen aus dem Code einer Automation (nur wenn für `auto` an, nie Web) |
-| `hubapi.automation` | Ticket, Anweisung, Anlass | Automation der Art KI (Client `auto`) |
+| `hubapi.automation` | Ticket, Anweisung, Anlass | Automation der Art KI (Client `auto`, über den AI Chat) |
 | `hubapi.writeCode` | Beschreibung, `{ pipeline, trigger, step, params }` | „KI schreibt den Code“ |
 | `hubapi.notify` | Text, Ticket | Meldung unten links (Endpunkt `notify`) |
 

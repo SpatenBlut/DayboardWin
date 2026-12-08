@@ -216,7 +216,7 @@ public static partial class TicketAi
         }
         catch (JsonException)
         {
-            throw new Exception("Die KI hat keine brauchbare Liste geliefert – bitte nochmals versuchen.");
+            throw new Exception(L.T("Die KI hat keine brauchbare Liste geliefert – bitte nochmals versuchen."));
         }
         var tasks = new JsonArray();
         var questions = new List<JsonObject>();

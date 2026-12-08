@@ -14,7 +14,7 @@ public sealed partial class JiraClient
     private const string ListFields = "summary,status,priority,issuetype,assignee,reporter,updated,duedate,created,resolutiondate";
 
     // Kein Standard-Projekt: ohne eigenes Projekt in den Einstellungen gibt es eine klare Meldung.
-    private string ProjectKey => _jira.Str("projectKey") is { Length: > 0 } p ? p : throw new Exception("Kein Jira-Projekt eingetragen – unter Einstellungen → Verbindungen");
+    private string ProjectKey => _jira.Str("projectKey") is { Length: > 0 } p ? p : throw new Exception(L.T("Kein Jira-Projekt eingetragen – unter Einstellungen → Verbindungen"));
 
     /// <summary>
     /// mode: „queue“ (wie im Dayboard), „open“ (alle offenen im Projekt),
@@ -23,7 +23,7 @@ public sealed partial class JiraClient
     /// </summary>
     public async Task<(List<JsonObject> Items, int Total)> ListTickets(string mode, string query)
     {
-        if (_baseUrl.Length == 0 || _token.Length == 0) throw new Exception("Jira nicht verbunden – Token unter Einstellungen → Verbindungen");
+        if (_baseUrl.Length == 0 || _token.Length == 0) throw new Exception(L.T("Jira nicht verbunden – Token unter Einstellungen → Verbindungen"));
         if (mode == "queue")
         {
             var queue = await FetchIssues();
@@ -106,7 +106,7 @@ public sealed partial class JiraClient
 
     public async Task<JsonObject> TicketDetail(string key)
     {
-        if (!IsIssueKey(key)) throw new Exception($"Ungültige Ticketnummer: {key}");
+        if (!IsIssueKey(key)) throw new Exception(L.F("Ungültige Ticketnummer: {0}", key));
         const string fields = "summary,description,status,priority,issuetype,reporter,assignee,created,updated,duedate,resolution,resolutiondate,attachment,labels,comment";
         var issue = await GetJson($"{_baseUrl}/rest/api/2/issue/{key}?expand=changelog&fields={fields}");
         var f = issue["fields"];
@@ -162,17 +162,17 @@ public sealed partial class JiraClient
             if (user is not null && user.Bool(true, "active")) Add(user.Str("name"), user.Str("displayName"), user.Str("emailAddress"), role);
         }
 
-        AddUser(f.At("reporter"), "Melder");
-        foreach (var comment in (f.At("comment", "comments") as JsonArray ?? new JsonArray()).Reverse()) AddUser(comment.At("author"), "Kommentar");
-        AddUser(f.At("assignee"), "Bearbeiter");
-        foreach (var (name, display) in mentioned) Add(name, display, "", "Erwähnt");
+        AddUser(f.At("reporter"), L.T("Melder"));
+        foreach (var comment in (f.At("comment", "comments") as JsonArray ?? new JsonArray()).Reverse()) AddUser(comment.At("author"), L.T("Kommentar"));
+        AddUser(f.At("assignee"), L.T("Bearbeiter"));
+        foreach (var (name, display) in mentioned) Add(name, display, "", L.T("Erwähnt"));
         return list;
     }
 
     /// <summary>Nur der Verlauf eines Tickets, samt „intern“ und „von mir“: leichter als <see cref="TicketDetail"/>.</summary>
     public async Task<JsonArray> Conversation(string key, (string Name, string Key)? me)
     {
-        if (!IsIssueKey(key)) throw new Exception($"Ungültige Ticketnummer: {key}");
+        if (!IsIssueKey(key)) throw new Exception(L.F("Ungültige Ticketnummer: {0}", key));
         var issue = await GetJson($"{_baseUrl}/rest/api/2/issue/{key}?fields=comment");
         var f = issue["fields"];
         var users = await ResolveMentions((f.At("comment", "comments") as JsonArray ?? new JsonArray()).Select(c => c.Str("body")));
@@ -249,21 +249,21 @@ public sealed partial class JiraClient
             || !string.Equals(target.Host, jira.Host, StringComparison.OrdinalIgnoreCase)
             || target.Scheme != Uri.UriSchemeHttps && target.Scheme != jira.Scheme)
         {
-            throw new Exception("Nur Bilder aus dem eigenen Jira");
+            throw new Exception(L.T("Nur Bilder aus dem eigenen Jira"));
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Get, target);
         if (_token.Length > 0) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _token);
         using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-        if (!response.IsSuccessStatusCode) throw new Exception($"Bild nicht ladbar (HTTP {(int)response.StatusCode})");
+        if (!response.IsSuccessStatusCode) throw new Exception(L.F("Bild nicht ladbar (HTTP {0})", (int)response.StatusCode));
         var type = response.Content.Headers.ContentType?.MediaType ?? "";
         if (!type.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || type.Contains("svg", StringComparison.OrdinalIgnoreCase))
         {
-            throw new Exception("Kein Bild");
+            throw new Exception(L.T("Kein Bild"));
         }
-        if (response.Content.Headers.ContentLength is > MaxImageBytes) throw new Exception("Bild zu gross");
+        if (response.Content.Headers.ContentLength is > MaxImageBytes) throw new Exception(L.T("Bild zu gross"));
         var bytes = await response.Content.ReadAsByteArrayAsync();
-        if (bytes.Length > MaxImageBytes) throw new Exception("Bild zu gross");
+        if (bytes.Length > MaxImageBytes) throw new Exception(L.T("Bild zu gross"));
         return (type, bytes);
     }
 
@@ -489,8 +489,8 @@ public sealed partial class JiraClient
     /// <summary>Kommentar über den Service Desk: public = für den Kunden sichtbar (er bekommt eine Mail).</summary>
     public async Task AddComment(string key, string body, bool isPublic)
     {
-        if (!IsIssueKey(key)) throw new Exception($"Ungültige Ticketnummer: {key}");
-        if (body.Trim().Length == 0) throw new Exception("Kommentar ist leer");
+        if (!IsIssueKey(key)) throw new Exception(L.F("Ungültige Ticketnummer: {0}", key));
+        if (body.Trim().Length == 0) throw new Exception(L.T("Kommentar ist leer"));
         // Jira pingt nur bei [~benutzername]: „@Anzeigename“ aus Feld, KI-Entwurf oder Karte hier umwandeln.
         var text = body.Trim();
         try

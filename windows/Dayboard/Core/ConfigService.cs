@@ -201,6 +201,7 @@ public static class ConfigService
 
         Store.Write(Store.ConfigFile, next);
         lock (CacheGate) cache = null; // Zeitstempel kann innerhalb derselben Auflösung liegen
+        L.Forget(); // Sprache der Meldungen neu lesen – ein Wechsel lädt die Oberfläche gleich neu
         return Load();
     }
 }

@@ -81,7 +81,7 @@ internal sealed class Toast : Window
         var key = new TextBlock { Text = notification.Str("key") is { Length: > 0 } k ? k : "HUB", Foreground = TextColor, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var kind = new TextBlock
         {
-            Text = isComment ? $"Kommentar von {author}" : notification.Str("type") == "hub" ? "Meldung einer Automation" : "Neues Ticket",
+            Text = isComment ? L.F("Kommentar von {0}", author) : L.T(notification.Str("type") == "hub" ? "Meldung einer Automation" : "Neues Ticket"),
             Foreground = Muted,
             Margin = new Thickness(8, 0, 8, 0),
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -93,7 +93,7 @@ internal sealed class Toast : Window
             Foreground = Muted,
             FontSize = 11,
             Padding = new Thickness(6, 2, 0, 2),
-            ToolTip = "Schliessen",
+            ToolTip = L.T("Schliessen"),
             VerticalAlignment = VerticalAlignment.Center
         };
         close.MouseLeftButtonUp += (_, e) =>
@@ -131,7 +131,7 @@ internal sealed class Toast : Window
         {
             body.Children.Add(new TextBlock
             {
-                Text = more == 1 ? "+ 1 weitere Meldung" : $"+ {more} weitere Meldungen",
+                Text = more == 1 ? L.T("+ 1 weitere Meldung") : L.F("+ {0} weitere Meldungen", more),
                 Foreground = Muted,
                 FontSize = 12,
                 Margin = new Thickness(0, 6, 0, 0)

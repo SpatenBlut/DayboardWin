@@ -4,6 +4,7 @@
 // aus. boot.js setzt die zuletzt offene Ansicht schon vor dem ersten Bild.
 
 import { $, el, icon } from './util.js'
+import { t, locale } from './i18n.js'
 import { state, onData } from './state.js'
 import { api } from './api.js'
 import { mountSettings, unmountSettings, guardLeave } from './settings.js'
@@ -21,7 +22,6 @@ const AI_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="
 
 const TICKETS_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-tk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb86b"/><stop offset="1" stop-color="#ff6b8b"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-tk)"/><rect x="52" y="64" width="152" height="30" rx="10" fill="#fff"/><rect x="52" y="113" width="152" height="30" rx="10" fill="#fff" opacity=".85"/><rect x="52" y="162" width="104" height="30" rx="10" fill="#fff" opacity=".7"/><circle cx="70" cy="79" r="7" fill="#ff6b8b"/></svg>'
 
-const CHAT_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-ch" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6ee7c8"/><stop offset="1" stop-color="#5b8cff"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-ch)"/><path d="M62 70h132a14 14 0 0 1 14 14v70a14 14 0 0 1-14 14h-70l-34 28v-28H62a14 14 0 0 1-14-14V84a14 14 0 0 1 14-14z" fill="#fff"/><circle cx="96" cy="119" r="10" fill="#5b8cff"/><circle cx="128" cy="119" r="10" fill="#5b8cff" opacity=".75"/><circle cx="160" cy="119" r="10" fill="#5b8cff" opacity=".5"/></svg>'
 
 const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
 
@@ -31,17 +31,16 @@ const PLUS_ICON = '<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="
  * fields: was sich auf der Kachel ein- und ausblenden lässt.
  */
 const TOOLS = [
-  { id: 'tickets', title: 'Tickets', desc: 'Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf, Kommentaren und Notizen.', icon: TICKETS_ICON, stats: ticketsStats, fields: [['desc', 'Beschreibung'], ['queue', 'In der Queue'], ['fresh', 'Neue Tickets']] },
-  { id: 'chat', title: 'KI-Chat', desc: 'Mit der lokalen KI chatten – oder über Claude oder einen Cloud-Anbieter wie DeepSeek. Zeigt Tempo, Tokens und Denkzeit.', icon: CHAT_ICON, stats: chatStats, fields: [['desc', 'Beschreibung'], ['stats', 'Zahlen']] },
-  { id: 'ticket-ai', title: 'Ticket-KI', desc: 'Fragen zu Tickets und zur Firmendokumentation – lokal oder mit Claude, ändert nur lokale Daten.', icon: AI_ICON, stats: ticketAiStats, fields: [['desc', 'Beschreibung'], ['stats', 'Zahlen']] }
+  { id: 'tickets', title: t('Tickets'), desc: t('Der ganze Service Desk auf einen Blick – neueste oben, mit Verlauf, Kommentaren und Notizen.'), icon: TICKETS_ICON, stats: ticketsStats, fields: [['desc', t('Beschreibung')], ['queue', t('In der Queue')], ['fresh', t('Neue Tickets')]] },
+  { id: 'ticket-ai', title: 'AI Chat', desc: t('Fragen zu Tickets, Firmendokumentation und dem HUB – lokal oder mit Claude. Ändert nur lokale Daten, alles andere erst nach deinem Klick.'), icon: AI_ICON, stats: ticketAiStats, fields: [['desc', t('Beschreibung')], ['stats', t('Zahlen')]] }
 ]
 
 /** Alle Kacheln: Werkzeuge, Berichte und Aufgaben. „Hinzufügen“ erscheint nur beim Bearbeiten (moreTile). */
 const TILES = {
   ...Object.fromEntries(TOOLS.map((t) => [t.id, { title: t.title, fields: t.fields, render: (i, size) => tile(t, i, size) }])),
-  report: { title: 'Wochenbericht', fields: REPORT_FIELDS, render: (i, size) => reportTile(i, size) },
-  daily: { title: 'Tagesbericht', fields: DAILY_FIELDS, render: (i, size) => dailyTile(i, size) },
-  tasks: { title: 'Deine Aufgaben', render: (i, size) => tasksTile(i, size, { editing }) }
+  report: { title: t('Wochenbericht'), fields: REPORT_FIELDS, render: (i, size) => reportTile(i, size) },
+  daily: { title: t('Tagesbericht'), fields: DAILY_FIELDS, render: (i, size) => dailyTile(i, size) },
+  tasks: { title: t('Deine Aufgaben'), render: (i, size) => tasksTile(i, size, { editing }) }
 }
 
 let editing = false // Bearbeitungsmodus: Kacheln wackeln, lassen sich ziehen und ändern
@@ -134,22 +133,16 @@ export async function leaveSettings () {
 
 function ticketsStats () {
   const fresh = state.issues.filter((i) => Date.now() - Date.parse(i.created || '') < 86_400_000).length
-  const stats = [[String(state.issues.length), 'in der Queue', 'queue']]
-  if (fresh) stats.push([String(fresh), fresh === 1 ? 'neu heute' : 'neu seit gestern', 'fresh'])
+  const stats = [[String(state.issues.length), t('in der Queue'), 'queue']]
+  if (fresh) stats.push([String(fresh), fresh === 1 ? t('neu heute') : t('neu seit gestern'), 'fresh'])
   return stats
-}
-
-function chatStats () {
-  const { answers, tps, cloud } = state.chat
-  if (!answers) return cloud ? [['Cloud', cloud]] : [['lokal', 'Websuche nur auf Wunsch']]
-  return [[tps.toLocaleString('de-CH', { maximumFractionDigits: 1 }), 'Tokens/s im Schnitt'], [String(answers), answers === 1 ? 'Antwort' : 'Antworten']]
 }
 
 function ticketAiStats () {
   const pages = (state.knowledge?.pages || 0) + (state.knowledge?.vaultPages || 0)
   return pages
-    ? [[pages.toLocaleString('de-CH'), pages === 1 ? 'Seite oder Notiz' : 'Seiten und Notizen']]
-    : [['Chat', 'lokal oder mit Claude']]
+    ? [[pages.toLocaleString(locale()), pages === 1 ? t('Seite oder Notiz') : t('Seiten und Notizen')]]
+    : [['Chat', t('lokal oder mit Claude')]]
 }
 
 function tile (tool, index, size) {
@@ -180,7 +173,7 @@ function tile (tool, index, size) {
     }
     node.appendChild(row)
   }
-  if (!editing) node.appendChild(el('span', 'hub-open', 'Öffnen →'))
+  if (!editing) node.appendChild(el('span', 'hub-open', t('Öffnen →')))
   return node
 }
 
@@ -189,7 +182,7 @@ function moreTile (index, hidden) {
   const more = el(hidden.length ? 'button' : 'div', 'hub-tile size-small more')
   more.style.setProperty('--i', String(index))
   more.dataset.tile = 'more'
-  more.append(icon(PLUS_ICON), el('span', null, hidden.length ? 'Werkzeug hinzufügen' : 'Alle Werkzeuge sind da'))
+  more.append(icon(PLUS_ICON), el('span', null, hidden.length ? t('Werkzeug hinzufügen') : t('Alle Werkzeuge sind da')))
   if (hidden.length) {
     more.type = 'button'
     onPress(more, () => openTilePicker(
@@ -232,7 +225,7 @@ export function renderTiles () {
   grid.replaceChildren(...nodes)
 
   $('hub-greeting').textContent = greeting()
-  $('hub-date').textContent = new Date().toLocaleDateString('de-CH', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
+  $('hub-date').textContent = new Date().toLocaleDateString(locale(), { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
 }
 
 function initEditing () {

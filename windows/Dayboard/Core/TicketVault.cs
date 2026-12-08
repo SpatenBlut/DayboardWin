@@ -52,7 +52,7 @@ public static partial class TicketVault
 
     private const string AiReadme =
         "# AI\n\n" +
-        "Dieser Ordner gehört der Ticket-KI des HUB. Sie liest und schreibt hier selbst. Deine eigenen Ordner (Work, Wissen …) liest sie nur.\n\n" +
+        "Dieser Ordner gehört dem AI Chat des HUB. Er liest und schreibt hier selbst. Deine eigenen Ordner (Work, Wissen …) liest er nur.\n\n" +
         "## Aufbau\n\n" +
         "- `memory.md`: Dauerhaftes Gedächtnis. Steht bei jeder Antwort im Kontext, darum kurz halten: eine Zeile je Regel oder Fakt.\n" +
         "- `tickets/<KEY>.md`: Verlauf eines Tickets. Der HUB schreibt die Datei bei jeder Änderung im Ticket neu. Nur der Abschnitt „Was ich gemacht habe“ bleibt stehen.\n" +
@@ -137,28 +137,28 @@ public static partial class TicketVault
         if (parts.Length == 0 && !note && !aiOnly) return Folder;
         var invalid = Path.GetInvalidFileNameChars();
         if (parts.Length == 0 || parts.Length > 8 || parts.Any(p => p.StartsWith('.') || p.EndsWith('.') || p.Length > 120 || p.IndexOfAny(invalid) >= 0))
-            throw new Exception($"Ungültiger Pfad im Vault: {relative}");
+            throw new Exception(L.F("Ungültiger Pfad im Vault: {0}", relative));
         if (aiOnly && !parts[0].Equals(AiName, StringComparison.OrdinalIgnoreCase))
-            throw new Exception($"Die KI schreibt nur im Ordner {AiName}. {relative} gehört dir.");
-        if (aiOnly && parts.Length < 2) throw new Exception($"Es fehlt der Name der Notiz in {AiName}.");
+            throw new Exception(L.F("Die KI schreibt nur im Ordner {0}. {1} gehört dir.", AiName, relative));
+        if (aiOnly && parts.Length < 2) throw new Exception(L.F("Es fehlt der Name der Notiz in {0}.", AiName));
         if (note && !parts[^1].EndsWith(".md", StringComparison.OrdinalIgnoreCase)) parts[^1] += ".md";
 
         var root = Path.GetFullPath(Folder);
         var full = Path.GetFullPath(Path.Combine([root, .. parts]));
         if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            throw new Exception($"Ungültiger Pfad im Vault: {relative}");
+            throw new Exception(L.F("Ungültiger Pfad im Vault: {0}", relative));
         // Eine Verknüpfung im Vault könnte sonst auf einen Ordner ausserhalb zeigen.
         for (var dir = new DirectoryInfo(note ? Path.GetDirectoryName(full)! : full); dir is not null && dir.FullName.Length > root.Length; dir = dir.Parent)
         {
-            if (dir.Exists && dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new Exception($"Ungültiger Pfad im Vault: {relative}");
+            if (dir.Exists && dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new Exception(L.F("Ungültiger Pfad im Vault: {0}", relative));
         }
-        if (note && File.Exists(full) && File.GetAttributes(full).HasFlag(FileAttributes.ReparsePoint)) throw new Exception($"Ungültiger Pfad im Vault: {relative}");
+        if (note && File.Exists(full) && File.GetAttributes(full).HasFlag(FileAttributes.ReparsePoint)) throw new Exception(L.F("Ungültiger Pfad im Vault: {0}", relative));
         return full;
     }
 
     private static void RequireEnabled()
     {
-        if (!Enabled) throw new Exception("Der Vault ist in den Einstellungen ausgeschaltet.");
+        if (!Enabled) throw new Exception(L.T("Der Vault ist in den Einstellungen ausgeschaltet."));
         EnsureCreated();
     }
 
@@ -168,7 +168,7 @@ public static partial class TicketVault
         RequireEnabled();
         var file = Resolve(relative, aiOnly: true);
         var body = text.Replace("\r\n", "\n").Trim('\n');
-        if (body.Trim().Length == 0) throw new Exception("Die Notiz ist leer.");
+        if (body.Trim().Length == 0) throw new Exception(L.T("Die Notiz ist leer."));
         lock (WriteGate)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -177,7 +177,7 @@ public static partial class TicketVault
                 var before = File.ReadAllText(file).Replace("\r\n", "\n").TrimEnd('\n');
                 body = before.Length > 0 ? $"{before}\n{body}" : body;
             }
-            if (body.Length > MaxAiNoteChars) throw new Exception($"Die Notiz {relative} würde zu gross.");
+            if (body.Length > MaxAiNoteChars) throw new Exception(L.F("Die Notiz {0} würde zu gross.", relative));
             var tmp = file + ".tmp";
             File.WriteAllText(tmp, body + "\n", new UTF8Encoding(false));
             File.Move(tmp, file, overwrite: true);
@@ -192,10 +192,10 @@ public static partial class TicketVault
         var file = Resolve(relative, aiOnly: true);
         var name = RelativeOf(file);
         if (name.Equals(MemoryNote, StringComparison.OrdinalIgnoreCase) || name.Equals($"{AiName}/README.md", StringComparison.OrdinalIgnoreCase))
-            throw new Exception($"{name} gehört zum Grundgerüst und bleibt. Der Inhalt lässt sich ersetzen.");
+            throw new Exception(L.F("{0} gehört zum Grundgerüst und bleibt. Der Inhalt lässt sich ersetzen.", name));
         lock (WriteGate)
         {
-            if (!File.Exists(file)) throw new Exception($"Die Notiz {name} gibt es nicht.");
+            if (!File.Exists(file)) throw new Exception(L.F("Die Notiz {0} gibt es nicht.", name));
             File.Delete(file);
         }
         return name;
@@ -206,8 +206,8 @@ public static partial class TicketVault
     {
         RequireEnabled();
         var file = Resolve(relative, aiOnly: false);
-        if (!File.Exists(file)) throw new Exception($"Die Notiz {relative} gibt es nicht.");
-        if (new FileInfo(file).Length > MaxFileBytes) throw new Exception($"Die Notiz {relative} ist zu gross.");
+        if (!File.Exists(file)) throw new Exception(L.F("Die Notiz {0} gibt es nicht.", relative));
+        if (new FileInfo(file).Length > MaxFileBytes) throw new Exception(L.F("Die Notiz {0} ist zu gross.", relative));
         return File.ReadAllText(file);
     }
 
@@ -234,7 +234,7 @@ public static partial class TicketVault
     {
         RequireEnabled();
         var dir = new DirectoryInfo(Resolve(relative, aiOnly: false, note: false));
-        if (!dir.Exists) throw new Exception($"Den Ordner {relative} gibt es nicht.");
+        if (!dir.Exists) throw new Exception(L.F("Den Ordner {0} gibt es nicht.", relative));
         var lines = dir.EnumerateFileSystemInfos("*", Walk)
             .Where(e => e is DirectoryInfo || e.Extension.Equals(".md", StringComparison.OrdinalIgnoreCase))
             .Select(e => (Path: Path.GetRelativePath(Folder, e.FullName).Replace('\\', '/'), Entry: e))

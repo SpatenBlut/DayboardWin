@@ -59,10 +59,10 @@ public sealed class TicketWindow : Window
         WindowBounds.Restore(this, Store.TicketWindowFile, 1100, 860);
 
         var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Background = Bar, Height = 34 };
-        toolbar.Children.Add(ToolButton("‹  Zurück", () => { if (_web.CanGoBack) _web.GoBack(); }));
-        toolbar.Children.Add(ToolButton("↻  Neu laden", () => _web.Reload()));
-        toolbar.Children.Add(ToolButton("Im Browser öffnen", () => Browser.Open(_web.Source?.ToString())));
-        toolbar.Children.Add(ToolButton("Link kopieren", () => Clipboard.SetText(_web.Source?.ToString() ?? "")));
+        toolbar.Children.Add(ToolButton(L.T("‹  Zurück"), () => { if (_web.CanGoBack) _web.GoBack(); }));
+        toolbar.Children.Add(ToolButton(L.T("↻  Neu laden"), () => _web.Reload()));
+        toolbar.Children.Add(ToolButton(L.T("Im Browser öffnen"), () => Browser.Open(_web.Source?.ToString())));
+        toolbar.Children.Add(ToolButton(L.T("Link kopieren"), () => Clipboard.SetText(_web.Source?.ToString() ?? "")));
 
         var layout = new DockPanel();
         DockPanel.SetDock(toolbar, Dock.Top);
@@ -151,7 +151,7 @@ public sealed class TicketWindow : Window
         {
             var target = e.ContextMenuTarget.HasLinkUri ? e.ContextMenuTarget.LinkUri : core.Source;
             var item = core.Environment.CreateContextMenuItem(
-                e.ContextMenuTarget.HasLinkUri ? "Link im Browser öffnen" : "Im Browser öffnen",
+                L.T(e.ContextMenuTarget.HasLinkUri ? "Link im Browser öffnen" : "Im Browser öffnen"),
                 null, CoreWebView2ContextMenuItemKind.Command);
             item.CustomItemSelected += (_, _) => Dispatcher.BeginInvoke(() => Browser.Open(target));
             e.MenuItems.Insert(0, item);

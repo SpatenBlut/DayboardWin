@@ -8,6 +8,7 @@ import { api } from './api.js'
 import { state, pipelineOf } from './state.js'
 import { endpointOn, customEndpoints } from './endpoints.js'
 import { applyHubAction } from './hub-actions.js'
+import { t } from './i18n.js'
 
 const TIMEOUT_MS = 15_000
 const MAX_DEPTH = 3
@@ -41,14 +42,14 @@ const findPipeline = (wanted) => (state.config?.pipelines || []).find((p) => p.i
 const KEY = /^[A-Z][A-Z0-9_]*-\d+$/
 function needKey (key) {
   const k = text(key, 40).toUpperCase()
-  if (!KEY.test(k)) throw new Error(`Ungültiges Ticket: ${key}`)
+  if (!KEY.test(k)) throw new Error(t('Ungültiges Ticket: {key}', { key }))
   return k
 }
 
 /** Ein hub.*-Aufruf aus dem Code. Prüft Endpunkt und Werte, dann wie eine geprüfte KI-Aktion. */
 async function callHub (name, args, client, run) {
   const need = (id) => {
-    if (!endpointOn(client, id)) throw new Error(`Endpunkt „${id}“ ist ausgeschaltet (Einstellungen → KI-Endpunkte)`)
+    if (!endpointOn(client, id)) throw new Error(t('Endpunkt „{id}“ ist ausgeschaltet (Einstellungen → KI-Endpunkte)', { id }))
   }
   const [a, b, c] = args || []
   switch (name) {
@@ -63,26 +64,26 @@ async function callHub (name, args, client, run) {
       return applyHubAction({ type: 'summary', ticket: needKey(a), text: text(b, 2000) }, client)
     case 'todo':
       need('todo')
-      if (!text(a, 200)) throw new Error('Das Todo ist leer.')
+      if (!text(a, 200)) throw new Error(t('Das Todo ist leer.'))
       return applyHubAction({ type: 'todo', text: text(a, 200) }, client)
     case 'status': {
       need('status')
       const status = findStatus(b)
-      if (!status) throw new Error(`Den Status „${b}“ gibt es nicht.`)
+      if (!status) throw new Error(t('Den Status „{status}“ gibt es nicht.', { status: b }))
       return applyHubAction({ type: 'status', ticket: needKey(a), status: status.id, clear: !!status.default, label: status.label, reason: 'Automation' }, client)
     }
     case 'step': {
       need('step')
       const key = needKey(a)
       const step = findStep(key, b)
-      if (!step) throw new Error(`${key} hat keinen Schritt „${b}“.`)
+      if (!step) throw new Error(t('{key} hat keinen Schritt „{step}“.', { key, step: b }))
       return applyHubAction({ type: 'step', ticket: key, step: step.id, label: step.label, done: c !== false }, client)
     }
     case 'pipeline': {
       need('ticket_pipeline')
       const key = needKey(a)
       const pipeline = b ? findPipeline(b) : null
-      if (b && !pipeline) throw new Error(`Die Pipeline „${b}“ gibt es nicht.`)
+      if (b && !pipeline) throw new Error(t('Die Pipeline „{name}“ gibt es nicht.', { name: b }))
       return applyHubAction({ type: 'ticket_pipeline', ticket: key, pipeline: pipeline?.id || null, name: pipeline?.name || '' }, client)
     }
     case 'mail':
@@ -90,7 +91,7 @@ async function callHub (name, args, client, run) {
       return applyHubAction({ type: 'mail', to: text(a, 500), subject: text(b, 200), text: text(c, 8000) }, client)
     case 'notify':
       need('notify')
-      if (!text(a, 300)) throw new Error('Die Meldung ist leer.')
+      if (!text(a, 300)) throw new Error(t('Die Meldung ist leer.'))
       return applyHubAction({ type: 'notify', text: text(a, 300), ticket: KEY.test(String(b || '').toUpperCase()) ? String(b).toUpperCase() : '' }, client)
     case 'read': {
       const res = await api.hubRead({ ...(b && typeof b === 'object' ? b : {}), what: text(a, 40) })
@@ -98,10 +99,10 @@ async function callHub (name, args, client, run) {
       return res.text
     }
     case 'call':
-      if (run.depth >= MAX_DEPTH) throw new Error('Zu viele verschachtelte Endpunkte.')
+      if (run.depth >= MAX_DEPTH) throw new Error(t('Zu viele verschachtelte Endpunkte.'))
       return (await runCustom(text(a, 40), b && typeof b === 'object' ? b : {}, client, run.depth + 1)).value
     default:
-      throw new Error(`hub.${name} gibt es nicht.`)
+      throw new Error(t('hub.{name} gibt es nicht.', { name }))
   }
 }
 
@@ -116,7 +117,7 @@ export function checkCode (code) {
 }
 
 export function runCode (code, context = {}, client = 'auto', depth = 0, type = 'run') {
-  if (/\bimport\s*\(/.test(code)) return Promise.reject(new Error('import() ist im Sandkasten nicht erlaubt.'))
+  if (/\bimport\s*\(/.test(code)) return Promise.reject(new Error(t('import() ist im Sandkasten nicht erlaubt.')))
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./hub-worker.js', import.meta.url))
     const run = { log: [], depth }
@@ -128,7 +129,7 @@ export function runCode (code, context = {}, client = 'auto', depth = 0, type = 
       worker.terminate()
       fn(value)
     }
-    const timer = setTimeout(() => finish(reject, new Error(`Abgebrochen nach ${TIMEOUT_MS / 1000} Sekunden`)), TIMEOUT_MS)
+    const timer = setTimeout(() => finish(reject, new Error(t('Abgebrochen nach {n} Sekunden', { n: TIMEOUT_MS / 1000 }))), TIMEOUT_MS)
     worker.onmessage = async (e) => {
       const m = e.data || {}
       if (m.type === 'call') {
@@ -145,7 +146,7 @@ export function runCode (code, context = {}, client = 'auto', depth = 0, type = 
     }
     worker.onerror = (e) => {
       e.preventDefault()
-      finish(reject, new Error(e.message || 'Fehler im Code'))
+      finish(reject, new Error(e.message || t('Fehler im Code')))
     }
     worker.postMessage({ type, code: String(code || ''), context })
   })
@@ -154,8 +155,8 @@ export function runCode (code, context = {}, client = 'auto', depth = 0, type = 
 /** Eigenen Endpunkt ausführen (aus einer KI-Antwort, einer Karte oder hub.call). */
 export async function runCustom (name, args, client = 'ticket', depth = 0) {
   const custom = customEndpoints().find((c) => c.name === name)
-  if (!custom) throw new Error(`Den eigenen Endpunkt „${name}“ gibt es nicht.`)
-  if (!endpointOn(client, `x.${name}`)) throw new Error(`Der eigene Endpunkt „${name}“ ist ausgeschaltet.`)
+  if (!custom) throw new Error(t('Den eigenen Endpunkt „{name}“ gibt es nicht.', { name }))
+  if (!endpointOn(client, `x.${name}`)) throw new Error(t('Der eigene Endpunkt „{name}“ ist ausgeschaltet.', { name }))
   const key = typeof args?.ticket === 'string' ? args.ticket.toUpperCase() : ''
   const issue = key ? state.issues.find((i) => i.key === key) : null
   const res = await runCode(custom.code || '', { args, ticket: ticketView(issue), pipeline: issue ? pipelineView(pipelineOf(key)) : null }, client === 'auto' ? 'auto' : client, depth)

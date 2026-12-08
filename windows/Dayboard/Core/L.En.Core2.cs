@@ -1,0 +1,116 @@
+namespace Dayboard.Core;
+
+// Englische Texte zu den deutschen Meldungen (Core L–W ohne TicketAi*). Schlüssel = exakt der deutsche Text in L.T / L.F.
+internal static partial class L
+{
+    static partial void AddCore2(Dictionary<string, string> d)
+    {
+        // ReadOnlyHttp.cs
+        d["Nur Lesen erlaubt – {0} wurde blockiert."] = "Read-only – {0} was blocked.";
+
+        // LlamaServer.cs
+        d["KI-Fehler: {0}"] = "AI error: {0}";
+        d["KI-Fehler"] = "AI error";
+        d["KI konnte nicht gestartet werden."] = "The AI could not be started.";
+        d["Die KI konnte das Modell nicht laden. {0}"] = "The AI could not load the model. {0}";
+        d["Die KI brauchte zu lange zum Laden des Modells."] = "The AI took too long to load the model.";
+
+        // LocalAi.cs
+        d["Unbekannte Engine."] = "Unknown engine.";
+        d["Unbekannte Grösse."] = "Unknown size.";
+        d["Ungültiger Kontext."] = "Invalid context.";
+        d["Datei nicht gefunden – erwartet wird strata.exe (oder .cmd/.bat/.ps1)."] = "File not found – expected strata.exe (or .cmd/.bat/.ps1).";
+        d["Ungültige Zeit bis zum Entladen."] = "Invalid time until unloading.";
+        d["Ungültige Denkstufe."] = "Invalid thinking level.";
+        d["Ungültige Einstellung fürs Denken."] = "Invalid thinking setting.";
+        d["Ungültige Temperatur."] = "Invalid temperature.";
+        d["Mindestens 512 Tokens – oder 0 für automatisch."] = "At least 512 tokens – or 0 for automatic.";
+        d["Modelldatei nicht gefunden"] = "Model file not found";
+        d["Modell {0}"] = "Model {0}";
+        d["Vorbereiten …"] = "Preparing …";
+        d["KI-Laufzeit (llama.cpp)"] = "AI runtime (llama.cpp)";
+        d["Bildteil des Modells"] = "Image part of the model";
+        d["Es läuft schon ein Download – bitte warten oder abbrechen."] = "A download is already running – please wait or cancel it.";
+        d["Der Bildteil des Modells wird noch heruntergeladen (Fortschritt unter Einstellungen → KI). Sende die Frage danach nochmals."] = "The image part of the model is still downloading (progress under Settings → AI). Send the question again afterwards.";
+        d["Dem lokalen Modell fehlte der Bildteil. Der HUB lädt ihn jetzt herunter (rund 1 GB, Fortschritt unter Einstellungen → KI). Sende die Frage danach nochmals."] = "The local model was missing its image part. HUB is downloading it now (about 1 GB, progress under Settings → AI). Send the question again afterwards.";
+        d["llama-server.exe fehlt im Download"] = "llama-server.exe is missing from the download";
+        d["Kein Zugriff – das Modell ist geschützt (Anmeldung/Lizenz auf Hugging Face nötig)."] = "No access – the model is gated (sign-in/license on Hugging Face required).";
+        d["Datei nicht gefunden (404)."] = "File not found (404).";
+        d["Zu wenig Speicherplatz auf {0} ({1:0.0} GB nötig)."] = "Not enough disk space on {0} ({1:0.0} GB needed).";
+        d["Keine Daten mehr vom Server – beim nächsten Versuch geht es dort weiter."] = "The server stopped sending data – the next attempt continues from there.";
+        d["Download unvollständig – beim nächsten Versuch geht es dort weiter."] = "Download incomplete – the next attempt continues from there.";
+        d["Die Datei ist kein GGUF-Modell."] = "The file is not a GGUF model.";
+        d["Bitte einen Hugging-Face-Link einfügen."] = "Please paste a Hugging Face link.";
+        d["Das ist kein Hugging-Face-Link."] = "That is not a Hugging Face link.";
+        d["Link nicht erkannt – erwartet z. B. huggingface.co/owner/modell-GGUF"] = "Link not recognized – expected e.g. huggingface.co/owner/model-GGUF";
+        d["Der Link zeigt nicht auf eine .gguf-Datei."] = "The link does not point to a .gguf file.";
+        d["Modell „{0}/{1}“ nicht gefunden (oder nur mit Anmeldung zugänglich)."] = "Model “{0}/{1}” not found (or only accessible after signing in).";
+        d["In diesem Repo gibt es keine .gguf-Datei – bitte ein GGUF-Repo wählen."] = "This repo has no .gguf file – please choose a GGUF repo.";
+        d["Nur mehrteilige Modelle in diesem Repo – die werden nicht unterstützt."] = "This repo only has multi-part models – those are not supported.";
+        d["Keine Datei mit „{0}“ in diesem Repo."] = "No file with “{0}” in this repo.";
+        d["Suchbegriff zu lang."] = "Search term too long.";
+        d["Ungültiges Modell."] = "Invalid model.";
+        d["Nicht gefunden (oder nur mit Anmeldung auf Hugging Face zugänglich)."] = "Not found (or only accessible after signing in to Hugging Face).";
+        d["Hugging Face nicht erreichbar: {0}"] = "Hugging Face not reachable: {0}";
+        d["Kein Text zum Verbessern."] = "No text to improve.";
+        d["Der Text ist zu lang für die KI."] = "The text is too long for the AI.";
+        d["Es sind keine eigenen Stati eingerichtet."] = "No custom statuses are set up.";
+        d["Die KI hat keinen gültigen Status geliefert – bitte nochmals versuchen."] = "The AI did not return a valid status – please try again.";
+        d["Strata ist nicht installiert – unter Einstellungen → KI steht, wie."] = "Strata is not installed – Settings → AI explains how.";
+        d["Strata richtet sich noch ein ({0}) – bitte warten."] = "Strata is still setting up ({0}) – please wait.";
+        d["Die KI wird noch heruntergeladen ({0}) – bitte kurz warten."] = "The AI is still downloading ({0}) – please wait a moment.";
+        d["Das gewählte Modell fehlt: {0} – unter Einstellungen → KI ein anderes wählen."] = "The selected model is missing: {0} – choose another one under Settings → AI.";
+        d["Die KI wird gerade heruntergeladen – Fortschritt unter Einstellungen → KI."] = "The AI is being downloaded – progress under Settings → AI.";
+        d["Die KI hat keinen Text geliefert – bitte nochmals versuchen."] = "The AI returned no text – please try again.";
+
+        // StrataServer.cs
+        d["Strata ist für Qwen3.8 {0} noch nicht eingerichtet – unter Einstellungen → KI einmal „Strata einrichten“ (lädt einmalig ca. 70 GB)."] = "Strata is not set up for Qwen3.8 {0} yet – under Settings → AI, click “Set up Strata” once (one-time download of about 70 GB).";
+        d["Strata nicht gefunden"] = "Strata not found";
+        d["Strata konnte nicht gestartet werden."] = "Strata could not be started.";
+        d["Zeitlimit bei Strata"] = "Strata timed out";
+        d["Strata verlangt einen API-Schlüssel – Strata läuft schon mit anderen Einstellungen. Im Terminal `strata launch --stop`, dann nochmals."] = "Strata requires an API key – Strata is already running with different settings. Run `strata launch --stop` in a terminal, then try again.";
+        d["Der Strata-Server antwortet nicht."] = "The Strata server is not responding.";
+        d["Wird eingerichtet …"] = "Setting up …";
+        d["Startet …"] = "Starting …";
+        d["Strata konnte nicht starten (Code {0}). {1}"] = "Strata could not start (code {0}). {1}";
+        d["Warte auf den Server …"] = "Waiting for the server …";
+        d["Strata braucht zu lange zum Starten – unter Einstellungen → KI von Hand starten."] = "Strata is taking too long to start – start it manually under Settings → AI.";
+        d["Strata richtet sich schon ein."] = "Strata is already setting up.";
+        d["Strata-Fehler: {0}"] = "Strata error: {0}";
+        d["Strata-Fehler"] = "Strata error";
+        d["Strata antwortet nicht – es startet bei der nächsten Anfrage neu."] = "Strata is not responding – it will restart with the next request.";
+        d["Strata antwortet nicht rechtzeitig."] = "Strata did not respond in time.";
+        d["ca. 66–76 GB + 6 GB"] = "approx. 66–76 GB + 6 GB";
+
+        // WebSearch.cs
+        d["Bitte den API-Schlüssel eingeben."] = "Please enter the API key.";
+        d["Der Schlüssel enthält Leerzeichen – bitte nochmals kopieren."] = "The key contains spaces – please copy it again.";
+        d["Für die Websuche fehlt der Brave-Schlüssel – Einstellungen → Verbindungen."] = "Web search needs a Brave key – Settings → Connections.";
+        d["Brave-Schlüssel ungültig oder abgelaufen."] = "Brave key invalid or expired.";
+        d["Brave: Kontingent aufgebraucht oder zu viele Anfragen."] = "Brave: quota used up or too many requests.";
+        d["Brave antwortet nicht wie erwartet ({0})."] = "Brave did not respond as expected ({0}).";
+        d["Keine gültige Adresse."] = "Not a valid address.";
+        d["Die Seite antwortet mit {0}."] = "The page responded with {0}.";
+        d["Dieser Dateityp wird nicht gelesen ({0})."] = "This file type is not read ({0}).";
+        d["Diese Adresse wird nicht geöffnet."] = "This address is not opened.";
+        d["Interne Adressen werden nicht geöffnet."] = "Internal addresses are not opened.";
+        d["Nur Adressen aus der Suche oder aus deinen Nachrichten werden geöffnet."] = "Only addresses from the search or from your messages are opened.";
+        d["Zeitüberschreitung."] = "Timed out.";
+
+        // TicketVault.cs
+        d["Ungültiger Pfad im Vault: {0}"] = "Invalid path in the vault: {0}";
+        d["Die KI schreibt nur im Ordner {0}. {1} gehört dir."] = "The AI only writes in the {0} folder. {1} belongs to you.";
+        d["Es fehlt der Name der Notiz in {0}."] = "The note name in {0} is missing.";
+        d["Der Vault ist in den Einstellungen ausgeschaltet."] = "The vault is turned off in the settings.";
+        d["Die Notiz ist leer."] = "The note is empty.";
+        d["Die Notiz {0} würde zu gross."] = "The note {0} would get too large.";
+        d["{0} gehört zum Grundgerüst und bleibt. Der Inhalt lässt sich ersetzen."] = "{0} is part of the basic structure and stays. Its content can be replaced.";
+        d["Die Notiz {0} gibt es nicht."] = "The note {0} does not exist.";
+        d["Die Notiz {0} ist zu gross."] = "The note {0} is too large.";
+        d["Den Ordner {0} gibt es nicht."] = "The folder {0} does not exist.";
+
+        // TicketArchive.cs
+        d["Ungültige Ticketnummer: {0}"] = "Invalid ticket number: {0}";
+        d["Die Antwort ist leer."] = "The answer is empty.";
+    }
+}

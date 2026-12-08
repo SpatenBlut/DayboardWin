@@ -6,11 +6,13 @@
 // ein Bild fast nichts. 30 Bilder pro Sekunde reichen für langsame Bewegung.
 // Still, solange das Fenster verborgen oder ein Dialog offen ist.
 
+import { t } from './i18n.js'
+
 export const BACKDROPS = [
-  { id: 'aurora', label: 'Nordlicht', desc: 'Lichtvorhänge, die langsam wehen und schimmern.' },
-  { id: 'waves', label: 'Wellen', desc: 'Weiche Farbwellen, die übereinander gleiten.' },
-  { id: 'embers', label: 'Glühwürmchen', desc: 'Leuchtende Punkte, die aufsteigen und pulsieren.' },
-  { id: 'off', label: 'Aus', desc: 'Nur das Glas – ruhig, ohne Bewegung.' }
+  { id: 'aurora', label: t('Nordlicht'), desc: t('Lichtvorhänge, die langsam wehen und schimmern.') },
+  { id: 'waves', label: t('Wellen'), desc: t('Weiche Farbwellen, die übereinander gleiten.') },
+  { id: 'embers', label: t('Glühwürmchen'), desc: t('Leuchtende Punkte, die aufsteigen und pulsieren.') },
+  { id: 'off', label: t('Aus'), desc: t('Nur das Glas – ruhig, ohne Bewegung.') }
 ]
 
 export const backdropOf = (cfg) => (BACKDROPS.some((b) => b.id === cfg?.backdrop) ? cfg.backdrop : 'aurora')

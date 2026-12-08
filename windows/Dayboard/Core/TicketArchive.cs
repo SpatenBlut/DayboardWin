@@ -237,10 +237,10 @@ public static class TicketArchive
     /// </summary>
     public static async Task Explain(JiraClient jira, string key, string question, string answer)
     {
-        if (!JiraClient.IsIssueKey(key)) throw new Exception($"Ungültige Ticketnummer: {key}");
+        if (!JiraClient.IsIssueKey(key)) throw new Exception(L.F("Ungültige Ticketnummer: {0}", key));
         var said = answer.Trim();
-        if (said.Length == 0) throw new Exception("Die Antwort ist leer.");
-        if (!TicketVault.Enabled) throw new Exception("Der Vault ist in den Einstellungen ausgeschaltet.");
+        if (said.Length == 0) throw new Exception(L.T("Die Antwort ist leer."));
+        if (!TicketVault.Enabled) throw new Exception(L.T("Der Vault ist in den Einstellungen ausgeschaltet."));
 
         var note = NoteOf(key);
         string before;

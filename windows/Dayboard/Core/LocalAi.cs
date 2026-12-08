@@ -106,7 +106,7 @@ public static class LocalAi
     /// <summary>Engine wechseln. Es läuft nie beides gleichzeitig: die andere wird entladen.</summary>
     public static void SetEngine(string id)
     {
-        if (id is not ("llama" or "strata")) throw new Exception("Unbekannte Engine.");
+        if (id is not ("llama" or "strata")) throw new Exception(L.T("Unbekannte Engine."));
         var settings = Settings();
         if (id == "strata")
         {
@@ -137,14 +137,14 @@ public static class LocalAi
         if (options.ContainsKey("model"))
         {
             var model = options.Str("model");
-            if (!StrataServer.Variants.Any(v => v.Id == model)) throw new Exception("Unbekannte Grösse.");
+            if (!StrataServer.Variants.Any(v => v.Id == model)) throw new Exception(L.T("Unbekannte Grösse."));
             restart |= StrataServer.Selected(settings).Id != model;
             cfg["model"] = model;
         }
         if (options.ContainsKey("ctx"))
         {
             var ctx = options.Int(-1, "ctx");
-            if (!StrataServer.ContextChoices.Contains(ctx)) throw new Exception("Ungültiger Kontext.");
+            if (!StrataServer.ContextChoices.Contains(ctx)) throw new Exception(L.T("Ungültiger Kontext."));
             restart |= StrataServer.ContextSetting(settings) != ctx;
             if (ctx == 0) cfg.Remove("ctx");
             else cfg["ctx"] = ctx;
@@ -155,7 +155,7 @@ public static class LocalAi
             if (exe.Length == 0) cfg.Remove("exe");
             else
             {
-                if (!File.Exists(exe) || !StrataServer.IsValidCliName(exe)) throw new Exception("Datei nicht gefunden – erwartet wird strata.exe (oder .cmd/.bat/.ps1).");
+                if (!File.Exists(exe) || !StrataServer.IsValidCliName(exe)) throw new Exception(L.T("Datei nicht gefunden – erwartet wird strata.exe (oder .cmd/.bat/.ps1)."));
                 cfg["exe"] = Path.GetFullPath(exe);
             }
         }
@@ -203,7 +203,7 @@ public static class LocalAi
         if (options.ContainsKey("idle"))
         {
             var idle = options.Int(-1, "idle");
-            if (idle < 0 || idle > 24 * 60) throw new Exception("Ungültige Zeit bis zum Entladen.");
+            if (idle < 0 || idle > 24 * 60) throw new Exception(L.T("Ungültige Zeit bis zum Entladen."));
             settings["idle"] = idle;
             LlamaServer.IdleTimeout = StrataServer.IdleTimeout = IdleFrom(settings);
         }
@@ -215,18 +215,18 @@ public static class LocalAi
         }
         if (options.ContainsKey("ticketEffort"))
         {
-            if (options.Str("ticketEffort") is not ("low" or "medium" or "high" or "xhigh" or "max")) throw new Exception("Ungültige Denkstufe.");
+            if (options.Str("ticketEffort") is not ("low" or "medium" or "high" or "xhigh" or "max")) throw new Exception(L.T("Ungültige Denkstufe."));
             settings["ticketEffort"] = options.Str("ticketEffort");
         }
         if (options.ContainsKey("ticketThink"))
         {
-            if (options.Str("ticketThink") is not ("auto" or "on" or "off")) throw new Exception("Ungültige Einstellung fürs Denken.");
+            if (options.Str("ticketThink") is not ("auto" or "on" or "off")) throw new Exception(L.T("Ungültige Einstellung fürs Denken."));
             settings["ticketThink"] = options.Str("ticketThink");
         }
         if (options.ContainsKey("temperature"))
         {
             if (options["temperature"] is not JsonValue v || !v.TryGetValue<double>(out var t) || !double.IsFinite(t))
-                throw new Exception("Ungültige Temperatur.");
+                throw new Exception(L.T("Ungültige Temperatur."));
             settings["temperature"] = Math.Round(Math.Clamp(t, 0, 2), 2);
         }
         SaveSettings(settings);
@@ -240,7 +240,7 @@ public static class LocalAi
     /// <summary>Kontext ändern. Ist ein Modell geladen, startet es bei der nächsten Anfrage damit neu.</summary>
     public static void SetContext(int tokens)
     {
-        if (tokens != 0 && tokens < 512) throw new Exception("Mindestens 512 Tokens – oder 0 für automatisch.");
+        if (tokens != 0 && tokens < 512) throw new Exception(L.T("Mindestens 512 Tokens – oder 0 für automatisch."));
         var settings = Settings();
         if (tokens == 0) settings.Remove("ctx");
         else settings["ctx"] = tokens;
@@ -259,7 +259,7 @@ public static class LocalAi
     public static void Select(string path)
     {
         if (!path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
-            throw new Exception("Modelldatei nicht gefunden");
+            throw new Exception(L.T("Modelldatei nicht gefunden"));
         var settings = Settings();
         settings["model"] = Path.GetFullPath(path);
         // Ein .gguf-Modell läuft mit llama.cpp.
@@ -338,7 +338,7 @@ public static class LocalAi
         lock (Gate)
         {
             download = _download is { } d
-                ? new JsonObject { ["label"] = d.Label, ["received"] = d.Received, ["total"] = d.Total }
+                ? new JsonObject { ["label"] = L.T(d.Label), ["received"] = d.Received, ["total"] = d.Total }
                 : null;
             error = _error;
         }
@@ -376,19 +376,14 @@ public static class LocalAi
             ["download"] = download,
             ["error"] = error,
             ["loaded"] = engine.Loaded,
-            ["busy"] = engine.Busy || CloudAi.Busy || ClaudeCli.Busy,
+            ["busy"] = engine.Busy || ClaudeCli.Busy,
             ["idleMinutes"] = LlamaServer.IdleTimeout?.TotalMinutes ?? 0,
-            ["system"] = settings.Str("system"),
-            ["defaultSystem"] = AiPrompts.Text(settings.Str("chatModel").Length > 0 ? "chat-cloud" : "chat"),
             ["temperature"] = Temperature(settings),
             ["memory"] = engine.Memory,
-            ["cloud"] = ClaudeCli.Target(settings.Str("chatModel")) ?? CloudAi.Target(settings),
             ["claude"] = ClaudeCli.State(settings),
             ["ticketClaude"] = ClaudeCli.Target(settings.Str("ticketModel")),
             ["ticketEffort"] = settings.Str("ticketEffort") is { Length: > 0 } effort ? effort : "medium",
             ["ticketThink"] = settings.Str("ticketThink") is { Length: > 0 } ticketThink ? ticketThink : "auto",
-            ["providers"] = CloudAi.State(settings),
-            ["presets"] = CloudAi.PresetList(),
             ["web"] = WebSearch.State(settings)
         };
     }
@@ -413,7 +408,7 @@ public static class LocalAi
             if (needModel && !File.Exists(DefaultModelPath))
             {
                 var url = $"https://huggingface.co/{DefaultRepo}/resolve/main/{DefaultFile}";
-                await DownloadFile(url, DefaultModelPath, $"Modell {Path.GetFileNameWithoutExtension(DefaultFile)}", ct);
+                await DownloadFile(url, DefaultModelPath, L.F("Modell {0}", Path.GetFileNameWithoutExtension(DefaultFile)), ct);
             }
         });
     }
@@ -427,7 +422,7 @@ public static class LocalAi
     {
         lock (Gate)
         {
-            if (_download is not null) throw new Exception("Es läuft schon ein Download – bitte warten oder abbrechen.");
+            if (_download is not null) throw new Exception(L.T("Es läuft schon ein Download – bitte warten oder abbrechen."));
         }
         var (url, fileName) = await ResolveHuggingFace(link);
         var target = Path.Combine(ModelsDir, fileName);
@@ -439,7 +434,7 @@ public static class LocalAi
         Run(async ct =>
         {
             if (!RuntimeReady) await InstallRuntime(ct);
-            await DownloadFile(url, target, $"Modell {Path.GetFileNameWithoutExtension(fileName)}", ct);
+            await DownloadFile(url, target, L.F("Modell {0}", Path.GetFileNameWithoutExtension(fileName)), ct);
             // Woher das Modell kommt: Von dort holt EnsureProjector später seinen Bildteil.
             if (Regex.Match(url, @"huggingface\.co/([\w.-]+/[\w.-]+)/resolve/") is { Success: true } source)
             {
@@ -470,7 +465,7 @@ public static class LocalAi
         {
             if (_download is { } running)
             {
-                if (running.Label == ProjectorLabel) throw new Exception("Der Bildteil des Modells wird noch heruntergeladen (Fortschritt unter Einstellungen → KI). Sende die Frage danach nochmals.");
+                if (running.Label == ProjectorLabel) throw new Exception(L.T("Der Bildteil des Modells wird noch heruntergeladen (Fortschritt unter Einstellungen → KI). Sende die Frage danach nochmals."));
                 return;
             }
         }
@@ -500,7 +495,7 @@ public static class LocalAi
             // Das Modell läuft noch ohne Bildteil: Beim nächsten Mal lädt es mit ihm.
             LlamaServer.Stop("Bildteil geladen");
         });
-        throw new Exception("Dem lokalen Modell fehlte der Bildteil. Der HUB lädt ihn jetzt herunter (rund 1 GB, Fortschritt unter Einstellungen → KI). Sende die Frage danach nochmals.");
+        throw new Exception(L.T("Dem lokalen Modell fehlte der Bildteil. Der HUB lädt ihn jetzt herunter (rund 1 GB, Fortschritt unter Einstellungen → KI). Sende die Frage danach nochmals."));
     }
 
     public static void Cancel()
@@ -557,7 +552,7 @@ public static class LocalAi
         var unpack = RuntimeDir + ".part";
         if (System.IO.Directory.Exists(unpack)) System.IO.Directory.Delete(unpack, true);
         System.IO.Compression.ZipFile.ExtractToDirectory(zip, unpack);
-        if (!File.Exists(Path.Combine(unpack, "llama-server.exe"))) throw new Exception("llama-server.exe fehlt im Download");
+        if (!File.Exists(Path.Combine(unpack, "llama-server.exe"))) throw new Exception(L.T("llama-server.exe fehlt im Download"));
         if (System.IO.Directory.Exists(RuntimeDir)) System.IO.Directory.Delete(RuntimeDir, true);
         System.IO.Directory.Move(unpack, RuntimeDir);
         File.Delete(zip);
@@ -583,15 +578,15 @@ public static class LocalAi
             return;
         }
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new Exception("Kein Zugriff – das Modell ist geschützt (Anmeldung/Lizenz auf Hugging Face nötig).");
-        if (response.StatusCode == HttpStatusCode.NotFound) throw new Exception("Datei nicht gefunden (404).");
+            throw new Exception(L.T("Kein Zugriff – das Modell ist geschützt (Anmeldung/Lizenz auf Hugging Face nötig)."));
+        if (response.StatusCode == HttpStatusCode.NotFound) throw new Exception(L.T("Datei nicht gefunden (404)."));
         response.EnsureSuccessStatusCode();
         if (have > 0 && response.StatusCode != HttpStatusCode.PartialContent) have = 0; // Server kann nicht fortsetzen
 
         var total = response.Content.Headers.ContentLength is { } length ? have + length : 0;
         var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(target))!);
         if (total > 0 && drive.AvailableFreeSpace < total - have + 512L * 1024 * 1024)
-            throw new Exception($"Zu wenig Speicherplatz auf {drive.Name} ({total / 1_000_000_000.0:0.0} GB nötig).");
+            throw new Exception(L.F("Zu wenig Speicherplatz auf {0} ({1:0.0} GB nötig).", drive.Name, total / 1_000_000_000.0));
 
         lock (Gate)
         {
@@ -622,7 +617,7 @@ public static class LocalAi
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    throw new Exception("Keine Daten mehr vom Server – beim nächsten Versuch geht es dort weiter.");
+                    throw new Exception(L.T("Keine Daten mehr vom Server – beim nächsten Versuch geht es dort weiter."));
                 }
                 if (read == 0) break;
                 await file.WriteAsync(buffer.AsMemory(0, read), ct);
@@ -635,13 +630,13 @@ public static class LocalAi
                 }
                 Changed?.Invoke();
             }
-            if (total > 0 && received < total) throw new Exception("Download unvollständig – beim nächsten Versuch geht es dort weiter.");
+            if (total > 0 && received < total) throw new Exception(L.T("Download unvollständig – beim nächsten Versuch geht es dort weiter."));
         }
 
         if (target.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !HasGgufMagic(part))
         {
             File.Delete(part);
-            throw new Exception("Die Datei ist kein GGUF-Modell.");
+            throw new Exception(L.T("Die Datei ist kein GGUF-Modell."));
         }
         File.Move(part, target, true);
         Log.Line($"ki: fertig {target}");
@@ -662,13 +657,13 @@ public static class LocalAi
     private static async Task<(string Url, string FileName)> ResolveHuggingFace(string link)
     {
         var text = link.Trim();
-        if (text.Length == 0) throw new Exception("Bitte einen Hugging-Face-Link einfügen.");
+        if (text.Length == 0) throw new Exception(L.T("Bitte einen Hugging-Face-Link einfügen."));
         text = Regex.Replace(text, @"^(https?://)?(www\.)?(huggingface\.co|hf\.co)/", "", RegexOptions.IgnoreCase);
-        if (Regex.IsMatch(text, @"^https?://", RegexOptions.IgnoreCase)) throw new Exception("Das ist kein Hugging-Face-Link.");
+        if (Regex.IsMatch(text, @"^https?://", RegexOptions.IgnoreCase)) throw new Exception(L.T("Das ist kein Hugging-Face-Link."));
         text = text.Split('?', '#')[0].Trim('/');
 
         var parts = text.Split('/');
-        if (parts.Length < 2) throw new Exception("Link nicht erkannt – erwartet z. B. huggingface.co/owner/modell-GGUF");
+        if (parts.Length < 2) throw new Exception(L.T("Link nicht erkannt – erwartet z. B. huggingface.co/owner/modell-GGUF"));
         var owner = parts[0];
         var repoAndQuant = parts[1].Split(':', 2);
         var repo = repoAndQuant[0];
@@ -679,7 +674,7 @@ public static class LocalAi
         if (parts.Length >= 5 && parts[2] is "blob" or "resolve")
         {
             var file = string.Join('/', parts.Skip(4));
-            if (!file.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)) throw new Exception("Der Link zeigt nicht auf eine .gguf-Datei.");
+            if (!file.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)) throw new Exception(L.T("Der Link zeigt nicht auf eine .gguf-Datei."));
             return ($"https://huggingface.co/{repoPath}/resolve/{parts[3]}/{file}", Path.GetFileName(file));
         }
 
@@ -687,7 +682,7 @@ public static class LocalAi
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using var response = await Http.GetAsync($"https://huggingface.co/api/models/{repoPath}/tree/{revision}?recursive=true", timeout.Token);
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
-            throw new Exception($"Modell „{owner}/{repo}“ nicht gefunden (oder nur mit Anmeldung zugänglich).");
+            throw new Exception(L.F("Modell „{0}/{1}“ nicht gefunden (oder nur mit Anmeldung zugänglich).", owner, repo));
         response.EnsureSuccessStatusCode();
         var files = (JsonNode.Parse(await response.Content.ReadAsStringAsync()) as JsonArray ?? new JsonArray())
             .Where(f => f.Str("type") == "file")
@@ -695,10 +690,10 @@ public static class LocalAi
             .Where(f => f.Path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
                         && !Path.GetFileName(f.Path).StartsWith("mmproj", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        if (files.Count == 0) throw new Exception("In diesem Repo gibt es keine .gguf-Datei – bitte ein GGUF-Repo wählen.");
+        if (files.Count == 0) throw new Exception(L.T("In diesem Repo gibt es keine .gguf-Datei – bitte ein GGUF-Repo wählen."));
 
         var single = files.Where(f => !IsModelPart(f.Path)).ToList();
-        if (single.Count == 0) throw new Exception("Nur mehrteilige Modelle in diesem Repo – die werden nicht unterstützt.");
+        if (single.Count == 0) throw new Exception(L.T("Nur mehrteilige Modelle in diesem Repo – die werden nicht unterstützt."));
 
         bool Has(string path, string q) => Path.GetFileName(path).Contains(q, StringComparison.OrdinalIgnoreCase);
         var pick = quant.Length > 0
@@ -706,7 +701,7 @@ public static class LocalAi
             : QuantOrder.Select(q => single.FirstOrDefault(f => Has(f.Path, q))).FirstOrDefault(f => f.Path is not null);
         if (pick.Path is null)
         {
-            if (quant.Length > 0) throw new Exception($"Keine Datei mit „{quant}“ in diesem Repo.");
+            if (quant.Length > 0) throw new Exception(L.F("Keine Datei mit „{0}“ in diesem Repo.", quant));
             pick = single.OrderBy(f => f.Size).First();
         }
         return ($"https://huggingface.co/{repoPath}/resolve/{revision}/{pick.Path}", Path.GetFileName(pick.Path));
@@ -720,7 +715,7 @@ public static class LocalAi
     public static async Task<JsonObject> SearchHuggingFace(string query)
     {
         var q = query.Trim();
-        if (q.Length > 100) throw new Exception("Suchbegriff zu lang.");
+        if (q.Length > 100) throw new Exception(L.T("Suchbegriff zu lang."));
         var url = "https://huggingface.co/api/models?filter=gguf&sort=downloads&direction=-1&limit=30"
                   + "&expand[]=downloads&expand[]=likes&expand[]=lastModified&expand[]=gated"
                   + (q.Length > 0 ? $"&search={Uri.EscapeDataString(q)}" : "");
@@ -751,7 +746,7 @@ public static class LocalAi
     /// </summary>
     public static async Task<JsonObject> HuggingFaceFiles(string repo)
     {
-        if (!Regex.IsMatch(repo, @"^[\w.-]+/[\w.-]+$")) throw new Exception("Ungültiges Modell.");
+        if (!Regex.IsMatch(repo, @"^[\w.-]+/[\w.-]+$")) throw new Exception(L.T("Ungültiges Modell."));
         var tree = await GetJson($"https://huggingface.co/api/models/{repo}/tree/main?recursive=true") as JsonArray ?? new JsonArray();
         var all = tree.OfType<JsonObject>()
             .Where(f => f.Str("type") == "file" && f.Str("path").EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
@@ -798,13 +793,13 @@ public static class LocalAi
         {
             using var response = await Http.GetAsync(url, timeout.Token);
             if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
-                throw new Exception("Nicht gefunden (oder nur mit Anmeldung auf Hugging Face zugänglich).");
+                throw new Exception(L.T("Nicht gefunden (oder nur mit Anmeldung auf Hugging Face zugänglich)."));
             response.EnsureSuccessStatusCode();
             return JsonNode.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
         }
         catch (Exception err) when (err is HttpRequestException or TaskCanceledException)
         {
-            throw new Exception($"Hugging Face nicht erreichbar: {err.Message}");
+            throw new Exception(L.F("Hugging Face nicht erreichbar: {0}", err.Message));
         }
     }
 
@@ -824,8 +819,8 @@ public static class LocalAi
     /// <summary>Text verbessern. Liefert nur den neuen Text – gesendet wird hier nichts.</summary>
     public static async Task<string> Improve(string text)
     {
-        if (text.Trim().Length == 0) throw new Exception("Kein Text zum Verbessern.");
-        if (text.Length > 12_000) throw new Exception("Der Text ist zu lang für die KI.");
+        if (text.Trim().Length == 0) throw new Exception(L.T("Kein Text zum Verbessern."));
+        if (text.Length > 12_000) throw new Exception(L.T("Der Text ist zu lang für die KI."));
         var language = DetectLanguage(text) switch
         {
             "de" => "The text is German – write the result in German (Swiss spelling: ss instead of ß).",
@@ -946,7 +941,7 @@ public static class LocalAi
     public static async Task<JsonObject> SuggestStatus(JsonObject ticket, JsonArray statuses, JsonObject hints)
     {
         var ids = statuses.Select(s => s.Str("id")).Where(id => id.Length > 0).Take(26).ToList();
-        if (ids.Count == 0) throw new Exception("Es sind keine eigenen Stati eingerichtet.");
+        if (ids.Count == 0) throw new Exception(L.T("Es sind keine eigenen Stati eingerichtet."));
 
         static string Letter(int i) => ((char)('A' + i)).ToString();
         var prompt = new System.Text.StringBuilder();
@@ -1021,190 +1016,16 @@ public static class LocalAi
         }
         var letter = parsed.Str("status").Trim().ToUpperInvariant();
         var index = letter.Length == 1 ? letter[0] - 'A' : -1;
-        if (index < 0 || index >= ids.Count) throw new Exception("Die KI hat keinen gültigen Status geliefert – bitte nochmals versuchen.");
+        if (index < 0 || index >= ids.Count) throw new Exception(L.T("Die KI hat keinen gültigen Status geliefert – bitte nochmals versuchen."));
         return new JsonObject { ["status"] = ids[index], ["reason"] = parsed.Str("reason").Trim(), ["next"] = parsed.Str("next").Trim() };
     }
-
-    // Englisch, aus demselben Grund wie oben: die Sprache gibt der Benutzer vor.
-    internal const string ChatPrompt =
-        "You are a helpful assistant that runs locally on the user's PC – nothing leaves the computer. " +
-        "Always answer in the language of the user's last message. " +
-        "Be concise and use Markdown (lists, **bold**, `code`, code blocks) where it helps.";
-
-    // Für Cloud-Anbieter – ohne „läuft lokal“.
-    internal const string CloudPrompt =
-        "You are a helpful assistant. " +
-        "Always answer in the language of the user's last message. " +
-        "Be concise and use Markdown (lists, **bold**, `code`, code blocks) where it helps.";
 
     /// <summary>Stücke der laufenden Chat-Antwort (Laden, Text, Denkspur) – die Oberfläche zeigt sie live.</summary>
     public static event Action<JsonObject>? ChatProgress;
 
-    /// <summary>Stück einer Antwort, die nicht hier entsteht (Claude in der Ticket-KI).</summary>
+    /// <summary>Stück einer Antwort, die nicht hier entsteht (Claude im AI Chat).</summary>
     internal static void EmitChat(JsonObject e) => ChatProgress?.Invoke(e);
 
-    private static CancellationTokenSource? _chatCancel;
-
-    /// <summary>
-    /// Chat mit Verlauf (Rollen user/assistant). id kennzeichnet die Antwort in
-    /// den Ereignissen. Liefert Text, Denkspur und Messwerte. Ist ein Cloud-Modell
-    /// gewählt (ai.json „chatModel“), läuft er über <see cref="CloudAi"/> oder
-    /// <see cref="ClaudeCli"/>. effort gilt nur für Claude, think für die anderen.
-    /// </summary>
-    public static async Task<JsonObject> Chat(string id, JsonArray history, bool think, bool web = false, string effort = "")
-    {
-        var settings = Settings();
-        var claude = ClaudeCli.IsTarget(settings.Str("chatModel"));
-        var cloud = claude ? ClaudeCli.Target(settings.Str("chatModel")) : CloudAi.Target(settings);
-        if (cloud is null)
-        {
-            await EnsureProjector(history);
-            await EnsureReady();
-        }
-        var system = settings.Str("system") is { Length: > 0 } own ? own : AiPrompts.Text(cloud is null ? "chat" : "chat-cloud");
-        var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = system } };
-        var inlineBudget = ChatPaths.InlineBudget;
-        foreach (var message in history)
-        {
-            var role = message.Str("role");
-            var content = message.Str("content");
-            var images = role == "user" ? ChatImages.Of(message) : [];
-            var paths = role == "user" ? ChatPaths.Of(message) : [];
-            if (role is not ("user" or "assistant") || (content.Trim().Length == 0 && images.Count == 0 && paths.Count == 0)) continue;
-            var entry = new JsonObject { ["role"] = role, ["content"] = content.Trim().Length == 0 ? (images.Count > 0 ? ChatImages.NoText : "(see attachments)") : content };
-            if (images.Count > 0) entry["images"] = images.ToJsonArray();
-            if (paths.Count > 0)
-            {
-                // Claude liest selbst (ClaudeCli), die anderen bekommen kleine Textdateien als Text.
-                if (claude) entry["paths"] = message!["paths"]!.DeepClone();
-                else entry["content"] = entry.Str("content") + ChatPaths.Inline(message, ref inlineBudget);
-            }
-            messages.Add(entry);
-        }
-        ChatImages.Limit(messages);
-        if (messages.Count < 2 || messages[^1].Str("role") != "user") throw new Exception("Keine Frage zum Beantworten.");
-
-        var cancel = new CancellationTokenSource();
-        var previous = Interlocked.Exchange(ref _chatCancel, cancel);
-        previous?.Cancel();
-        try
-        {
-            void Progress(JsonObject e)
-            {
-                e["id"] = id;
-                ChatProgress?.Invoke(e);
-            }
-            // Je Durchgang eine eigene Liste: Engine und Websuche hängen an ihre Anfrage an.
-            Func<JsonArray, Task<JsonObject>> ask;
-            string? model = null;
-            if (claude) ask = m => ClaudeCli.Chat(cloud!.Str("id"), m, effort, Progress, cancel.Token);
-            else if (cloud is not null)
-            {
-                model = cloud.Str("label");
-                ask = m => CloudAi.Chat(cloud.Str("id"), m, think, Temperature(settings), Progress, cancel.Token);
-            }
-            else
-            {
-                model = UsesStrata(settings) ? StrataName(settings) : Path.GetFileNameWithoutExtension(ActiveModel);
-                // Websuche nur hier, im lokalen Zweig: Cloud-Modelle und die Ticket-KI kommen nie an diese Stelle.
-                ask = m => web
-                    ? ChatWithWeb(m, think, Temperature(settings), Progress, cancel.Token)
-                    : Engine.ChatStream(m, think, Temperature(settings), Progress, cancel.Token);
-            }
-            // Den HUB steuern (Einstellungen → KI-Endpunkte): dieselben Endpunkte wie die Ticket-KI, mit eigenen Schaltern.
-            var readLimit = cloud is null ? Math.Clamp((int)(LocalContextTokens * 3.5 * 0.12), 1500, 12_000) : 30_000;
-            var result = HubEndpoints.ChatControl()
-                ? await TicketAi.ChatWithHub(id, messages, ask, readLimit, cancel.Token)
-                : await ask(messages);
-            if (model is not null) result["model"] = model;
-            return result;
-        }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
-        {
-            // Noch vor dem Start abgebrochen (wartete auf eine andere Anfrage).
-            return new JsonObject { ["stopped"] = true, ["text"] = "", ["thinking"] = "" };
-        }
-        finally
-        {
-            Interlocked.CompareExchange(ref _chatCancel, null, cancel);
-            cancel.Dispose();
-        }
-    }
-
-    /// <summary>
-    /// Antwort mit Recherche: Das Modell ruft web_search und read_page auf, der HUB führt
-    /// sie aus und gibt die Ergebnisse als Daten zurück, bis eine Antwort ohne Aufruf kommt.
-    /// Kann das Modell keine Werkzeuge, sucht der HUB einmal vorab mit der letzten Frage.
-    /// </summary>
-    private static async Task<JsonObject> ChatWithWeb(JsonArray messages, bool think, double temperature, Action<JsonObject> progress, CancellationToken ct)
-    {
-        if (!WebSearch.Configured) throw new Exception("Für die Websuche fehlt der Brave-Schlüssel – Einstellungen → Verbindungen.");
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var userTexts = messages.Where(m => m.Str("role") == "user").Select(m => m.Str("content")).ToList();
-        var session = new WebSession(LocalContextTokens, progress, userTexts);
-        var system = messages[0]!.AsObject();
-        system["content"] = system.Str("content") + WebSession.Instructions();
-
-        var thinking = new List<string>();
-        double genMs = 0, thinkMs = 0, loadMs = 0;
-        int genTokens = 0, thinkTokens = 0;
-        var useTools = true;
-        for (var round = 0; ; round++)
-        {
-            var tools = useTools && round < WebSession.MaxRounds && !session.Exhausted ? WebSession.Tools() : null;
-            JsonObject stats;
-            try
-            {
-                stats = await Engine.ChatStream(messages.DeepClone().AsArray(), think, temperature, progress, ct, tools);
-            }
-            catch (ChatHttpException err) when (round == 0 && err.Status is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity or HttpStatusCode.InternalServerError or HttpStatusCode.NotImplemented)
-            {
-                // Modell oder Vorlage kennen keine Werkzeuge: einmal vorab suchen.
-                Log.Line($"web: Werkzeuge abgelehnt, suche vorab: {err.Message}");
-                useTools = false;
-                var found = await session.SearchOnce(userTexts[^1], ct);
-                system["content"] = system.Str("content") + "\n\nWeb search results for the user's last message:\n" + found;
-                continue;
-            }
-            if (stats.Str("thinking") is { Length: > 0 } thought) thinking.Add(thought);
-            genMs += stats["genMs"]?.GetValue<double>() ?? 0;
-            genTokens += stats.Int(0, "genTokens");
-            thinkMs += stats["thinkMs"]?.GetValue<double>() ?? 0;
-            thinkTokens += stats.Int(0, "thinkTokens");
-            loadMs += stats["loadMs"]?.GetValue<double>() ?? 0;
-
-            if (stats["toolCalls"] is JsonArray { Count: > 0 } calls && !stats.Bool(false, "stopped"))
-            {
-                await session.Run(calls, stats.Str("text"), messages, ct);
-                continue;
-            }
-
-            stats.Remove("toolCalls");
-            stats["thinking"] = string.Join("\n\n", thinking);
-            stats["totalMs"] = clock.Elapsed.TotalMilliseconds;
-            if (genMs > 0)
-            {
-                stats["genMs"] = genMs;
-                stats["genTokens"] = genTokens;
-                stats["genTps"] = genTokens / (genMs / 1000);
-            }
-            if (thinkMs > 0)
-            {
-                stats["thinkMs"] = thinkMs;
-                stats["thinkTokens"] = thinkTokens;
-            }
-            if (loadMs > 0) stats["loadMs"] = loadMs;
-            stats["web"] = true;
-            stats["webSteps"] = session.Steps.DeepClone();
-            stats["sources"] = session.SourcesFor(stats.Str("text"));
-            return stats;
-        }
-    }
-
-    /// <summary>
-    /// Nur lokal: immer die Engine auf diesem PC, nie <see cref="CloudAi"/> – auch
-    /// wenn im KI-Chat gerade ein Cloud-Modell gewählt ist. Für die Ticket-KI.
-    /// </summary>
     /// <summary>
     /// Kann das lokale Modell jetzt Bilder lesen, ohne erst etwas herunterzuladen? Nur llama-server mit
     /// vorhandenem Bildteil (mmproj); bei Strata ist das nicht sicher bekannt.
@@ -1254,19 +1075,6 @@ public static class LocalAi
     internal static int LocalContextTokens =>
         Engine.LoadedContext is > 0 and var loaded ? loaded : Context is > 0 and var chosen ? chosen : 32_768;
 
-    /// <summary>Laufende Chat-Antwort abbrechen – das bis dahin Geschriebene bleibt.</summary>
-    public static void StopChat()
-    {
-        try
-        {
-            _chatCancel?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Gerade fertig geworden.
-        }
-    }
-
     private static readonly HashSet<string> GermanWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "der", "die", "das", "und", "ist", "nicht", "ich", "ein", "eine", "einen", "mit", "für", "auf", "bitte", "danke",
@@ -1297,8 +1105,8 @@ public static class LocalAi
         if (UsesStrata())
         {
             if (StrataServer.FindCli(false) is null)
-                throw new Exception("Strata ist nicht installiert – unter Einstellungen → KI steht, wie.");
-            if (StrataServer.SettingUp) throw new Exception($"Strata richtet sich noch ein ({StrataServer.Phase}) – bitte warten.");
+                throw new Exception(L.T("Strata ist nicht installiert – unter Einstellungen → KI steht, wie."));
+            if (StrataServer.SettingUp) throw new Exception(L.F("Strata richtet sich noch ein ({0}) – bitte warten.", StrataServer.Phase));
             var variant = StrataServer.Selected();
             if (!StrataServer.IsReady(variant)) throw new Exception(StrataServer.NotSetUpMessage(variant));
             return Task.CompletedTask;
@@ -1307,17 +1115,17 @@ public static class LocalAi
         lock (Gate)
         {
             progress = _download is { } d
-                ? d.Total > 0 ? $"{d.Label}: {d.Received * 100 / d.Total} %" : d.Label
+                ? d.Total > 0 ? $"{L.T(d.Label)}: {d.Received * 100 / d.Total} %" : L.T(d.Label)
                 : null;
         }
         var model = ActiveModel;
         if (RuntimeReady && File.Exists(model)) return Task.CompletedTask;
-        if (progress is not null) throw new Exception($"Die KI wird noch heruntergeladen ({progress}) – bitte kurz warten.");
+        if (progress is not null) throw new Exception(L.F("Die KI wird noch heruntergeladen ({0}) – bitte kurz warten.", progress));
         if (!File.Exists(model) && !SamePath(model, DefaultModelPath))
-            throw new Exception($"Das gewählte Modell fehlt: {model} – unter Einstellungen → KI ein anderes wählen.");
+            throw new Exception(L.F("Das gewählte Modell fehlt: {0} – unter Einstellungen → KI ein anderes wählen.", model));
         // Fehlt etwas und lädt nichts (z. B. erster Start ohne Netz): jetzt nachholen.
         EnsureInstalled();
-        throw new Exception("Die KI wird gerade heruntergeladen – Fortschritt unter Einstellungen → KI.");
+        throw new Exception(L.T("Die KI wird gerade heruntergeladen – Fortschritt unter Einstellungen → KI."));
     }
 
     /// <summary>Ein Teil eines mehrteiligen Modells („…-00001-of-00003.gguf“)?</summary>
@@ -1341,7 +1149,7 @@ public static class LocalAi
                 break;
             }
         }
-        if (text.Length == 0) throw new Exception("Die KI hat keinen Text geliefert – bitte nochmals versuchen.");
+        if (text.Length == 0) throw new Exception(L.T("Die KI hat keinen Text geliefert – bitte nochmals versuchen."));
         return text;
     }
 

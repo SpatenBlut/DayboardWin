@@ -3,6 +3,7 @@
 
 import { api } from './api.js'
 import { $ } from './util.js'
+import { t } from './i18n.js'
 
 export const state = {
   config: null,
@@ -12,7 +13,6 @@ export const state = {
   events: [],
   range: null,
   weekly: null, // Zahlen für den Wochenbericht im HUB (jira.weekly)
-  chat: { answers: 0, tps: 0, cloud: '' }, // KI-Chat dieser Sitzung (Kachel im HUB)
   knowledge: null // Stand des Firmenwissens der Ticket-KI (ticketai.knowledge)
 }
 
@@ -20,7 +20,8 @@ export const state = {
 function reportSaveResult (result, what) {
   const info = $('synced')
   if (result && result.ok === false) {
-    info.textContent = `${what} NICHT gespeichert`
+    // what: 'Ticket-Status' oder 'Todos' (steht so auch im Log)
+    info.textContent = t('{what} NICHT gespeichert', { what: t(what) })
     info.classList.add('problem')
   } else if (info.classList.contains('problem')) {
     info.classList.remove('problem')
@@ -171,16 +172,18 @@ function pipelineOfEntry (entry) {
 
 export const pipelineOf = (key) => pipelineOfEntry(entryOf(key))
 
-/** Kurzform für Liste, Desktop und KI: „3/7 · als Nächstes: Notebook angekommen“. */
+/** Kurzform für Liste, Desktop und KI: „3/7 · als Nächstes: Notebook angekommen“ (für die Anzeige übersetzt). */
 export function checklistSummary (key) {
-  return summaryOf(entryOf(key))
+  return summaryOf(entryOf(key), true)
 }
 
-function summaryOf (entry) {
+// Ohne display deutsch: so steht sie als note in ticket-status.json.
+function summaryOf (entry, display = false) {
   const steps = pipelineOfEntry(entry)?.steps || []
   const list = entry.checklist || {}
   const done = steps.filter((s) => list[s.id]?.done).length
   const next = steps.find((s) => !list[s.id]?.done)
+  if (display) return `${done}/${steps.length} · ${next ? t('als Nächstes: {step}', { step: next.label }) : t('alles erledigt')}`
   return `${done}/${steps.length} · ${next ? `als Nächstes: ${next.label}` : 'alles erledigt'}`
 }
 

@@ -9,22 +9,23 @@ import { applyAppearance } from './appearance.js'
 import { el } from './util.js'
 import { chip } from './chat-render.js'
 import { runCustom, checkCode } from './hub-script.js'
+import { t } from './i18n.js'
 
 const short = (text, n = 40) => (text.length > n ? `${text.slice(0, n - 2)}…` : text)
 
 /**
  * Eine geprüfte lokale Aktion ausführen. Liefert den Text für die Anzeige unter der
- * Antwort. Was hier nicht steht, passiert nicht. client: 'ticket', 'chat' oder 'auto'.
+ * Antwort. Was hier nicht steht, passiert nicht. client: 'ticket' (AI Chat) oder 'auto'.
  */
 export async function applyHubAction (action, client = 'ticket') {
   const now = new Date().toISOString()
   switch (action.type) {
     case 'note':
       // Tickets mit Pipeline haben eine Checkliste statt Notizen.
-      return addNote(action.ticket, action.text, 'ai') ? `Notiz bei ${action.ticket}` : `Keine Notiz bei ${action.ticket} (Checkliste)`
+      return addNote(action.ticket, action.text, 'ai') ? t('Notiz bei {ticket}', { ticket: action.ticket }) : t('Keine Notiz bei {ticket} (Checkliste)', { ticket: action.ticket })
     case 'summary':
       setEntry(action.ticket, { aiSummary: action.text, aiSummaryAt: now })
-      return `Zusammenfassung bei ${action.ticket}`
+      return t('Zusammenfassung bei {ticket}', { ticket: action.ticket })
     case 'status': {
       const changes = action.clear
         ? { status: null, auto: null }
@@ -33,27 +34,27 @@ export async function applyHubAction (action, client = 'ticket') {
       const seen = state.issues.find((i) => i.key === action.ticket)?.lastComment?.id
       if (seen) changes.autoSeen = seen
       setEntry(action.ticket, changes)
-      return `Status „${action.label || statusDef(action.status)?.label || action.status}“ bei ${action.ticket}`
+      return t('Status „{status}“ bei {ticket}', { status: action.label || statusDef(action.status)?.label || action.status, ticket: action.ticket })
     }
     case 'todo':
       state.todos.unshift(newTodo(action.text))
       saveTodos()
-      return `Todo „${short(action.text)}“`
+      return t('Todo „{text}“', { text: short(action.text) })
     case 'step':
       checkStep(action.ticket, action.step, action.done !== false, client === 'auto' ? 'auto' : 'ai', client === 'auto' ? 'Automation' : 'KI')
-      return `${action.done !== false ? 'Abgehakt' : 'Häkchen entfernt'}: „${action.label}“ bei ${action.ticket}`
+      return t(action.done !== false ? 'Abgehakt: „{step}“ bei {ticket}' : 'Häkchen entfernt: „{step}“ bei {ticket}', { step: action.label, ticket: action.ticket })
     case 'ticket_pipeline':
       setPipeline(action.ticket, action.pipeline || null)
-      return action.pipeline ? `${action.ticket} in „${action.name}“` : `${action.ticket} ohne Pipeline`
+      return action.pipeline ? t('{ticket} in „{pipeline}“', { ticket: action.ticket, pipeline: action.name }) : t('{ticket} ohne Pipeline', { ticket: action.ticket })
     case 'mail':
       await api.composeMail(action.to || '', action.subject || '', action.text || '')
-      return `Mail-Entwurf „${short(action.subject || action.to || 'ohne Betreff')}“ geöffnet`
+      return t('Mail-Entwurf „{subject}“ geöffnet', { subject: short(action.subject || action.to || t('ohne Betreff')) })
     case 'notify':
       await api.hubNotify(action.text, action.ticket || '')
-      return `Meldung: ${short(action.text, 60)}`
+      return t('Meldung: {text}', { text: short(action.text, 60) })
     case 'custom': {
       const res = await runCustom(action.name, action.args || {}, client)
-      return `${action.name}${res.value ? `: ${short(String(res.value), 80)}` : ' ausgeführt'}`
+      return res.value ? `${action.name}: ${short(String(res.value), 80)}` : t('{name} ausgeführt', { name: action.name })
     }
     default:
       return null
@@ -69,7 +70,7 @@ export async function applyHubActions (actions, client = 'ticket') {
       if (text) done.push(text)
     } catch (err) {
       api.log(`hub-aktion ${action.type} FEHLER: ${err.message}`)
-      done.push(`Nicht möglich: ${action.type} – ${err.message}`)
+      done.push(t('Nicht möglich: {type} – {error}', { type: action.type, error: err.message }))
     }
   }
   if (done.length) dataChanged()
@@ -102,13 +103,16 @@ export const proposalOutcome = (m) => (m.proposals || []).map((p) => {
   return `[HUB: proposal "${p.title}" ${outcome}]`
 }).join('\n')
 
+// Gespeicherte Chats können in der anderen Sprache entstanden sein: beide Anfänge erkennen.
+const failed = (text) => text.startsWith('Nicht möglich') || text.startsWith(t('Nicht möglich'))
+
 /** Zeilen unter einer Antwort: erledigt, nachgelesen, verworfen. */
 export const hubChips = (msg) => [
-  ...(msg.done || []).map((text) => text.startsWith('Nicht möglich')
-    ? chip(text, 'Der HUB konnte das nicht ausführen', 'ta-rejected')
-    : chip(`✓ ${text}`, 'Im HUB ausgeführt', 'ta-applied')),
-  ...(msg.reads || []).map((text) => chip(`Gelesen: ${text}`, 'Die KI hat das für diese Antwort nachgelesen', 'ta-read')),
-  ...(msg.rejected || []).map((text) => chip(`Nicht möglich: ${text}`, 'Der HUB hat diese Aktion verworfen', 'ta-rejected'))
+  ...(msg.done || []).map((text) => failed(text)
+    ? chip(text, t('Der HUB konnte das nicht ausführen'), 'ta-rejected')
+    : chip(`✓ ${text}`, t('Im HUB ausgeführt'), 'ta-applied')),
+  ...(msg.reads || []).map((text) => chip(t('Gelesen: {what}', { what: text }), t('Die KI hat das für diese Antwort nachgelesen'), 'ta-read')),
+  ...(msg.rejected || []).map((text) => chip(t('Nicht möglich: {what}', { what: text }), t('Der HUB hat diese Aktion verworfen'), 'ta-rejected'))
 ]
 
 /** Für die Chat-Datei: ohne Laufzustand. */
@@ -136,7 +140,7 @@ async function confirm (p, settled) {
     // Code erst speichern, wenn er sich übersetzen lässt – sonst scheitert die Automation erst beim Lauf.
     if (p.code) {
       const problem = await checkCode(p.text || '')
-      if (problem) throw new Error(`Der Code hat einen Fehler: ${problem}`)
+      if (problem) throw new Error(t('Der Code hat einen Fehler: {problem}', { problem }))
     }
     const res = await api.ticketAiConfirm(p.id, p.editable ? { text: p.text, public: !!p.public } : {})
     if (res.ok === false) throw new Error(res.error)
@@ -168,12 +172,13 @@ export function proposalCard (p, settled = async () => {}) {
   const toCustomer = comment && !!p.public
   const node = el('div', `ta-proposal${p.danger || toCustomer ? ' danger' : ''}${p.state ? ' settled' : ''}`)
   cardNodes.set(p, node)
-  node.appendChild(el('strong', 'ta-proposal-title', comment ? `${toCustomer ? 'Antwort an den Kunden' : 'Interner Kommentar'} in ${p.ticket}` : p.title))
+  node.appendChild(el('strong', 'ta-proposal-title', comment ? t(toCustomer ? 'Antwort an den Kunden in {ticket}' : 'Interner Kommentar in {ticket}', { ticket: p.ticket }) : p.title))
   if (p.detail) node.appendChild(el('div', 'ta-proposal-detail', p.detail))
 
   if (p.state) {
     if (p.text) node.appendChild(el('div', `ta-proposal-text${p.code ? ' code' : ''}`, p.text))
-    node.appendChild(el('div', 'ta-proposal-result', p.state === 'done' ? `✓ ${p.result}` : 'Abgelehnt, nichts geändert'))
+    // p.result bleibt wie gespeichert (geht so an die KI), nur die Anzeige übersetzt.
+    node.appendChild(el('div', 'ta-proposal-result', p.state === 'done' ? `✓ ${p.result === 'Erledigt' ? t('Erledigt') : p.result}` : t('Abgelehnt, nichts geändert')))
     return node
   }
 
@@ -182,7 +187,7 @@ export function proposalCard (p, settled = async () => {}) {
     area.value = p.text || ''
     area.rows = Math.min(14, Math.max(3, (p.text || '').split('\n').length + 1))
     area.spellcheck = !p.code
-    area.setAttribute('aria-label', comment ? 'Text der Antwort' : p.code ? 'Code der Automation' : 'Text')
+    area.setAttribute('aria-label', comment ? t('Text der Antwort') : p.code ? t('Code der Automation') : t('Text'))
     area.disabled = !!p.running
     area.addEventListener('input', () => { p.text = area.value })
     node.appendChild(area)
@@ -198,25 +203,25 @@ export function proposalCard (p, settled = async () => {}) {
       p.public = box.checked
       repaint(p, settled)
     })
-    label.append(box, el('span', null, 'Für den Kunden sichtbar (er bekommt eine Mail)'))
+    label.append(box, el('span', null, t('Für den Kunden sichtbar (er bekommt eine Mail)')))
     node.appendChild(label)
   }
 
   if (p.problem) node.appendChild(el('div', 'ta-proposal-problem', p.problem))
 
   const yes = el('button', `btn ${p.danger || toCustomer ? 'btn-stop' : 'btn-primary'}`,
-    p.running ? 'Läuft …' : comment ? (toCustomer ? 'An Kunde senden' : 'Intern speichern') : p.confirm || 'Ausführen')
+    p.running ? t('Läuft …') : comment ? (toCustomer ? t('An Kunde senden') : t('Intern speichern')) : p.confirm || t('Ausführen'))
   yes.type = 'button'
   yes.disabled = !!p.running
   yes.addEventListener('click', () => {
     if ((comment || p.code) && !(p.text || '').trim()) {
-      p.problem = 'Der Text ist leer.'
+      p.problem = t('Der Text ist leer.')
       repaint(p, settled)
       return
     }
     confirm(p, settled)
   })
-  const no = el('button', 'btn btn-ghost', 'Ablehnen')
+  const no = el('button', 'btn btn-ghost', t('Ablehnen'))
   no.type = 'button'
   no.disabled = !!p.running
   no.addEventListener('click', () => decline(p, settled))

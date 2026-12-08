@@ -9,11 +9,11 @@ import { applyAutoStatus, clearResolved } from './ticket-auto-status.js'
 import { autoGenerateTasks } from './tasks.js'
 import { afterRefresh } from './pipeline-automations.js'
 import { loadEndpoints } from './endpoints.js'
+import { syncLanguage, translateStatic, t } from './i18n.js'
 import { initSettings, saveShortcut, refreshLabel, refreshMinutes, refreshSteps, refreshMinutesChanged } from './settings.js'
 import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles, isHubEditing, setEditing } from './hub.js'
 import { askNameIfMissing } from './welcome.js'
 import { initTicketsTool } from './tickets-tool.js'
-import { initAiChat } from './ai-chat.js'
 import { initTicketAi } from './ticket-ai.js'
 import { initDesktop, flushDesktop } from './desktop.js'
 import { initNotifications, loadNotifications } from './notifications.js'
@@ -118,7 +118,7 @@ async function runRefresh () {
   const info = $('synced')
   if (!info.classList.contains('problem')) {
     const ok = results.every(Boolean)
-    info.textContent = ok ? `aktualisiert ${fmtTime(new Date())}` : `Abruf fehlgeschlagen ${fmtTime(new Date())}`
+    info.textContent = ok ? t('aktualisiert {time}', { time: fmtTime(new Date()) }) : t('Abruf fehlgeschlagen {time}', { time: fmtTime(new Date()) })
     info.classList.toggle('stale', !ok)
   }
   renderTiles() // Zahlen auf den Kacheln
@@ -148,12 +148,12 @@ function openRefreshMenu () {
   const btn = $('refresh')
   const current = refreshMinutes()
   const menu = el('div', 'refresh-menu')
-  menu.appendChild(menuHead('Automatisch aktualisieren'))
+  menu.appendChild(menuHead(t('Automatisch aktualisieren')))
   for (const minutes of refreshSteps(current)) {
     menu.appendChild(menuItem(refreshLabel(minutes), () => setRefreshMinutes(minutes), { mark: minutes === current ? '✓' : '' }))
   }
   menu.appendChild(el('div', 'menu-sep'))
-  menu.appendChild(menuItem('Jetzt aktualisieren', refreshAll, { hint: 'Strg+R' }))
+  menu.appendChild(menuItem(t('Jetzt aktualisieren'), refreshAll, { hint: t('Strg+R') }))
   // Ohne Anker: der Knopf soll beim nächsten Linksklick normal reagieren. Am rechten Rand klappt das Menü von selbst ein.
   const rect = btn.getBoundingClientRect()
   openPopover(menu, { x: rect.left, y: rect.bottom + 6, align: 'right', className: 'refresh-pop' })
@@ -162,7 +162,7 @@ function openRefreshMenu () {
 
 function initRefreshButton () {
   const btn = $('refresh')
-  btn.title = 'Aktualisieren (Strg+R) · Rechtsklick: Intervall'
+  btn.title = t('Aktualisieren (Strg+R) · Rechtsklick: Intervall')
   btn.addEventListener('click', refreshAll)
   btn.addEventListener('contextmenu', (e) => {
     e.preventDefault()
@@ -176,7 +176,7 @@ function setMaximized (maximized) {
   document.body.classList.toggle('maximized', maximized)
   const btn = $('win-max')
   btn.replaceChildren(icon(maximized ? ICONS.restore : ICONS.maximize))
-  btn.title = maximized ? 'Verkleinern' : 'Maximieren'
+  btn.title = maximized ? t('Verkleinern') : t('Maximieren')
 }
 
 function initWindow () {
@@ -212,7 +212,7 @@ function initUpdates () {
 
   const install = async () => {
     $('update-apply').disabled = true
-    $('update-apply').textContent = 'Wird installiert …'
+    $('update-apply').textContent = t('Wird installiert …')
     // Offenes zuerst sichern – danach startet die App neu.
     await flushAll()
     setTimeout(() => api.applyUpdate(), 400)
@@ -279,6 +279,9 @@ async function init () {
   initHub()
 
   state.config = ensureDefaults(await api.getConfig())
+  // Sprache aus der Config (Standard Englisch): passt die gemerkte nicht, lädt die Seite neu.
+  if (syncLanguage(state.config)) return
+  translateStatic()
   applyAppearance(state.config)
   // Liste der KI-Endpunkte vor dem ersten Abruf: Automationen fragen, was an ist.
   await loadEndpoints().catch((err) => api.log(`ki-endpunkte laden FEHLER: ${err.message}`))
@@ -307,7 +310,6 @@ async function init () {
   initNotifications()
   initUpdates()
   initTicketsTool()
-  initAiChat()
   initTicketAi()
   initDesktop()
   showPatchNotes().catch(() => {})
@@ -343,6 +345,6 @@ init().catch((err) => {
   // Ohne style-Attribut: die CSP (style-src 'self') würde es blockieren.
   const banner = document.createElement('div')
   banner.className = 'error fatal-banner'
-  banner.textContent = 'HUB konnte nicht starten. Details in debug.log.'
+  banner.textContent = t('HUB konnte nicht starten. Details in debug.log.')
   document.body.appendChild(banner)
 })

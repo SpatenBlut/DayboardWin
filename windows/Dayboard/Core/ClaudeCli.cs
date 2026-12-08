@@ -84,7 +84,7 @@ public static class ClaudeCli
         var signedIn = account.Bool(false, "loggedIn");
         var ready = _cli is not null && (signedIn || key is { Length: > 0 });
         // Erst nach der ersten Prüfung: sonst stünde beim Start kurz ein falsches Ausrufezeichen da.
-        var problem = _checkedAt == DateTime.MinValue || ready ? "" : _cli is null ? "Claude-CLI fehlt" : "Nicht angemeldet";
+        var problem = _checkedAt == DateTime.MinValue || ready ? "" : _cli is null ? L.T("Claude-CLI fehlt") : L.T("Nicht angemeldet");
         return new JsonObject
         {
             ["found"] = _cli is not null,
@@ -95,7 +95,7 @@ public static class ClaudeCli
             ["email"] = account.Str("email"),
             ["org"] = account.Str("orgName"),
             ["plan"] = account.Str("subscriptionType"),
-            ["keyHint"] = key is { Length: > 8 } k ? $"…{k[^4..]}" : key is { Length: > 0 } ? "gesetzt" : "",
+            ["keyHint"] = key is { Length: > 8 } k ? $"…{k[^4..]}" : key is { Length: > 0 } ? L.T("gesetzt") : "",
             ["keyLost"] = stored.Length > 0 && key is null,
             ["ready"] = ready,
             ["models"] = new JsonArray(Models.Select(m => (JsonNode)new JsonObject { ["id"] = TargetPrefix + m.Alias, ["name"] = Label(m.Alias), ["problem"] = problem }).ToArray())
@@ -168,7 +168,7 @@ public static class ClaudeCli
 
     private static string RequireCli() =>
         _cli is { } known && File.Exists(known) ? known
-        : (_cli = FindCli()) ?? throw new Exception("Die Claude-CLI fehlt auf diesem PC. Einstellungen → Verbindungen → Claude zeigt, wie du sie installierst.");
+        : (_cli = FindCli()) ?? throw new Exception(L.T("Die Claude-CLI fehlt auf diesem PC. Einstellungen → Verbindungen → Claude zeigt, wie du sie installierst."));
 
     /* ----------------------------------------------------------- verwalten */
 
@@ -214,7 +214,7 @@ public static class ClaudeCli
     public static void SaveKey(string key)
     {
         key = key.Trim();
-        if (key.Length < 20 || key.Any(char.IsWhiteSpace)) throw new Exception("Das sieht nicht nach einem API-Schlüssel aus – bitte nochmals kopieren.");
+        if (key.Length < 20 || key.Any(char.IsWhiteSpace)) throw new Exception(L.T("Das sieht nicht nach einem API-Schlüssel aus – bitte nochmals kopieren."));
         var settings = LocalAi.Settings();
         settings["claude"] = new JsonObject { ["key"] = CloudAi.Protect(key) };
         LocalAi.SaveSettings(settings);
@@ -234,7 +234,7 @@ public static class ClaudeCli
     /// <summary>Modell der Ticket-KI und aller Ticket-Funktionen: leer = lokal. Andere Cloud-Anbieter sind hier nicht wählbar.</summary>
     public static void SetTicketModel(string target)
     {
-        if (target.Length > 0 && !IsTarget(target)) throw new Exception("In der Ticket-KI gibt es neben den lokalen Modellen nur Claude.");
+        if (target.Length > 0 && !IsTarget(target)) throw new Exception(L.T("Im AI Chat gibt es neben den lokalen Modellen nur Claude."));
         var settings = LocalAi.Settings();
         if (target.Length == 0) settings.Remove("ticketModel");
         else settings["ticketModel"] = target;
@@ -254,8 +254,8 @@ public static class ClaudeCli
         };
         var clock = Stopwatch.StartNew();
         var result = await Chat($"{TargetPrefix}haiku", messages, "low", _ => { }, timeout.Token);
-        if (result.Bool(false, "stopped")) throw new Exception("Claude hat in 90 Sekunden nicht geantwortet.");
-        return $"Klappt ✓ – Claude antwortet ({clock.Elapsed.TotalSeconds:0.0} s)";
+        if (result.Bool(false, "stopped")) throw new Exception(L.T("Claude hat in 90 Sekunden nicht geantwortet."));
+        return L.F("Klappt ✓ – Claude antwortet ({0:0.0} s)", clock.Elapsed.TotalSeconds);
     }
 
     /* ------------------------------------------------------------------ chat */
@@ -271,7 +271,7 @@ public static class ClaudeCli
             new JsonObject { ["role"] = "user", ["content"] = user }
         };
         var result = await Chat(target, messages, effort, _ => { }, timeout.Token);
-        if (result.Bool(false, "stopped")) throw new Exception($"Claude hat in {minutes} Minuten nicht geantwortet.");
+        if (result.Bool(false, "stopped")) throw new Exception(L.F("Claude hat in {0} Minuten nicht geantwortet.", minutes));
         return result.Str("text");
     }
 
@@ -282,18 +282,18 @@ public static class ClaudeCli
     /// </summary>
     public static async Task<JsonObject> Chat(string target, JsonArray messages, string effort, Action<JsonObject> onEvent, CancellationToken ct)
     {
-        var alias = Alias(target) ?? throw new Exception("Dieses Claude-Modell gibt es nicht.");
+        var alias = Alias(target) ?? throw new Exception(L.T("Dieses Claude-Modell gibt es nicht."));
         var cli = RequireCli();
         var stored = LocalAi.Settings().Str("claude", "key");
         var key = stored.Length > 0
-            ? CloudAi.Unprotect(stored) ?? throw new Exception("Der Claude-Schlüssel ist nicht lesbar (anderes Windows-Konto?) – bitte unter Einstellungen → Verbindungen neu eingeben.")
+            ? CloudAi.Unprotect(stored) ?? throw new Exception(L.T("Der Claude-Schlüssel ist nicht lesbar (anderes Windows-Konto?) – bitte unter Einstellungen → Verbindungen neu eingeben."))
             : null;
         var input = Transcript(messages);
         var images = ChatImages.ForClaude(messages);
         var folders = ChatPaths.FoldersForClaude(messages);
         var system = messages.FirstOrDefault(m => m.Str("role") == "system").Str("content");
         if (folders.Count > 0) system += ChatPaths.ClaudeInstructions;
-        if (input.Length + system.Length > MaxInputChars) throw new Exception("Dieser Chat ist für Claude zu lang – bitte einen neuen beginnen.");
+        if (input.Length + system.Length > MaxInputChars) throw new Exception(L.T("Dieser Chat ist für Claude zu lang – bitte einen neuen beginnen."));
 
         var first = Interlocked.Increment(ref _running) == 1;
         LocalAi.NotifyChanged();
@@ -405,7 +405,7 @@ public static class ClaudeCli
             onEvent(new JsonObject { ["type"] = "delta", ["think"] = isThink, ["text"] = piece, ["tokens"] = 0 });
         }
 
-        using var process = Process.Start(start) ?? throw new Exception("Die Claude-CLI liess sich nicht starten.");
+        using var process = Process.Start(start) ?? throw new Exception(L.T("Die Claude-CLI liess sich nicht starten."));
         using var stop = ct.Register(() => Kill(process));
         var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
         var feed = Task.Run(async () =>
@@ -480,7 +480,7 @@ public static class ClaudeCli
         if (!ct.IsCancellationRequested)
         {
             if (result is null)
-                throw new Exception(Friendly(stderr.Trim() is { Length: > 0 } said ? said : $"Die CLI wurde ohne Antwort beendet (Code {process.ExitCode})."));
+                throw new Exception(Friendly(stderr.Trim() is { Length: > 0 } said ? said : L.F("Die CLI wurde ohne Antwort beendet (Code {0}).", process.ExitCode)));
             if (result.Bool(false, "is_error")) throw new Exception(Friendly(result.Str("result")));
         }
 
@@ -541,7 +541,7 @@ public static class ClaudeCli
     private static string Transcript(JsonArray messages)
     {
         var turns = messages.Where(m => m.Str("role") is "user" or "assistant").ToList();
-        if (turns.Count == 0 || turns[^1].Str("role") != "user") throw new Exception("Keine Frage zum Beantworten.");
+        if (turns.Count == 0 || turns[^1].Str("role") != "user") throw new Exception(L.T("Keine Frage zum Beantworten."));
         var last = turns[^1].Str("content") + ChatPaths.ForClaude(turns[^1]);
         if (turns.Count == 1) return last;
         var text = new StringBuilder("The conversation so far:\n<conversation>\n");
@@ -558,7 +558,7 @@ public static class ClaudeCli
     private static string Friendly(string said)
     {
         if (said.Contains("not logged in", StringComparison.OrdinalIgnoreCase) || said.Contains("/login", StringComparison.OrdinalIgnoreCase))
-            return "Bei Claude nicht angemeldet – bitte unter Einstellungen → Verbindungen → Claude anmelden.";
+            return L.T("Bei Claude nicht angemeldet – bitte unter Einstellungen → Verbindungen → Claude anmelden.");
         return $"Claude: {(said.Length > 600 ? said[..600] + " …" : said)}";
     }
 

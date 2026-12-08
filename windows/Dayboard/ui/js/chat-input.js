@@ -3,6 +3,7 @@
 
 import { el, icon } from './util.js'
 import { api } from './api.js'
+import { t, tn, locale } from './i18n.js'
 
 /* ---------------------------------------------------------------- bilder */
 
@@ -32,7 +33,7 @@ const FOLDER_ICON = '<svg class="ac-path-icon" width="15" height="15" viewBox="0
 const FILE_ICON = '<svg class="ac-path-icon" width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 2.5h6l4 4v10a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z M11.5 2.5v4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>'
 
 /** „12 KB“, „3,4 MB“: Grösse einer angehängten Datei. */
-const fileSize = (n) => n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString('de-CH', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1000))} KB`
+const fileSize = (n) => n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString(locale(), { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1000))} KB`
 
 /** Kleines Kärtchen für eine angehängte Datei oder einen Ordner. */
 export function pathChip (p) {
@@ -64,9 +65,9 @@ export function attachments (form, input, { paths: withPaths = false } = {}) {
   const button = el('button', 'ac-attach-btn')
   button.type = 'button'
   button.title = withPaths
-    ? 'Bild, Dateien oder Ordner anhängen. Geht auch mit Hineinziehen. Ganze Ordner liest nur Claude.'
-    : 'Bild anhängen. Geht auch mit Einfügen (Strg+V) oder Hineinziehen.'
-  button.setAttribute('aria-label', withPaths ? 'Anhängen' : 'Bild anhängen')
+    ? t('Bild, Dateien oder Ordner anhängen. Geht auch mit Hineinziehen. Ganze Ordner liest nur Claude.')
+    : t('Bild anhängen. Geht auch mit Einfügen (Strg+V) oder Hineinziehen.')
+  button.setAttribute('aria-label', withPaths ? t('Anhängen') : t('Bild anhängen'))
   button.appendChild(icon(withPaths ? CLIP_ICON : ATTACH_ICON))
   form.insertBefore(button, input)
   form.appendChild(picker)
@@ -112,7 +113,7 @@ export function attachments (form, input, { paths: withPaths = false } = {}) {
   if (withPaths) {
     menu = el('div', 'ac-attach-menu')
     menu.hidden = true
-    for (const [label, run] of [['Bild …', () => picker.click()], ['Dateien …', () => pickPaths('file')], ['Ordner …', () => pickPaths('folder')]]) {
+    for (const [label, run] of [[t('Bild …'), () => picker.click()], [t('Dateien …'), () => pickPaths('file')], [t('Ordner …'), () => pickPaths('folder')]]) {
       const item = el('button', 'ac-attach-item', label)
       item.type = 'button'
       item.addEventListener('click', () => {
@@ -137,7 +138,7 @@ export function attachments (form, input, { paths: withPaths = false } = {}) {
       const chip = pathChip(p)
       const remove = el('button', 'ac-path-remove', '×')
       remove.type = 'button'
-      remove.title = p.kind === 'folder' ? 'Ordner entfernen' : 'Datei entfernen'
+      remove.title = p.kind === 'folder' ? t('Ordner entfernen') : t('Datei entfernen')
       remove.addEventListener('click', () => {
         paths.splice(i, 1)
         render()
@@ -150,10 +151,10 @@ export function attachments (form, input, { paths: withPaths = false } = {}) {
       const item = el('div', 'ac-attachment')
       const img = el('img')
       img.src = url
-      img.alt = `Bild ${i + 1}`
+      img.alt = t('Bild {n}', { n: i + 1 })
       const remove = el('button', 'ac-attachment-remove', '×')
       remove.type = 'button'
-      remove.title = 'Bild entfernen'
+      remove.title = t('Bild entfernen')
       remove.addEventListener('click', () => {
         images.splice(i, 1)
         render()
@@ -248,8 +249,8 @@ export function userParts (msg) {
     for (const url of msg.images) {
       const img = el('img')
       img.src = url
-      img.alt = 'Angehängtes Bild'
-      img.title = 'Klicken zum Vergrössern'
+      img.alt = t('Angehängtes Bild')
+      img.title = t('Klicken zum Vergrössern')
       img.addEventListener('click', () => img.classList.toggle('large'))
       row.appendChild(img)
     }
@@ -384,15 +385,15 @@ export function sendQueue (form) {
       const row = el('div', 'ac-queued')
       const count = item.images.length
       const files = item.paths?.length || 0
-      const label = [item.text.replace(/\s+/g, ' '), count ? `(${count} ${count === 1 ? 'Bild' : 'Bilder'})` : '', files ? `(${files} ${files === 1 ? 'Anhang' : 'Anhänge'})` : ''].filter(Boolean).join(' ')
+      const label = [item.text.replace(/\s+/g, ' '), count ? tn(count, '({n} Bild)', '({n} Bilder)') : '', files ? tn(files, '({n} Anhang)', '({n} Anhänge)') : ''].filter(Boolean).join(' ')
       const remove = el('button', 'ac-queued-remove', '×')
       remove.type = 'button'
-      remove.title = 'Nicht senden'
+      remove.title = t('Nicht senden')
       remove.addEventListener('click', () => {
         items = items.filter((i) => i !== item)
         render()
       })
-      row.append(el('span', 'ac-queued-mark', 'Wartet'), el('span', 'ac-queued-text', label), remove)
+      row.append(el('span', 'ac-queued-mark', t('Wartet')), el('span', 'ac-queued-text', label), remove)
       return row
     }))
   }
@@ -435,13 +436,13 @@ export function restoreQueued (queue, attach, input) {
  * es ist eine gewöhnliche Nachricht an das Modell, submit reiht sie wie jede andere ein.
  */
 export const improveCommand = (submit) => ({
-  name: 'verbessern',
-  arg: '<Text>',
-  hint: 'Den Text danach verbessern (E-Mail, Teams …)',
+  name: t('/verbessern').slice(1), // /verbessern bzw. /improve
+  arg: t('<Text>'),
+  hint: t('Den Text danach verbessern (E-Mail, Teams …)'),
   run (rest) {
     if (!rest) return
     submit({
-      text: `Verbessere diesen Text: Rechtschreibung, Grammatik, Ausdruck und Ton, ohne den Inhalt zu ändern. Behalte die Sprache und die Anrede des Textes bei. Antworte nur mit dem verbesserten Text, ohne Erklärung.\n\n${rest}`,
+      text: `${t('Verbessere diesen Text: Rechtschreibung, Grammatik, Ausdruck und Ton, ohne den Inhalt zu ändern. Behalte die Sprache und die Anrede des Textes bei. Antworte nur mit dem verbesserten Text, ohne Erklärung.')}\n\n${rest}`,
       images: []
     })
   }

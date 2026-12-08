@@ -16,7 +16,7 @@ public static class ChatStore
     private static readonly Regex ValidId = new("^[a-z0-9-]{4,64}$");
 
     private static string NameOf(string id, string folder) =>
-        ValidId.IsMatch(id) ? Path.Combine(folder, id + ".json") : throw new Exception("Ungültige Chat-Kennung");
+        ValidId.IsMatch(id) ? Path.Combine(folder, id + ".json") : throw new Exception(L.T("Ungültige Chat-Kennung"));
 
     /// <summary>Alle Chats ohne Nachrichten, zuletzt geänderte zuerst.</summary>
     public static JsonArray List(string folder = DefaultFolder)
@@ -41,12 +41,12 @@ public static class ChatStore
     }
 
     public static JsonObject Get(string id, string folder = DefaultFolder) =>
-        Store.Read(NameOf(id, folder)) as JsonObject ?? throw new Exception("Chat nicht gefunden");
+        Store.Read(NameOf(id, folder)) as JsonObject ?? throw new Exception(L.T("Chat nicht gefunden"));
 
     public static void Save(JsonObject chat, string folder = DefaultFolder)
     {
         var id = chat.Str("id");
-        if (chat["messages"] is not JsonArray) throw new Exception("Chat ohne Nachrichten");
+        if (chat["messages"] is not JsonArray) throw new Exception(L.T("Chat ohne Nachrichten"));
         Store.Write(NameOf(id, folder), chat);
     }
 

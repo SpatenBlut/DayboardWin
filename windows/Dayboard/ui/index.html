@@ -103,46 +103,7 @@
     </div>
   </main>
 
-  <!-- Werkzeug „KI-Chat“ (js/ai-chat.js): gespeicherte Chats links, Unterhaltung in der Mitte, Messwerte und Einstellungen rechts -->
-  <main class="ai-chat chat-only" id="ai-chat">
-    <aside class="ac-list" aria-label="Chats">
-      <button class="btn btn-ghost ac-new" id="ac-new" type="button" title="Neuer Chat (Strg+L)">Neuer Chat</button>
-      <div class="ac-chats" id="ac-chats"></div>
-    </aside>
-    <div class="ac-main">
-      <div class="ac-bar">
-        <span class="ac-dot" id="ac-dot"></span>
-        <div class="field ac-model-field" id="ac-model-pick" title="Modell wählen"></div>
-        <span class="ac-model-status" id="ac-model-status"></span>
-        <button class="btn btn-ghost ac-unload" id="ac-unload" type="button" title="Modell aus dem Speicher nehmen" hidden>Entladen</button>
-        <div class="ac-bar-end">
-          <label class="ac-think" id="ac-web-wrap" title="Nur für lokale Modelle: Das Modell darf im Web suchen und Seiten lesen. Suchanfragen gehen an Brave." hidden>
-            <input type="checkbox" id="ac-web">
-            <span class="ac-switch" aria-hidden="true"></span>
-            Web
-          </label>
-          <button class="ac-side-toggle" id="ac-side-toggle" type="button" aria-controls="ac-side-panel" aria-label="Seitenleiste ein- oder ausblenden">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M12.5 3.5v13"/></svg>
-          </button>
-        </div>
-      </div>
-      <div class="ac-log" id="ac-log" aria-live="polite"></div>
-      <form class="ac-composer" id="ac-form" autocomplete="off">
-        <textarea id="ac-input" rows="1" placeholder="Nachricht …  (Enter senden, / für Befehle, Dateien hineinziehen)" spellcheck="true" aria-label="Nachricht"></textarea>
-        <button class="btn btn-primary" id="ac-send" type="submit">Senden</button>
-        <div class="ac-under">
-          <div class="ac-under-think" id="ac-think-pick"></div>
-          <div class="ac-usage" id="ac-usage"></div>
-        </div>
-      </form>
-    </div>
-    <aside class="ac-side" id="ac-side-panel" aria-label="Messwerte und Einstellungen">
-      <div class="ac-stats" id="ac-side"></div>
-      <section class="ac-card ac-options" id="ac-options"></section>
-    </aside>
-  </main>
-
-  <!-- Werkzeug „Ticket-KI“ (js/ticket-ai.js): lokale KI oder Claude, nach aussen nur lesend. Aufbau wie der KI-Chat. -->
+  <!-- Werkzeug „AI Chat“ (js/ticket-ai.js, früher Ticket-KI): lokale KI oder Claude, nach aussen nur lesend. -->
   <main class="ai-chat ticket-ai-only" id="ticket-ai">
     <aside class="ac-list" aria-label="Chats">
       <button class="btn btn-ghost ac-new" id="ta-new" type="button" title="Neuer Chat (Strg+L)">Neuer Chat</button>

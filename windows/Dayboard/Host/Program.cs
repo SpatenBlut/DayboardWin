@@ -39,8 +39,8 @@ public static class Program
         {
             Log.Line($"umzug FEHLER: {err}");
             MessageBox.Show(
-                "Deine Daten aus dem bisherigen Dayboard-Ordner konnten nicht in den HUB übernommen werden. " +
-                "Es wurde nichts gelöscht – beim nächsten Start wird es erneut versucht.\n\n" + err.Message,
+                L.T("Deine Daten aus dem bisherigen Dayboard-Ordner konnten nicht in den HUB übernommen werden. Es wurde nichts gelöscht – beim nächsten Start wird es erneut versucht.") +
+                "\n\n" + err.Message,
                 "HUB", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }

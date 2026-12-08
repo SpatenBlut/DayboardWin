@@ -75,8 +75,8 @@ internal static class WebSearch
     public static async Task SaveKey(string key)
     {
         key = key.Trim();
-        if (key.Length == 0) throw new Exception("Bitte den API-Schlüssel eingeben.");
-        if (key.Any(char.IsWhiteSpace)) throw new Exception("Der Schlüssel enthält Leerzeichen – bitte nochmals kopieren.");
+        if (key.Length == 0) throw new Exception(L.T("Bitte den API-Schlüssel eingeben."));
+        if (key.Any(char.IsWhiteSpace)) throw new Exception(L.T("Der Schlüssel enthält Leerzeichen – bitte nochmals kopieren."));
         await QueryBrave(key, "test", 1, CancellationToken.None);
         var settings = LocalAi.Settings();
         settings["web"] = new JsonObject { ["key"] = CloudAi.Protect(key) };
@@ -103,7 +103,7 @@ internal static class WebSearch
 
     private static async Task<List<Hit>> QueryBrave(string key, string query, int count, CancellationToken ct)
     {
-        if (key.Length == 0) throw new Exception("Für die Websuche fehlt der Brave-Schlüssel – Einstellungen → Verbindungen.");
+        if (key.Length == 0) throw new Exception(L.T("Für die Websuche fehlt der Brave-Schlüssel – Einstellungen → Verbindungen."));
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{SearchUrl}?q={Uri.EscapeDataString(query)}&count={count}&text_decorations=false");
         request.Headers.TryAddWithoutValidation("Accept", "application/json");
         request.Headers.TryAddWithoutValidation("X-Subscription-Token", key);
@@ -113,9 +113,9 @@ internal static class WebSearch
         {
             throw new Exception(response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.UnprocessableEntity => "Brave-Schlüssel ungültig oder abgelaufen.",
-                HttpStatusCode.TooManyRequests or HttpStatusCode.PaymentRequired => "Brave: Kontingent aufgebraucht oder zu viele Anfragen.",
-                _ => $"Brave antwortet nicht wie erwartet ({(int)response.StatusCode})."
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.UnprocessableEntity => L.T("Brave-Schlüssel ungültig oder abgelaufen."),
+                HttpStatusCode.TooManyRequests or HttpStatusCode.PaymentRequired => L.T("Brave: Kontingent aufgebraucht oder zu viele Anfragen."),
+                _ => L.F("Brave antwortet nicht wie erwartet ({0}).", (int)response.StatusCode)
             });
         }
         var hits = new List<Hit>();
@@ -134,18 +134,18 @@ internal static class WebSearch
 
     public static async Task<Page> ReadPage(string url, int maxChars, CancellationToken ct)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) throw new Exception("Keine gültige Adresse.");
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) throw new Exception(L.T("Keine gültige Adresse."));
         CheckTarget(uri);
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (compatible; HUB)");
         request.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9");
         using var response = await PageHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        if (!response.IsSuccessStatusCode) throw new Exception($"Die Seite antwortet mit {(int)response.StatusCode}.");
+        if (!response.IsSuccessStatusCode) throw new Exception(L.F("Die Seite antwortet mit {0}.", (int)response.StatusCode));
         // Weiterleitungen können Schema oder Port wechseln.
         if (response.RequestMessage?.RequestUri is { } final) CheckTarget(final);
         var type = response.Content.Headers.ContentType?.MediaType ?? "text/html";
         if (type is not ("text/html" or "text/plain" or "application/xhtml+xml"))
-            throw new Exception($"Dieser Dateityp wird nicht gelesen ({type}).");
+            throw new Exception(L.F("Dieser Dateityp wird nicht gelesen ({0}).", type));
 
         var raw = await ReadLimited(response, ct);
         var html = Decode(raw, response.Content.Headers.ContentType?.CharSet);
@@ -214,16 +214,16 @@ internal static class WebSearch
     internal static void CheckTarget(Uri uri)
     {
         if (uri.Scheme is not ("http" or "https") || uri.Port is not (80 or 443) || !string.IsNullOrEmpty(uri.UserInfo))
-            throw new Exception("Diese Adresse wird nicht geöffnet.");
+            throw new Exception(L.T("Diese Adresse wird nicht geöffnet."));
         var host = uri.IdnHost.TrimEnd('.').ToLowerInvariant();
         if (IPAddress.TryParse(host.Trim('[', ']'), out var address))
         {
-            if (!IsPublic(address)) throw new Exception("Interne Adressen werden nicht geöffnet.");
+            if (!IsPublic(address)) throw new Exception(L.T("Interne Adressen werden nicht geöffnet."));
             return;
         }
         string[] internalEndings = [".local", ".internal", ".intranet", ".corp", ".lan", ".home", ".localhost"];
         if (!host.Contains('.') || internalEndings.Any(ending => host.EndsWith(ending, StringComparison.Ordinal)))
-            throw new Exception("Interne Adressen werden nicht geöffnet.");
+            throw new Exception(L.T("Interne Adressen werden nicht geöffnet."));
     }
 
     /// <summary>Löst den Namen auf; zeigt auch nur eine Adresse ins interne Netz, gibt es keine Verbindung (auch nicht nach Weiterleitungen).</summary>
@@ -231,7 +231,7 @@ internal static class WebSearch
     {
         var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, ct);
         if (addresses.Length == 0 || !addresses.All(IsPublic))
-            throw new HttpRequestException("Interne Adressen werden nicht geöffnet.");
+            throw new HttpRequestException(L.T("Interne Adressen werden nicht geöffnet."));
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
@@ -413,7 +413,7 @@ internal sealed class WebSession(int contextTokens, Action<JsonObject> progress,
         try
         {
             if (!_allowed.Contains(Normal(url)))
-                throw new Exception("Nur Adressen aus der Suche oder aus deinen Nachrichten werden geöffnet.");
+                throw new Exception(L.T("Nur Adressen aus der Suche oder aus deinen Nachrichten werden geöffnet."));
             var page = await WebSearch.ReadPage(url, Math.Min(MaxPageChars, _budget), ct);
             var n = Number(page.Title.Length > 0 ? page.Title : host, url);
             Finish(step);
@@ -447,7 +447,7 @@ internal sealed class WebSession(int contextTokens, Action<JsonObject> progress,
 
     private string Failed(JsonObject step, Exception err)
     {
-        var message = err is TaskCanceledException ? "Zeitüberschreitung." : err.Message;
+        var message = err is TaskCanceledException ? L.T("Zeitüberschreitung.") : err.Message;
         step["error"] = message;
         Finish(step);
         Log.Line($"web: Schritt fehlgeschlagen: {message}");

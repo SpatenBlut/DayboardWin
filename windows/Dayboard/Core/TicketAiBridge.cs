@@ -25,7 +25,7 @@ public static partial class TicketAi
 
     // Claude direkt über ClaudeCli: gleiche Regeln, aber ohne den Weg über die Zwischenablage.
     internal const string ClaudePrompt =
-        "You are the Ticket-KI of an IT service desk agent, inside their desk tool HUB. You have no tools except the hub-actions block described at the end. " + DeviceFacts +
+        "You are the AI Chat of an IT service desk agent, inside their desk tool HUB. You have no tools except the hub-actions block described at the end. " + DeviceFacts +
         "Always answer in the language of the agent's last message; in German use Swiss spelling (ss instead of ß). Use Markdown sparingly.\n" +
         AnswerRules;
 
@@ -40,7 +40,7 @@ public static partial class TicketAi
     public static async Task<JsonObject> BridgePrompt(JsonArray history, JsonObject options)
     {
         var question = history.LastOrDefault(m => m.Str("role") == "user").Str("content");
-        if (question.Trim().Length == 0) throw new Exception("Keine Frage zum Kopieren.");
+        if (question.Trim().Length == 0) throw new Exception(L.T("Keine Frage zum Kopieren."));
 
         var config = ConfigService.Load();
         var tickets = await ReadTickets(config, KeysIn(question, options));
@@ -72,8 +72,8 @@ public static partial class TicketAi
     public static JsonObject BridgeAnswer(string answer, string question, JsonObject options)
     {
         var text = answer.Trim();
-        if (text.Length == 0) throw new Exception("Bitte zuerst die Antwort von Claude einfügen.");
-        if (text.Length > MaxBridgeAnswer) throw new Exception("Diese Antwort ist zu lang. Bitte nur die Antwort von Claude einfügen.");
+        if (text.Length == 0) throw new Exception(L.T("Bitte zuerst die Antwort von Claude einfügen."));
+        if (text.Length > MaxBridgeAnswer) throw new Exception(L.T("Diese Antwort ist zu lang. Bitte nur die Antwort von Claude einfügen."));
 
         var allowed = new HashSet<string>(KeysIn(question, options));
         foreach (var q in options["queue"] as JsonArray ?? new JsonArray()) allowed.Add(q.Str("key"));

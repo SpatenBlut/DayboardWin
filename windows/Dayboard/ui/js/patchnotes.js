@@ -4,17 +4,27 @@
 
 import { api } from './api.js'
 import { $, el } from './util.js'
+import { t, language, locale } from './i18n.js'
 
 const PATCHNOTES = [
+  {
+    version: '3.16.2',
+    date: '08.12.2026',
+    items: [
+      ['Englisch oder Deutsch', 'Die Oberfläche ist jetzt standardmässig auf Englisch. Unter Settings → Appearance → Language bzw. Einstellungen → Darstellung → Sprache stellst du auf Deutsch um. Die KI erkennt die Sprache weiterhin selbst: Sie antwortet in der Sprache deiner Frage bzw. des Tickets.'],
+      ['Ticket-KI heisst jetzt AI Chat', 'Es gibt nur noch einen Chat: Der frühere separate KI-Chat samt Cloud-Anbietern (OpenAI, DeepSeek …) ist weg. Der AI Chat (bisher Ticket-KI) kann alles Wichtige – Tickets, Dokumentation, Websuche, Pipelines und Automationen, lokal oder mit Claude.'],
+      ['Befehle auf Englisch', 'In der englischen Oberfläche heissen die Befehle im AI Chat /new, /remember, /summary, /reply, /learn, /tasks, /improve, /image, /file und /folder.']
+    ]
+  },
   {
     version: '3.16.1',
     date: '08.12.2026',
     items: [
-      ['@-Erwähnungen pingen wieder', 'Ein „@Name“ im Kommentar wird beim Senden wieder zur echten Jira-Erwähnung – die Person bekommt ihre Benachrichtigung wie in Jira selbst. Das gilt auch für Text aus „Antwort generieren“, „Mit KI verbessern“ und für Kommentare, die die Ticket-KI über eine Karte sendet. Unter „Erwähnt“ stehen nur noch die Leute, die im Ticket wirklich erwähnt sind.'],
+      ['@-Erwähnungen pingen wieder', 'Ein „@Name“ im Kommentar wird beim Senden wieder zur echten Jira-Erwähnung – die Person bekommt ihre Benachrichtigung wie in Jira selbst. Das gilt auch für Text aus „Antwort generieren“, „Mit KI verbessern“ und für Kommentare, die der AI Chat über eine Karte sendet. Unter „Erwähnt“ stehen nur noch die Leute, die im Ticket wirklich erwähnt sind.'],
       ['Pipelines übersichtlicher', 'Jede Pipeline ist eine Zeile mit kurzer Zusammenfassung; aufgeklappt wird immer nur eine. Name und Titel-Wörter stehen nebeneinander, die Schritte sind niedriger – viel weniger Scrollen.'],
       ['Automationen für Pipelines', 'Das Zahnrad neben dem ✕ einer Pipeline öffnet ihre Automationen: Wenn ein Ticket hineinkommt, ein bestimmter Schritt abgehakt wird, alles erledigt ist oder ein Kommentar kommt, passiert etwas – selbst geschrieben (JavaScript im Sandkasten, ohne Netz) oder als Anweisung an die KI. „KI schreibt den Code“ und „Jetzt testen“ helfen dabei.'],
-      ['Der KI-Chat kann den HUB steuern', 'Wie die Ticket-KI kann jetzt auch der KI-Chat Pipelines und Automationen anlegen, Einstellungen ändern und Todos setzen. Alles, was etwas umstellt, erscheint als Karte und passiert erst nach deinem Klick.'],
-      ['Neu: Einstellungen → KI-Endpunkte', 'Eine Liste von allem, was Ticket-KI, KI-Chat und Automationen im HUB dürfen – je Endpunkt ein Schalter. Dazu eigene Endpunkte: ein Stück Code, das die KI wie einen eingebauten aufrufen kann.']
+      ['Der KI-Chat kann den HUB steuern', 'Wie der AI Chat kann jetzt auch der KI-Chat Pipelines und Automationen anlegen, Einstellungen ändern und Todos setzen. Alles, was etwas umstellt, erscheint als Karte und passiert erst nach deinem Klick.'],
+      ['Neu: Einstellungen → KI-Endpunkte', 'Eine Liste von allem, was AI Chat, KI-Chat und Automationen im HUB dürfen – je Endpunkt ein Schalter. Dazu eigene Endpunkte: ein Stück Code, das die KI wie einen eingebauten aufrufen kann.']
     ]
   },
   {
@@ -790,6 +800,14 @@ const PATCHNOTES = [
   }
 ]
 
+// Datum der Einträge (TT.MM.JJJJ) auf Englisch als „8 Dec 2026“, auf Deutsch unverändert.
+function formatDate (d) {
+  if (language() !== 'en') return d
+  const [day, month, year] = String(d).split('.').map((n) => parseInt(n, 10))
+  if (!day || !month || !year) return d
+  return new Date(year, month - 1, day).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 const parse = (v) => String(v).split('.').map((n) => parseInt(n, 10) || 0)
 
 function compare (a, b) {
@@ -838,14 +856,14 @@ function present () {
   const body = el('div', 'patchnotes-body')
   let i = 0
   for (const n of PATCHNOTES) {
-    const head = el('div', 'patchnotes-version', `Version ${n.version}`)
-    if (newSince && compare(n.version, newSince) > 0) head.appendChild(el('em', 'pn-new', 'Neu'))
-    head.appendChild(el('span', '', n.date))
+    const head = el('div', 'patchnotes-version', t('Version {version}', { version: n.version }))
+    if (newSince && compare(n.version, newSince) > 0) head.appendChild(el('em', 'pn-new', t('Neu')))
+    head.appendChild(el('span', '', formatDate(n.date)))
     const list = el('ul')
     for (const [title, text] of n.items) {
       const li = el('li')
       li.style.setProperty('--i', String(Math.min(i++, 12)))
-      li.append(el('b', '', title), el('span', 'pn-text', text))
+      li.append(el('b', '', t(title)), el('span', 'pn-text', t(text)))
       list.appendChild(li)
     }
     body.append(head, list)
@@ -853,10 +871,10 @@ function present () {
 
   const modal = el('div', 'modal patchnotes')
   modal.setAttribute('role', 'dialog')
-  modal.setAttribute('aria-label', 'Neuerungen')
+  modal.setAttribute('aria-label', t('Neuerungen'))
   const headBar = el('div', 'modal-head')
-  headBar.appendChild(el('h2', '', 'Patchnotes'))
-  const ok = el('button', 'btn btn-primary', 'Los geht’s')
+  headBar.appendChild(el('h2', '', t('Patchnotes')))
+  const ok = el('button', 'btn btn-primary', t('Los geht’s'))
   ok.style.marginLeft = 'auto'
   ok.addEventListener('click', close)
   const foot = el('div', 'modal-foot')

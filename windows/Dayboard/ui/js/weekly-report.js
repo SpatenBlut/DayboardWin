@@ -7,6 +7,7 @@ import { api } from './api.js'
 import { state, entryOf, statusByRole } from './state.js'
 import { el, icon, fmtTime, startOfDay, mondayOf } from './util.js'
 import { fieldOn } from './hub-layout.js'
+import { t, tn, locale } from './i18n.js'
 
 const CHART_ICON = '<svg width="44" height="44" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="ht-wr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ee0b0"/><stop offset="1" stop-color="#2b9fd9"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="60" fill="url(#ht-wr)"/><rect x="62" y="132" width="32" height="62" rx="10" fill="#fff" opacity=".75"/><rect x="112" y="96" width="32" height="98" rx="10" fill="#fff"/><rect x="162" y="62" width="32" height="132" rx="10" fill="#fff" opacity=".9"/></svg>'
 
@@ -18,21 +19,21 @@ const DAY = 86_400_000
 const MAX_STATS = { small: 2, wide: 5, large: 99 }
 
 export const REPORT_FIELDS = [
-  ['done', 'Erledigt (deine Tickets)'],
-  ['open', 'Offen'],
-  ['waiting', 'Warten auf Kunde'],
-  ['age', 'Ø Tage offen'],
-  ['fresh', 'Neu diese Woche', false],
-  ['oldest', 'Ältestes Ticket']
+  ['done', t('Erledigt (deine Tickets)')],
+  ['open', t('Offen')],
+  ['waiting', t('Warten auf Kunde')],
+  ['age', t('Ø Tage offen')],
+  ['fresh', t('Neu diese Woche'), false],
+  ['oldest', t('Ältestes Ticket')]
 ]
 
 export const DAILY_FIELDS = [
-  ['done', 'Heute erledigt (deine Tickets)'],
-  ['fresh', 'Neu heute'],
-  ['turn', 'Du bist dran'],
-  ['meetings', 'Termine heute'],
-  ['tasks', 'Offene Aufgaben'],
-  ['next', 'Nächster Termin']
+  ['done', t('Heute erledigt (deine Tickets)')],
+  ['fresh', t('Neu heute')],
+  ['turn', t('Du bist dran')],
+  ['meetings', t('Termine heute')],
+  ['tasks', t('Offene Aufgaben')],
+  ['next', t('Nächster Termin')]
 ]
 
 /** Kalenderwoche nach ISO (Woche mit dem ersten Donnerstag ist KW 1). */
@@ -95,12 +96,12 @@ export function reportTile (index, size = 'wide') {
   const weekly = state.weekly?.ok ? state.weekly : null
   const ages = issues.map(ageDays).filter((a) => a !== null)
   const monday = mondayOf(new Date()).getTime()
-  const { node, head, on } = shell('report', index, size, CHART_ICON, 'Wochenbericht', `KW ${isoWeek(new Date())} · seit Montag`, REPORT_FIELDS, [
-    ['done', () => stat(weekly ? String(weekly.resolvedThisWeek) : '–', 'erledigt', weekly ? `letzte Woche ${weekly.resolvedLastWeek}` : null)],
-    ['open', () => stat(String(issues.length), 'offen')],
-    ['waiting', () => stat(String(issues.filter(waitsForCustomer).length), 'warten auf Kunde')],
-    ['age', () => stat(ages.length ? String(Math.round(ages.reduce((a, b) => a + b, 0) / ages.length)) : '–', 'Ø Tage offen')],
-    ['fresh', () => stat(String(issues.filter((i) => Date.parse(i.created || '') >= monday).length), 'neu diese Woche')]
+  const { node, head, on } = shell('report', index, size, CHART_ICON, t('Wochenbericht'), t('KW {week} · seit Montag', { week: isoWeek(new Date()) }), REPORT_FIELDS, [
+    ['done', () => stat(weekly ? String(weekly.resolvedThisWeek) : '–', t('erledigt'), weekly ? t('letzte Woche {n}', { n: weekly.resolvedLastWeek }) : null)],
+    ['open', () => stat(String(issues.length), t('offen'))],
+    ['waiting', () => stat(String(issues.filter(waitsForCustomer).length), t('warten auf Kunde'))],
+    ['age', () => stat(ages.length ? String(Math.round(ages.reduce((a, b) => a + b, 0) / ages.length)) : '–', t('Ø Tage offen'))],
+    ['fresh', () => stat(String(issues.filter((i) => Date.parse(i.created || '') >= monday).length), t('neu diese Woche'))]
   ])
 
   // Ältestes offenes Ticket – ein Klick öffnet es wie überall im HUB.
@@ -109,10 +110,10 @@ export function reportTile (index, size = 'wide') {
     .filter((x) => x.age !== null)
     .sort((a, b) => b.age - a.age)[0]
   if (oldest && size !== 'small' && on('oldest')) {
-    head.appendChild(linkRow('', 'Ticket öffnen', [
-      el('span', 'muted', 'Ältestes'),
+    head.appendChild(linkRow('', t('Ticket öffnen'), [
+      el('span', 'muted', t('Ältestes')),
       el('b', null, oldest.issue.key),
-      el('span', null, [oldest.issue.reporter, `${oldest.age} Tage`].filter(Boolean).join(' · '))
+      el('span', null, [oldest.issue.reporter, tn(oldest.age, '{n} Tag', '{n} Tage')].filter(Boolean).join(' · '))
     ], () => api.openTicket(oldest.issue.url, oldest.issue.key)))
   }
   return node
@@ -126,13 +127,13 @@ export function dailyTile (index, size = 'wide') {
   const now = Date.now()
   const today = state.events.filter((ev) => Date.parse(ev.start) < dayEnd && Date.parse(ev.end) > dayStart)
   const support = statusByRole('support')
-  const label = new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long' })
-  const { node, head, on } = shell('daily', index, size, SUN_ICON, 'Tagesbericht', label, DAILY_FIELDS, [
-    ['done', () => stat(weekly?.resolvedToday != null ? String(weekly.resolvedToday) : '–', 'erledigt', weekly?.resolvedYesterday != null ? `gestern ${weekly.resolvedYesterday}` : null)],
-    ['fresh', () => stat(String(issues.filter((i) => Date.parse(i.created || '') >= dayStart).length), 'neu heute')],
-    ['turn', () => stat(support ? String(issues.filter((i) => entryOf(i.key)?.status === support.id).length) : '–', 'du bist dran')],
-    ['meetings', () => stat(String(today.length), 'Termine', today.length ? `${today.filter((ev) => Date.parse(ev.end) > now).length} noch offen` : null)],
-    ['tasks', () => stat(String(state.todos.filter((t) => !t.done).length), 'Aufgaben')]
+  const label = new Date().toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
+  const { node, head, on } = shell('daily', index, size, SUN_ICON, t('Tagesbericht'), label, DAILY_FIELDS, [
+    ['done', () => stat(weekly?.resolvedToday != null ? String(weekly.resolvedToday) : '–', t('erledigt'), weekly?.resolvedYesterday != null ? t('gestern {n}', { n: weekly.resolvedYesterday }) : null)],
+    ['fresh', () => stat(String(issues.filter((i) => Date.parse(i.created || '') >= dayStart).length), t('neu heute'))],
+    ['turn', () => stat(support ? String(issues.filter((i) => entryOf(i.key)?.status === support.id).length) : '–', t('du bist dran'))],
+    ['meetings', () => stat(String(today.length), t('Termine'), today.length ? t('{n} noch offen', { n: today.filter((ev) => Date.parse(ev.end) > now).length }) : null)],
+    ['tasks', () => stat(String(state.todos.filter((todo) => !todo.done).length), t('Aufgaben'))]
   ])
 
   const next = today
@@ -141,7 +142,7 @@ export function dailyTile (index, size = 'wide') {
   if (next && size !== 'small' && on('next')) {
     const box = el('div', 'report-oldest report-next')
     box.title = next.summary || ''
-    box.append(el('span', 'muted', 'Nächster'), el('b', null, fmtTime(new Date(next.start))), el('span', null, next.summary || '(ohne Titel)'))
+    box.append(el('span', 'muted', t('Nächster')), el('b', null, fmtTime(new Date(next.start))), el('span', null, next.summary || t('(ohne Titel)')))
     head.appendChild(box)
   }
   return node

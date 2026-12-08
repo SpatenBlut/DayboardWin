@@ -33,9 +33,9 @@ internal static class HubApiModule
                 case "hubapi.automation":
                 {
                     var key = Arg(0).Trim().ToUpperInvariant();
-                    if (!JiraClient.IsIssueKey(key)) throw new Exception($"Ungültiges Ticket: {key}");
+                    if (!JiraClient.IsIssueKey(key)) throw new Exception(L.F("Ungültiges Ticket: {0}", key));
                     var instruction = Arg(1).Trim();
-                    if (instruction.Length == 0) throw new Exception("Die Automation hat keine Anweisung.");
+                    if (instruction.Length == 0) throw new Exception(L.T("Die Automation hat keine Anweisung."));
                     var history = new JsonArray { new JsonObject { ["role"] = "user", ["content"] = $"INSTRUCTION OF THE AUTOMATION for ticket {key}:\n{instruction}\n\nWHAT HAPPENED: {Arg(2)}\n\nCarry out the instruction now for {key} with one hub-actions block." } };
                     var result = await TicketAi.Chat($"auto-{Guid.NewGuid():N}", history, new JsonObject { ["ticket"] = key, ["client"] = HubEndpoints.Auto });
                     result["ok"] = true;
@@ -44,7 +44,7 @@ internal static class HubApiModule
                 case "hubapi.writeCode":
                     return new JsonObject { ["ok"] = true, ["code"] = await TicketAi.WriteCode(Arg(0), Bridge.ArgObject(args, 1)) };
                 default:
-                    throw new Exception($"Unbekannte Funktion: {method}");
+                    throw new Exception(L.F("Unbekannte Funktion: {0}", method));
             }
         }
         catch (Exception err)

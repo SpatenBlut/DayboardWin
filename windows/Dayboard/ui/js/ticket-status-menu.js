@@ -4,6 +4,7 @@ import { state, entryOf, setEntry, ownStatuses, statusDef, normNote, ownNoteOf, 
 import { api } from './api.js'
 import { el, icon, ICONS, validColor, growToDouble } from './util.js'
 import { openPopover, closePopover } from './popover.js'
+import { t } from './i18n.js'
 
 // Noch nicht geschriebener Kommentar – wird beim Schliessen sofort gesichert.
 let noteSaveTimer = null
@@ -52,7 +53,7 @@ export function openStatusMenu (anchor, key, onClose) {
   // Das Menü bleibt offen: Auswahl setzen, Markierungen nachziehen, kurz „Gespeichert“ zeigen.
   // Das Werkzeug zeichnet sich erst beim Schliessen neu (onClose).
   const saved = el('span', 'sm-saved')
-  saved.append(icon(ICONS.check), document.createTextNode('Gespeichert'))
+  saved.append(icon(ICONS.check), document.createTextNode(t('Gespeichert')))
   const flashSaved = () => {
     saved.classList.remove('show')
     void saved.offsetWidth // Animation neu starten
@@ -72,8 +73,8 @@ export function openStatusMenu (anchor, key, onClose) {
   head.append(el('span', 'sm-title', key), saved)
   const closeBtn = el('button', 'icon-btn sm-close')
   closeBtn.type = 'button'
-  closeBtn.title = 'Schliessen (Esc)'
-  closeBtn.setAttribute('aria-label', 'Schliessen')
+  closeBtn.title = t('Schliessen (Esc)')
+  closeBtn.setAttribute('aria-label', t('Schliessen'))
   closeBtn.appendChild(icon(ICONS.x))
   closeBtn.addEventListener('click', () => closePopover())
   head.appendChild(closeBtn)
@@ -96,7 +97,7 @@ export function openStatusMenu (anchor, key, onClose) {
     const tick = icon(ICONS.check)
     tick.classList.add('tick')
     tile.append(dot, text, tick)
-    tile.title = isNone ? 'Eigenen Status entfernen' : s.menu || s.label
+    tile.title = isNone ? t('Eigenen Status entfernen') : s.menu || s.label
     tile.addEventListener('click', choose(isNone ? null : s.id))
     syncers.push(() => {
       const cur = entryOf(key).status
@@ -110,15 +111,15 @@ export function openStatusMenu (anchor, key, onClose) {
   const aiRow = el('div', 'sm-ai')
   const aiBtn = el('button', 'btn btn-ghost sm-ai-btn')
   aiBtn.type = 'button'
-  aiBtn.title = 'Die KI (Modell aus Einstellungen → KI) liest das Ticket und setzt den passenden Status'
-  aiBtn.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' KI entscheiden lassen'))
+  aiBtn.title = t('Die KI (Modell aus Einstellungen → KI) liest das Ticket und setzt den passenden Status')
+  aiBtn.append(el('span', 'tt-ai-mark', '✦'), document.createTextNode(' ' + t('KI entscheiden lassen')))
   const aiInfo = el('span', 'sm-ai-info')
   aiRow.append(aiBtn, aiInfo)
   aiBtn.addEventListener('click', async () => {
     aiBtn.disabled = true
     aiInfo.classList.remove('problem')
     const ai = await api.aiState().catch(() => null)
-    aiInfo.textContent = ai?.loaded ? 'KI liest das Ticket …' : 'KI wird geladen und liest das Ticket …'
+    aiInfo.textContent = ai?.loaded ? t('KI liest das Ticket …') : t('KI wird geladen und liest das Ticket …')
     try {
       flushPendingNote()
       const res = await api.aiStatus(key, aiStatusHints(key))
@@ -131,7 +132,7 @@ export function openStatusMenu (anchor, key, onClose) {
       setEntry(key, changes)
       sync()
       flashSaved()
-      aiInfo.textContent = res.reason || 'Status gesetzt.'
+      aiInfo.textContent = res.reason || t('Status gesetzt.')
     } catch (err) {
       aiInfo.textContent = err.message
       aiInfo.classList.add('problem')
@@ -145,12 +146,12 @@ export function openStatusMenu (anchor, key, onClose) {
   // Notebook-Anträge: Checkliste im Ticket statt Notiz.
   let note = null
   if (!hasChecklist(key)) {
-  menu.appendChild(el('div', 'sm-label', 'Meine Notiz'))
+  menu.appendChild(el('div', 'sm-label', t('Meine Notiz')))
   note = el('textarea', 'status-note')
   note.rows = 2
-  note.placeholder = 'Notiz … (alle Notizen stehen im Ticket)'
+  note.placeholder = t('Notiz … (alle Notizen stehen im Ticket)')
   note.value = ownNoteOf(key)?.text || ''
-  note.setAttribute('aria-label', `Notiz zu ${key}`)
+  note.setAttribute('aria-label', t('Notiz zu {key}', { key }))
 
   // Beim Tippen gebündelt sichern, beim Schliessen sofort.
   note.addEventListener('input', () => {
@@ -175,10 +176,10 @@ export function openStatusMenu (anchor, key, onClose) {
   }
 
   const foot = el('div', 'sm-foot')
-  const done = el('button', 'btn btn-primary sm-done', 'Fertig')
+  const done = el('button', 'btn btn-primary sm-done', t('Fertig'))
   done.type = 'button'
   done.addEventListener('click', () => closePopover())
-  foot.append(el('span', 'sm-keys', 'Enter schliesst · Shift+Enter neue Zeile'), done)
+  foot.append(el('span', 'sm-keys', t('Enter schliesst · Shift+Enter neue Zeile')), done)
   menu.appendChild(foot)
   sync()
 

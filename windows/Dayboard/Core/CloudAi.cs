@@ -54,7 +54,7 @@ public static class CloudAi
     /* ----------------------------------------------------------------- stand */
 
     public static JsonArray PresetList() =>
-        new(Presets.Select(p => (JsonNode)new JsonObject { ["kind"] = p.Kind, ["name"] = p.Name, ["url"] = p.Url }).ToArray());
+        new(Presets.Select(p => (JsonNode)new JsonObject { ["kind"] = p.Kind, ["name"] = L.T(p.Name), ["url"] = p.Url }).ToArray());
 
     private static JsonArray Providers(JsonObject settings)
     {
@@ -83,7 +83,7 @@ public static class CloudAi
                 ["name"] = p.Str("name"),
                 ["url"] = p.Str("url"),
                 ["host"] = Host(p.Str("url")),
-                ["keyHint"] = key is { Length: > 8 } k ? $"…{k[^4..]}" : key is { Length: > 0 } ? "gesetzt" : "",
+                ["keyHint"] = key is { Length: > 8 } k ? $"…{k[^4..]}" : key is { Length: > 0 } ? L.T("gesetzt") : "",
                 ["keyLost"] = p.Str("key").Length > 0 && key is null, // anderes Windows-Konto/anderer PC
                 ["models"] = p["models"]?.DeepClone() ?? new JsonArray(),
                 ["shown"] = p["shown"]?.DeepClone() ?? new JsonArray()
@@ -127,7 +127,7 @@ public static class CloudAi
     public static async Task Save(JsonObject input)
     {
         var kind = input.Str("kind");
-        var preset = Presets.FirstOrDefault(p => p.Kind == kind) ?? throw new Exception("Unbekannter Anbieter.");
+        var preset = Presets.FirstOrDefault(p => p.Kind == kind) ?? throw new Exception(L.T("Unbekannter Anbieter."));
         var custom = kind == "custom";
         var url = (custom ? input.Str("url").Trim() : preset.Url).TrimEnd('/');
         CheckUrl(url);
@@ -138,8 +138,8 @@ public static class CloudAi
             : Providers(settings).OfType<JsonObject>().FirstOrDefault(p => p.Str("kind") == kind);
         var key = input.Str("key").Trim();
         if (key.Length == 0 && existing is not null) key = Unprotect(existing.Str("key")) ?? "";
-        if (key.Length == 0 && !custom) throw new Exception("Bitte den API-Schlüssel eingeben.");
-        if (key.Any(char.IsWhiteSpace)) throw new Exception("Der Schlüssel enthält Leerzeichen – bitte nochmals kopieren.");
+        if (key.Length == 0 && !custom) throw new Exception(L.T("Bitte den API-Schlüssel eingeben."));
+        if (key.Any(char.IsWhiteSpace)) throw new Exception(L.T("Der Schlüssel enthält Leerzeichen – bitte nochmals kopieren."));
 
         var models = await FetchModels(kind, url, key);
         var available = models.Select(m => m.Str("id")).ToHashSet();
@@ -169,7 +169,7 @@ public static class CloudAi
     /// <summary>Modellliste neu holen (der Anbieter hat neue Modelle).</summary>
     public static async Task Refresh(string id)
     {
-        var provider = Find(LocalAi.Settings(), id) ?? throw new Exception("Anbieter nicht gefunden.");
+        var provider = Find(LocalAi.Settings(), id) ?? throw new Exception(L.T("Anbieter nicht gefunden."));
         await Save(new JsonObject { ["kind"] = provider.Str("kind"), ["url"] = provider.Str("url"), ["name"] = provider.Str("name"), ["id"] = id });
     }
 
@@ -187,8 +187,8 @@ public static class CloudAi
     public static void Show(string id, string model, bool show)
     {
         var settings = LocalAi.Settings();
-        var provider = Find(settings, id) ?? throw new Exception("Anbieter nicht gefunden.");
-        if (show && !(provider["models"] as JsonArray ?? []).Any(m => m.Str("id") == model)) throw new Exception($"Modell „{model}“ gibt es bei {provider.Str("name")} nicht.");
+        var provider = Find(settings, id) ?? throw new Exception(L.T("Anbieter nicht gefunden."));
+        if (show && !(provider["models"] as JsonArray ?? []).Any(m => m.Str("id") == model)) throw new Exception(L.F("Modell „{0}“ gibt es bei {1} nicht.", model, provider.Str("name")));
         var shown = provider["shown"] as JsonArray ?? new JsonArray();
         provider["shown"] = shown;
         foreach (var entry in shown.Where(s => s.Str() == model).ToList()) shown.Remove(entry);
@@ -203,7 +203,7 @@ public static class CloudAi
     {
         var settings = LocalAi.Settings();
         if (target.Length == 0) settings.Remove("chatModel");
-        else if (!ClaudeCli.IsTarget(target) && Resolve(settings, target) is null) throw new Exception("Dieses Modell gibt es nicht (mehr).");
+        else if (!ClaudeCli.IsTarget(target) && Resolve(settings, target) is null) throw new Exception(L.T("Dieses Modell gibt es nicht (mehr)."));
         else settings["chatModel"] = target;
         LocalAi.SaveSettings(settings);
         Log.Line($"ki: Chat-Modell {(target.Length == 0 ? "lokal" : target)}");
@@ -213,9 +213,9 @@ public static class CloudAi
     private static void CheckUrl(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
-            throw new Exception("Bitte die Adresse der Schnittstelle angeben, z. B. https://api.example.com/v1");
+            throw new Exception(L.T("Bitte die Adresse der Schnittstelle angeben, z. B. https://api.example.com/v1"));
         // Schlüssel nie unverschlüsselt übers Netz – http nur zu diesem PC.
-        if (uri.Scheme == "http" && !uri.IsLoopback) throw new Exception("Nur https – http geht nur für Adressen auf diesem PC (localhost).");
+        if (uri.Scheme == "http" && !uri.IsLoopback) throw new Exception(L.T("Nur https – http geht nur für Adressen auf diesem PC (localhost)."));
     }
 
     // Was OpenAI sonst noch auflistet, aber kein Chat-Modell ist.
@@ -233,7 +233,7 @@ public static class CloudAi
         }
         catch (Exception err) when (err is HttpRequestException or TaskCanceledException)
         {
-            throw new Exception($"{Host(url)} nicht erreichbar: {err.Message}");
+            throw new Exception(L.F("{0} nicht erreichbar: {1}", Host(url), err.Message));
         }
         using (response)
         {
@@ -247,7 +247,7 @@ public static class CloudAi
             }
             catch (System.Text.Json.JsonException)
             {
-                throw new Exception($"{Host(url)} liefert keine Modellliste – ist die Adresse richtig (meist mit /v1 am Ende)?");
+                throw new Exception(L.F("{0} liefert keine Modellliste – ist die Adresse richtig (meist mit /v1 am Ende)?", Host(url)));
             }
             var data = (node as JsonObject)?["data"] as JsonArray ?? node as JsonArray ?? [];
             var models = data.OfType<JsonObject>()
@@ -257,7 +257,7 @@ public static class CloudAi
                 .OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)
                 .Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["ctx"] = m.Ctx })
                 .ToArray();
-            if (models.Length == 0) throw new Exception($"{Host(url)} meldet keine Modelle.");
+            if (models.Length == 0) throw new Exception(L.F("{0} meldet keine Modelle.", Host(url)));
             return new JsonArray(models);
         }
     }
@@ -299,8 +299,8 @@ public static class CloudAi
         Action<JsonObject> onEvent, CancellationToken ct)
     {
         var settings = LocalAi.Settings();
-        if (Resolve(settings, target) is not ({ } provider, { } model)) throw new Exception("Das gewählte Cloud-Modell gibt es nicht mehr – bitte ein anderes wählen.");
-        var key = Unprotect(provider.Str("key")) ?? throw new Exception($"Der Schlüssel für {provider.Str("name")} ist nicht lesbar (anderes Windows-Konto?) – bitte unter Einstellungen → Verbindungen neu eingeben.");
+        if (Resolve(settings, target) is not ({ } provider, { } model)) throw new Exception(L.T("Das gewählte Cloud-Modell gibt es nicht mehr – bitte ein anderes wählen."));
+        var key = Unprotect(provider.Str("key")) ?? throw new Exception(L.F("Der Schlüssel für {0} ist nicht lesbar (anderes Windows-Konto?) – bitte unter Einstellungen → Verbindungen neu eingeben.", provider.Str("name")));
         var kind = provider.Str("kind");
         var url = provider.Str("url");
 
@@ -343,7 +343,7 @@ public static class CloudAi
             }
             catch (HttpRequestException err)
             {
-                throw new Exception($"{Host(url)} nicht erreichbar: {err.Message}");
+                throw new Exception(L.F("{0} nicht erreichbar: {1}", Host(url), err.Message));
             }
             if (model.Int(0, "ctx") is > 0 and var ctx) stats["ctxSize"] = ctx;
             stats["cloud"] = Host(url);

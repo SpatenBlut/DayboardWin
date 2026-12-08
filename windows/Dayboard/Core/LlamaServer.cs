@@ -110,7 +110,7 @@ internal static class LlamaServer
             using var response = await Http.PostAsync($"http://127.0.0.1:{_port}/v1/chat/completions", content);
             var json = JsonNode.Parse(await response.Content.ReadAsStringAsync());
             if (!response.IsSuccessStatusCode)
-                throw new Exception($"KI-Fehler: {(json.Str("error", "message") is { Length: > 0 } m ? m : response.ReasonPhrase)}");
+                throw new Exception(L.F("KI-Fehler: {0}", json.Str("error", "message") is { Length: > 0 } m ? m : response.ReasonPhrase));
             return json?["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? "";
         }
         finally
@@ -162,7 +162,7 @@ internal static class LlamaServer
             JsonObject stats;
             try
             {
-                stats = await ChatReply.Read(Http, request, "KI-Fehler", onEvent, ct);
+                stats = await ChatReply.Read(Http, request, L.T("KI-Fehler"), onEvent, ct);
             }
             catch (ChatHttpException err) when (ChatImages.Any(messages) && ChatImages.IsUnsupported(err.Message))
             {
@@ -255,7 +255,7 @@ internal static class LlamaServer
 
         var started = DateTime.UtcNow;
         Log.Line($"ki: lade Modell {Path.GetFileName(model)} (Port {_port})");
-        var process = Process.Start(info) ?? throw new Exception("KI konnte nicht gestartet werden.");
+        var process = Process.Start(info) ?? throw new Exception(L.T("KI konnte nicht gestartet werden."));
         ChildProcesses.KillWithHub.Add(process);
         process.OutputDataReceived += (_, e) => Remember(e.Data);
         process.ErrorDataReceived += (_, e) => Remember(e.Data);
@@ -273,12 +273,12 @@ internal static class LlamaServer
                 _process = null;
                 _model = null;
                 process.Dispose();
-                throw new Exception($"Die KI konnte das Modell nicht laden. {LastError()}".Trim());
+                throw new Exception(L.F("Die KI konnte das Modell nicht laden. {0}", LastError()).Trim());
             }
             if (DateTime.UtcNow - started > StartTimeout)
             {
                 StopLocked("Zeitlimit beim Laden");
-                throw new Exception("Die KI brauchte zu lange zum Laden des Modells.");
+                throw new Exception(L.T("Die KI brauchte zu lange zum Laden des Modells."));
             }
             try
             {
