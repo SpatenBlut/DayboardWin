@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.15.7',
+    date: '08.12.2026',
+    items: [
+      ['Tippen wird nicht mehr unterbrochen – überall', 'Holt der HUB im Hintergrund neue Daten, bleiben Text, Fokus und Cursor in jedem Eingabefeld stehen: Notizen, Kommentare, Suche, Todos, Aufgaben, Ticket-KI, Chat und die Fenster auf dem Desktop. Vorher verlor zum Beispiel das Notizfeld beim Aktualisieren den Fokus, und Weitertippen ging ins Leere.']
+    ]
+  },
+  {
     version: '3.15.6',
     date: '08.12.2026',
     items: [

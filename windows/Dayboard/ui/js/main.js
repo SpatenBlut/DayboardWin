@@ -18,6 +18,7 @@ import { initNotifications, loadNotifications } from './notifications.js'
 import { closePopover, isPopoverOpen, openPopover, menuItem, menuHead } from './popover.js'
 import { showPatchNotes } from './patchnotes.js'
 import { applyAppearance } from './appearance.js'
+import { initKeepTyping } from './keep-typing.js'
 
 let refreshTimer = null
 
@@ -287,6 +288,7 @@ async function init () {
   state.todos = await api.getTodos()
   state.ticketStatus = normalizeTicketStatus(await api.getTicketStatus())
 
+  initKeepTyping()
   initNotifications()
   initUpdates()
   initTicketsTool()
