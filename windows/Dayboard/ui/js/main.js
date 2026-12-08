@@ -2,7 +2,7 @@
 
 import { api, on } from './api.js'
 import { checkNotebooksWithAi } from './ticket-checklist.js'
-import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel, saveConfig, configSaved, dataChanged, markNotebookRequests } from './state.js'
+import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel, migratePipelines, saveConfig, configSaved, dataChanged, markPipelines } from './state.js'
 import { $, el, fmtTime, icon, ICONS } from './util.js'
 import { flushPendingNote } from './ticket-status-menu.js'
 import { applyAutoStatus, clearResolved } from './ticket-auto-status.js'
@@ -35,7 +35,7 @@ async function loadTickets () {
   loadNotifications()
   if (res.ok) {
     applyAutoStatus(res.items)
-    markNotebookRequests(res.items)
+    markPipelines(res.items)
     checkNotebooksWithAi(res.items)
     state.issues = res.items
     dataChanged()
@@ -276,6 +276,8 @@ async function init () {
 
   state.config = ensureDefaults(await api.getConfig())
   applyAppearance(state.config)
+  // Vor den Umstellungen lesen: Beides fehlt nur bei einer neuen Installation.
+  const usedBefore = state.config.statusModel != null || !!state.config.unreadSince
   if (migrateStatusModel(state.config)) {
     api.log(`status-ablauf eingerichtet: ${state.config.ownStatuses.map((s) => s.id).join(', ')}`)
     await saveConfig()
@@ -286,7 +288,14 @@ async function init () {
   await askNameIfMissing()
   renderTiles()
   state.todos = await api.getTodos()
-  state.ticketStatus = normalizeTicketStatus(await api.getTicketStatus())
+  const rawStatus = await api.getTicketStatus()
+  // Pipelines: Wer den HUB schon hatte, behält die Notebook-Checkliste; neue Installationen beginnen ohne.
+  const hadChecklist = Object.values(rawStatus || {}).some((v) => v && typeof v === 'object' && v.checklist)
+  if (migratePipelines(state.config, usedBefore || hadChecklist)) {
+    api.log(`pipelines eingerichtet: ${state.config.pipelines.map((p) => p.name).join(', ') || 'keine'}`)
+    await saveConfig()
+  }
+  state.ticketStatus = normalizeTicketStatus(rawStatus)
 
   initKeepTyping()
   initNotifications()

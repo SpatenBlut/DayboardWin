@@ -1,0 +1,6 @@
+/* ---- Kompakt (Standard): dichter gesetzt – mehr Tickets auf einen Blick.
+   Weitere Regeln für Kompakt stehen bei den Komponenten (hub.css, tickets-tool.css). */
+
+:root[data-style="compact"] {
+  --gap: 10px;
+}

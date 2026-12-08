@@ -6,9 +6,9 @@
 // der Ticket-KI; gesendet wird nur, was hier jemand von Hand abschickt.
 
 import { api } from './api.js'
-import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged, markNotebookRequests, hasChecklist, setNotebook } from './state.js'
+import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged, markPipelines, hasChecklist, setPipeline, pipelines, pipelineOf } from './state.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
-import { onView, currentView, currentTab, showView } from './hub.js'
+import { onView, currentView, currentTab, showView, openSettings } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { isPopoverOpen, openPopover, menuItem } from './popover.js'
 import { initSegmented } from './segmented.js'
@@ -82,7 +82,7 @@ async function load ({ quiet = false } = {}) {
     const res = await api.ticketsList(view.query ? 'search' : view.mode, view.query)
     if (res.ok) {
       view.items = res.items
-      markNotebookRequests(res.items)
+      markPipelines(res.items)
       view.total = res.total || res.items.length
       view.error = ''
       view.loadedAt = Date.now()
@@ -279,7 +279,7 @@ function noteCell (issue) {
   if (hasChecklist(issue.key)) {
     const text = `☑ ${checklistSummary(issue.key)}`
     cell.appendChild(el('span', null, text))
-    cell.title = `Checkliste: ${text}`
+    cell.title = `${pipelineOf(issue.key)?.name || 'Pipeline'}: ${text}`
     return cell
   }
   const notes = notesOf(issue.key)
@@ -346,14 +346,20 @@ function row (issue) {
   return node
 }
 
-/** Rechtsklick auf ein Ticket: Notebook-Antrag an/aus, öffnen. */
+/** Rechtsklick auf ein Ticket: Pipeline wählen oder ausschalten, öffnen. */
 function rowMenu (issue, x, y) {
-  const on = hasChecklist(issue.key)
+  const current = pipelineOf(issue.key)
   const menu = el('div', 'tt-row-menu')
-  menu.appendChild(menuItem(on ? 'Kein Notebook-Antrag' : 'Notebook-Antrag (Checkliste)', () => {
-    setNotebook(issue.key, !on)
-    render()
-  }, { mark: on ? '✓' : '', hint: on ? '' : 'Notizen fallen weg' }))
+  for (const p of pipelines()) {
+    const on = current?.id === p.id
+    menu.appendChild(menuItem(`Pipeline: ${p.name || 'ohne Namen'}`, () => {
+      setPipeline(issue.key, on ? null : p.id)
+      render()
+    }, { mark: on ? '✓' : '', hint: on ? 'ausschalten' : current ? 'beginnt leer' : 'Notizen fallen weg' }))
+  }
+  if (!pipelines().length) {
+    menu.appendChild(menuItem('Pipeline anlegen …', () => openSettings('pipeline'), { hint: 'Einstellungen' }))
+  }
   menu.appendChild(menuItem('Öffnen', () => loadDetail(issue.key)))
   menu.appendChild(menuItem('In Jira öffnen', () => openTicket(issue)))
   menu.appendChild(menuItem('In der Ticket-KI fragen', () => openInTicketAi(issue.key)))

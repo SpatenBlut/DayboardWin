@@ -125,7 +125,22 @@ export function normalizeTicketStatus (raw) {
   return out
 }
 
-/** Checkliste der Notebook-Anträge (ticket-checklist.js); hier, weil note sie mitführt. */
+/* -------------------------------------------------------------- pipelines */
+
+/*
+ * Pipelines: feste Schritte statt Notizen für eine Art Ticket (z. B. ein
+ * Notebook-Antrag vom Lifecycle bis zur Rückgabe des alten Geräts). Angelegt
+ * in Einstellungen → Pipeline: config.pipelines = [{ id, name, match, steps:
+ * [{ id, label }], kind? }]. match: Wörter im Titel, durch Komma getrennt.
+ * kind 'notebook' ist die frühere feste Notebook-Checkliste – nur sie erkennt
+ * Schritte aus dem Ticket, lässt die KI Anträge suchen und hat die Bestell-Mail.
+ *
+ * Im Ticket (ticket-status.json): pipeline = ID, checklist = { schrittId: { done, by, why, at } },
+ * pipelineOff = von Hand ausgeschaltet. Einträge von vor den Pipelines haben
+ * nur checklist (immer die Notebook-Pipeline) und notebook: true/false (von Hand).
+ */
+
+/** Schritte der früheren festen Notebook-Checkliste – die IDs bleiben, daran hängen die Häkchen. */
 export const NOTEBOOK_STEPS = [
   { id: 'lifecycle', label: 'Notebook aus dem Lifecycle' },
   { id: 'approved', label: 'Genehmigt' },
@@ -136,36 +151,79 @@ export const NOTEBOOK_STEPS = [
   { id: 'returned', label: 'Altes zurück erhalten' }
 ]
 
+const NOTEBOOK_PIPELINE_ID = 'notebook'
+
+export const pipelines = () => (Array.isArray(state.config?.pipelines) ? state.config.pipelines : [])
+export const pipelineDef = (id) => pipelines().find((p) => p.id === id) || null
+export const notebookPipeline = () => pipelines().find((p) => p.kind === 'notebook') || null
+
+/** Von Hand ausgeschaltet: Titel und KI zählen nicht mehr. */
+export const isPipelineOff = (entry) => entry.pipelineOff === true || entry.notebook === false
+
+/** Von Hand entschieden (an oder aus) – dann fragt der HUB die KI nicht mehr. */
+export const isPipelineManual = (entry) => isPipelineOff(entry) || entry.pipelineBy === 'me' || entry.notebook === true
+
+/** Pipeline eines Eintrags – null, wenn keine oder sie in den Einstellungen entfernt wurde. */
+function pipelineOfEntry (entry) {
+  if (!entry?.checklist) return null
+  return pipelineDef(entry.pipeline || NOTEBOOK_PIPELINE_ID)
+}
+
+export const pipelineOf = (key) => pipelineOfEntry(entryOf(key))
+
 /** Kurzform für Liste, Desktop und KI: „3/7 · als Nächstes: Notebook angekommen“. */
 export function checklistSummary (key) {
-  return summaryOf(entryOf(key).checklist)
+  return summaryOf(entryOf(key))
 }
 
-function summaryOf (checklist) {
-  const done = NOTEBOOK_STEPS.filter((s) => checklist?.[s.id]?.done).length
-  const next = NOTEBOOK_STEPS.find((s) => !checklist?.[s.id]?.done)
-  return `${done}/${NOTEBOOK_STEPS.length} · ${next ? `als Nächstes: ${next.label}` : 'alles erledigt'}`
+function summaryOf (entry) {
+  const steps = pipelineOfEntry(entry)?.steps || []
+  const list = entry.checklist || {}
+  const done = steps.filter((s) => list[s.id]?.done).length
+  const next = steps.find((s) => !list[s.id]?.done)
+  return `${done}/${steps.length} · ${next ? `als Nächstes: ${next.label}` : 'alles erledigt'}`
 }
 
-/** Die Notebook-Anträge heissen immer gleich. */
-export const isNotebookRequest = (issue) => /\bnew\s+notebook\s+request\b/i.test(issue?.summary || '')
+const squash = (text) => String(text || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('de-CH')
 
-/** Ticket mit Checkliste: dort gibt es keine Notizen. */
-export const hasChecklist = (key) => !!entryOf(key).checklist
+/** Wörter aus „match“: durch Komma, Strichpunkt oder Zeilen getrennt. */
+const matchTerms = (p) => String(p.match || '').split(/[,;\n]/).map(squash).filter(Boolean)
+
+/** Erste Pipeline, deren Wörter im Titel stehen. */
+export function pipelineForTitle (issue) {
+  const title = squash(issue?.summary)
+  if (!title) return null
+  return pipelines().find((p) => matchTerms(p).some((t) => title.includes(t))) || null
+}
+
+/** Notebook-Antrag schon am Titel erkennbar – dann braucht es die KI nicht. */
+export const isNotebookRequest = (issue) => {
+  const nb = notebookPipeline()
+  return !!nb && pipelineForTitle(issue)?.id === nb.id
+}
+
+/** Ticket mit Pipeline: dort gibt es keine Notizen. */
+export const hasChecklist = (key) => !!pipelineOf(key)
 
 /**
- * Notebook-Anträge bekommen ihre Checkliste, sobald sie auftauchen – und keine
- * Notizen: Was schon dastand, fällt weg, neue nimmt der HUB nicht an.
+ * Tickets bekommen ihre Pipeline, sobald sie auftauchen – und keine Notizen:
+ * Was schon dastand, fällt weg, neue nimmt der HUB nicht an.
  */
-export function markNotebookRequests (issues) {
+export function markPipelines (issues) {
   let changed = false
   for (const issue of issues || []) {
     const entry = entryOf(issue.key)
-    // notebook: false – von Hand ausgeschaltet, dann bleibt es aus.
-    if (entry.notebook === false) continue
-    if (!entry.checklist && !isNotebookRequest(issue) && entry.notebookAi !== 'yes') continue
-    if (entry.checklist && !entry.notes?.length) continue
-    state.ticketStatus[issue.key] = { ...entry, checklist: entry.checklist || {}, notes: [] }
+    if (isPipelineOff(entry)) continue
+    const current = pipelineOfEntry(entry)
+    if (current) {
+      if (entry.pipeline === current.id && !entry.notes?.length) continue
+      // Eintrag von vor den Pipelines (nur checklist) oder Notizen von früher: festschreiben.
+      state.ticketStatus[issue.key] = { ...entry, pipeline: current.id, notes: [] }
+    } else {
+      const found = pipelineForTitle(issue) || (entry.notebookAi === 'yes' ? notebookPipeline() : null)
+      if (!found) continue
+      state.ticketStatus[issue.key] = { ...entry, pipeline: found.id, checklist: {}, notes: [] }
+    }
     changed = true
   }
   if (changed) saveTicketStatus()
@@ -173,23 +231,39 @@ export function markNotebookRequests (issues) {
 }
 
 /**
- * Von Hand (Rechtsklick in der Liste): Ticket ist ein Notebook-Antrag oder nicht.
- * Ein: Checkliste, Notizen fallen weg. Aus: Checkliste weg, Titel und KI zählen nicht mehr.
+ * Von Hand (Rechtsklick in der Liste): Ticket bekommt Pipeline id oder keine (null).
+ * Ein: Checkliste, Notizen fallen weg; eine andere Pipeline beginnt leer.
+ * Aus: Checkliste weg, Titel und KI zählen nicht mehr.
  */
-export function setNotebook (key, on) {
-  const entry = entryOf(key)
-  if (on) setEntry(key, { notebook: true, checklist: entry.checklist || {}, notes: [] })
-  else {
-    const { checklist: _gone, ...rest } = entry
-    state.ticketStatus[key] = { ...rest, notebook: false }
-    saveTicketStatus()
+export function setPipeline (key, id) {
+  const { notebook: _old, pipelineOff: _off, ...entry } = entryOf(key)
+  if (id) {
+    const keep = pipelineOfEntry(entry)?.id === id ? entry.checklist : null
+    state.ticketStatus[key] = { ...entry, pipeline: id, pipelineBy: 'me', checklist: keep || {}, notes: [] }
+  } else {
+    const { checklist: _gone, pipeline: _p, pipelineBy: _b, ...rest } = entry
+    state.ticketStatus[key] = { ...rest, pipelineOff: true }
   }
+  saveTicketStatus()
   dataChanged()
 }
 
+/**
+ * Einmalig: Pipelines in die Config. Wer den HUB schon benutzt hat (existing),
+ * behält die bisherige Notebook-Checkliste als Pipeline; neue Installationen
+ * beginnen ohne und legen ihre eigenen an. true, wenn gespeichert werden muss.
+ */
+export function migratePipelines (cfg, existing) {
+  if (!cfg || Array.isArray(cfg.pipelines)) return false
+  cfg.pipelines = existing
+    ? [{ id: NOTEBOOK_PIPELINE_ID, kind: 'notebook', name: 'Notebook-Antrag', match: 'new notebook request', steps: NOTEBOOK_STEPS.map((s) => ({ ...s })) }]
+    : []
+  return true
+}
+
 function copyNewest (entry) {
-  // Mit Checkliste zeigt die Kurzanzeige ihren Stand statt der neuesten Notiz.
-  entry.note = entry.checklist ? summaryOf(entry.checklist) : entry.notes?.at(-1)?.text || ''
+  // Mit Pipeline zeigt die Kurzanzeige ihren Stand statt der neuesten Notiz.
+  entry.note = pipelineOfEntry(entry) ? summaryOf(entry) : entry.notes?.at(-1)?.text || ''
 }
 
 export const entryOf = (key) => state.ticketStatus[key] || { status: null, note: '', notes: [] }
@@ -203,7 +277,9 @@ export function saveTicketStatus () {
       delete value.aiSummary
       delete value.aiSummaryAt
     }
-    if (!value.status && !value.notes?.length && !value.checklist && value.notebook === undefined && !value.notebookAi && !value.aiSummary && !value.read) delete state.ticketStatus[key]
+    if (!value.pipelineBy) delete value.pipelineBy
+    if (!value.pipelineOff) delete value.pipelineOff
+    if (!value.status && !value.notes?.length && !value.checklist && value.notebook === undefined && !value.pipelineOff && !value.notebookAi && !value.aiSummary && !value.read) delete state.ticketStatus[key]
   }
   return guarded('Ticket-Status', () => api.setTicketStatus(state.ticketStatus))
 }

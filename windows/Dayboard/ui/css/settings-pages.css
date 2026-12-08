@@ -63,7 +63,6 @@
 .edit-color::-webkit-color-swatch-wrapper { padding: 0; }
 .edit-color::-webkit-color-swatch { border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 50%; }
 
-
 .edit-btn {
   width: 26px;
   height: 26px;
@@ -184,9 +183,25 @@
     color-mix(in srgb, var(--bg) 85%, #000);
 }
 .sp-glass .sp-card { border-radius: 8px; background: rgba(255, 255, 255, 0.1); border: 0.5px solid rgba(255, 255, 255, 0.2); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25); backdrop-filter: blur(6px); }
-.sp-flat .sp-card { background: transparent; border: 1px solid var(--line); box-shadow: none; border-radius: 3px; }
 .sp-compact { gap: 3px; }
 .sp-compact .sp-card { height: 9px; border-radius: 3px; }
+/* Fluent: Reiter mit Akzentstrich, darunter Zeilen mit feiner Kante, die erste ausgewählt */
+.sp-fluent {
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 8px 9px;
+  background: color-mix(in srgb, var(--bg) 93%, var(--accent));
+}
+.sp-fluent::before { content: ""; flex: none; width: 16px; height: 3px; margin: 0 0 3px 6px; border-radius: 2px; background: var(--accent); }
+.sp-fluent .sp-card {
+  position: relative;
+  height: 12px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
+}
+.sp-fluent .sp-card:first-child { background: color-mix(in srgb, var(--text) 14%, transparent); }
+.sp-fluent .sp-card:first-child::before { content: ""; position: absolute; left: 2px; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--accent); }
 
 /* Vorschau der bewegten Hintergründe (nur Apple Glass) */
 .set-card[hidden], .look-label[hidden] { display: none; }
@@ -292,3 +307,14 @@
 .ai-prompt-text:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
 .ai-prompt .test-row { margin: 10px 14px 14px; }
 .ai-prompt .btn:disabled { opacity: 0.5; cursor: default; }
+
+/* Pipeline: je Pipeline eine Karte mit Name, Titel-Wörtern und ziehbaren Schritten */
+.pipe-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+.pipe-list .set-card { margin: 0; }
+.pipe-head { display: flex; align-items: flex-end; gap: 8px; }
+.pipe-head .pipe-name { flex: 1; min-width: 0; }
+.pipe-head .role-badge, .pipe-head .edit-btn { margin-bottom: 7px; }
+.pipe-steps-label { margin-top: 14px !important; }
+.pipe-steps { margin-bottom: 8px; }
+.pipe-step-no { flex: 0 0 18px; text-align: center; font-size: 11px; font-weight: 650; color: var(--faint); font-variant-numeric: tabular-nums; }
+.pipe-empty { margin: 4px 2px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }

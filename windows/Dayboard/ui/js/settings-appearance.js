@@ -52,7 +52,7 @@ export function renderAppearance () {
     const tile = el('button', `look-tile style-tile${s.id === style ? ' on' : ''}`)
     tile.type = 'button'
     const preview = el('span', `style-preview sp-${s.id}`)
-    for (let i = 0; i < (s.id === 'compact' ? 4 : 2); i++) preview.appendChild(el('span', 'sp-card'))
+    for (let i = 0; i < (s.id === 'compact' ? 4 : s.id === 'fluent' ? 3 : 2); i++) preview.appendChild(el('span', 'sp-card'))
     const text = el('span', 'look-text')
     text.append(el('span', 'look-name', s.label), el('span', 'look-desc', s.desc))
     tile.append(preview, text)

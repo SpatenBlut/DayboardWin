@@ -227,8 +227,5 @@
 [data-style="glass"] .dt-host .dt-tool-btn:hover,
 [data-style="glass"] .dt-host .dt-tool-btn[aria-expanded="true"] { background: rgba(255, 255, 255, 0.1); }
 
-[data-style="flat"] .dt-host > .ai-chat.in-desktop > .ac-list { background: transparent; }
-[data-style="flat"] .dt-host .dt-sort { background: none; }
-
 /* Langer Platzhalter im schmalen Fenster: eine Zeile mit „…“ statt mitten in der zweiten abgeschnitten. */
 .dt-host .ac-composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

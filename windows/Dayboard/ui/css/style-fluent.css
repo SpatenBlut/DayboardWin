@@ -1,0 +1,637 @@
+/* ---- Fluent: Formensprache wie Windows 11.
+   Ruhige, deckende Flächen in Schichten („Mica“ aus den Theme-Farben, keine
+   Durchsicht), feine 1px-Kanten mit etwas hellerer Oberkante statt weicher
+   Schatten. Schatten nur bei Schwebendem (Menüs, Dialoge, aktives Fenster).
+   Kleine, einheitliche Rundungen: 4px für Bedienelemente und Zeilen, 8px für
+   Karten und Fenster. Auswahl zeigt ein kurzer Akzentstrich – senkrecht links
+   in Listen, waagrecht unter dem aktiven Reiter – statt gefüllter Kapseln.
+   Bewegung kurz und ohne Nachfedern. Nur Regeln mit [data-style="fluent"]. */
+
+:root[data-style="fluent"] {
+  --gap: 10px;
+  --radius: 8px;
+  --dw-radius: 8px;
+  --dw-ctl-radius: 4px;
+  --dw-desk-radius: 8px;
+  /* Kein Nachfedern: alle Animationen mit --spring laufen ruhig aus. */
+  --spring: cubic-bezier(0.1, 0.9, 0.2, 1);
+
+  --f-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --f-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --f-r: 4px; /* Bedienelemente, Zeilen, Chips */
+  --f-r-card: 8px; /* Karten, Fenster, Menüs, Dialoge */
+
+  /* Kanten: aus der Textfarbe, damit sie auf jedem Theme gleich fein wirken */
+  --f-stroke: color-mix(in srgb, var(--text) 8%, transparent);
+  --f-stroke-strong: color-mix(in srgb, var(--text) 13%, transparent);
+  --f-input-bottom: color-mix(in srgb, var(--text) 38%, transparent);
+  --f-hi: inset 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent);
+
+  /* Flächen in Schichten: Grund (Mica) → Karte → Karte in der Karte */
+  --f-layer: color-mix(in srgb, var(--panel) 88%, var(--panel-2));
+  --f-layer-2: color-mix(in srgb, var(--panel-2) 60%, var(--panel));
+  --f-flyout: color-mix(in srgb, var(--panel-2) 74%, var(--bg));
+  --f-band: color-mix(in srgb, var(--bg) 40%, transparent);
+
+  /* Füllungen für Bedienelemente und Zeilen */
+  --f-fill: color-mix(in srgb, var(--text) 6%, transparent);
+  --f-fill-hover: color-mix(in srgb, var(--text) 9%, transparent);
+  --f-fill-press: color-mix(in srgb, var(--text) 4%, transparent);
+  --f-subtle: color-mix(in srgb, var(--text) 5%, transparent);
+  --f-selected: color-mix(in srgb, color-mix(in srgb, var(--accent) 30%, var(--text)) 9%, transparent);
+
+  --f-shadow-flyout: 0 8px 16px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.18);
+  --f-shadow-dialog: 0 32px 64px rgba(0, 0, 0, 0.42), 0 2px 21px rgba(0, 0, 0, 0.3);
+
+  /* Abgeleitete Werte der Grundlage auf die Fluent-Sprache umstellen */
+  --shadow: var(--f-hi);
+  --shadow-lift: var(--f-shadow-flyout);
+  --pop-bg: var(--f-flyout);
+  --hover: var(--f-fill-hover);
+  --raised: var(--f-layer-2);
+}
+
+/* Grund wie Mica: deckend, kaum merklich im Akzent getönt, ohne Leuchtflecken */
+[data-style="fluent"] body {
+  font-family: var(--f-font);
+  background:
+    linear-gradient(165deg,
+      color-mix(in srgb, var(--bg) 93%, var(--accent)),
+      var(--bg) 45%,
+      color-mix(in srgb, var(--bg) 96%, var(--accent-2)));
+}
+
+/* ---- Schrift: Überschriften in „Display“, Zahlen in gleich breiten Ziffern */
+
+[data-style="fluent"] :is(.hub-hello h1, .hub-tile-text h3, .modal-head h2, .modal.welcome h2, .modal.confirm h2,
+  .page-head h3, .tt-detail-head h2, .cal-title, .ac-hero-value, .hub-stat strong, .dw-empty strong,
+  .tb-start-head strong, .ac-text h3, .about-text strong) {
+  font-family: var(--f-font-display);
+  font-weight: 600;
+}
+[data-style="fluent"] .hub-hello h1 { letter-spacing: -0.2px; }
+[data-style="fluent"] .page-head h3 { font-size: 18px; letter-spacing: 0; }
+[data-style="fluent"] .tt-detail-head h2 { font-size: 17px; letter-spacing: 0; }
+
+[data-style="fluent"] :is(.key, .tt-key, .dw-key, .b-key, .b-time, .ac-chat-meta, .cal-day-head b, .cal-gutter span,
+  .dwm-badge, .dwt-time, .tb-clock, .hub-stat strong, .ac-hero-value, .ac-stat strong, .dwx-count, .dwx-chip b,
+  .bell-badge, .synced, .pipe-step-no, .tt-created, .tt-updated, .dw-meeting-time, .tt-check-when, .ac-usage, .ac-chip) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kleine Überschriften wie in Windows: normal geschrieben statt in Versalien */
+[data-style="fluent"] :is(.tt-th, .tt-meta-label, .tt-section h3, .td-card > h3, .look-label, .menu-head,
+  .settings-nav-group, .sm-label, .dw-day, .ac-card h3) {
+  text-transform: none;
+  letter-spacing: 0;
+}
+[data-style="fluent"] :is(.tt-section h3, .td-card > h3, .ac-card h3, .look-label) { color: var(--text); font-size: 12.5px; font-weight: 600; }
+[data-style="fluent"] :is(.menu-head, .settings-nav-group, .sm-label, .dw-day) { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+[data-style="fluent"] .tt-meta-label { color: var(--muted); font-size: 11.5px; font-weight: 400; }
+
+/* Fokus wie in Windows: heller Rahmen nur bei Tastaturbedienung */
+[data-style="fluent"] :is(.btn, .icon-btn, button.hub-tile, .tasks-tile.clickable, .look-tile, .settings-nav button,
+  .hub-tabs button, .tt-modes button, .ai-tabs button):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* ---- Titelleiste */
+
+[data-style="fluent"] .brand-mark,
+[data-style="fluent"] .about .brand-icon,
+[data-style="fluent"] .modal.welcome svg { filter: none; }
+[data-style="fluent"] button.brand { border-radius: var(--f-r); }
+:root[data-style="fluent"]:not([data-view="hub"]) button.brand:hover { background: var(--f-subtle); }
+[data-style="fluent"] .crumb-title { font-weight: 600; }
+
+[data-style="fluent"] .icon-btn { border-radius: var(--f-r); }
+[data-style="fluent"] .icon-btn:hover,
+[data-style="fluent"] .icon-btn.active { background: var(--f-fill); }
+[data-style="fluent"] .icon-btn:active { transform: none; background: var(--f-fill-press); }
+
+/* ---- Reiter und Umschalter: Text, darunter ein kurzer Akzentstrich, der gleitet */
+
+[data-style="fluent"] .hub-tabs,
+[data-style="fluent"] .tt-modes,
+[data-style="fluent"] .ai-tabs {
+  gap: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-style="fluent"] .hub-tabs button,
+[data-style="fluent"] .tt-modes button,
+[data-style="fluent"] .ai-tabs button {
+  padding: 6px 12px 8px;
+  border-radius: var(--f-r);
+  color: var(--muted);
+  transition: background 0.1s, color 0.1s;
+}
+[data-style="fluent"] .hub-tabs button:hover,
+[data-style="fluent"] .tt-modes button:hover,
+[data-style="fluent"] .ai-tabs button:hover { background: var(--f-subtle); color: var(--text); }
+[data-style="fluent"] .hub-tabs button.active,
+[data-style="fluent"] .tt-modes button.active,
+[data-style="fluent"] .ai-tabs button.active { color: var(--text); font-weight: 600; }
+
+[data-style="fluent"] .seg-pill {
+  top: auto;
+  bottom: 1px;
+  height: 3px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  transition: transform 0.25s var(--spring), width 0.25s var(--spring), opacity 0.15s;
+}
+[data-style="fluent"] .seg-pill::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 16px;
+  height: 3px;
+  margin-left: -8px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* Kleine Umschalter ohne gleitende Kapsel (Desktop-Fenster, Kalender) */
+[data-style="fluent"] .dwx-seg,
+[data-style="fluent"] .cal-days { gap: 2px; padding: 0; border-radius: 0; background: none; }
+[data-style="fluent"] .dwx-seg button,
+[data-style="fluent"] .cal-days button { position: relative; border-radius: var(--f-r); }
+[data-style="fluent"] .dwx-seg button { height: 28px; padding-bottom: 3px; }
+[data-style="fluent"] .cal-days button { padding: 3px 9px 7px; }
+[data-style="fluent"] .dwx-seg button:hover,
+[data-style="fluent"] .cal-days button:hover { background: var(--f-subtle); color: var(--text); }
+[data-style="fluent"] .dwx-seg button.active,
+[data-style="fluent"] .cal-days button.active { background: none; color: var(--text); }
+[data-style="fluent"] .dwx-seg button.active::after,
+[data-style="fluent"] .cal-days button.active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 14px;
+  height: 3px;
+  margin-left: -7px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* ---- Karten: Schicht über dem Grund, feine Kante, helle Oberkante, kein Schlagschatten */
+
+[data-style="fluent"] :is(.hub-tile, .hub-card, .tt-list, .tt-detail, .ac-list, .ac-main, .ac-side) {
+  background: var(--f-layer);
+  border: 1px solid var(--f-stroke);
+  border-radius: var(--f-r-card);
+  box-shadow: var(--f-hi);
+}
+
+/* Karten in Karten: eine Stufe heller */
+[data-style="fluent"] :is(.set-card, .td-card, .tt-comment, .tt-approval-card, .ac-card, .ta-proposal) {
+  background: var(--f-layer-2);
+  border: 1px solid var(--f-stroke);
+  border-radius: var(--f-r-card);
+  box-shadow: var(--f-hi);
+}
+[data-style="fluent"] .tt-comment.mine { background: color-mix(in srgb, var(--accent) 10%, var(--f-layer-2)); }
+[data-style="fluent"] .tt-comment.internal { border-color: color-mix(in srgb, var(--amber) 40%, transparent); }
+[data-style="fluent"] .ta-proposal { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+[data-style="fluent"] .ta-proposal.danger { border-color: color-mix(in srgb, var(--red) 55%, transparent); }
+[data-style="fluent"] .ta-proposal.settled { border-color: var(--f-stroke); }
+
+/* ---- HUB */
+
+[data-style="fluent"] .hub-grid { grid-auto-rows: 148px; }
+[data-style="fluent"] .hub-tile { padding: 16px 18px; transition: background 0.12s, border-color 0.12s; }
+[data-style="fluent"] .hub-tile.size-large { padding: 22px 24px; }
+[data-style="fluent"] .hub-tile.size-small:not(.more) { padding: 14px 16px; }
+[data-style="fluent"] .hub-tile-head svg { filter: none; }
+[data-style="fluent"] button.hub-tile:hover,
+[data-style="fluent"] .tasks-tile.clickable:hover {
+  transform: none;
+  background: color-mix(in srgb, var(--f-layer) 95%, var(--text));
+  border-color: var(--f-stroke-strong);
+  box-shadow: var(--f-hi);
+}
+[data-style="fluent"] button.hub-tile:active { transform: none; background: var(--f-layer); }
+[data-style="fluent"] .hub-tile.more { background: none; border: 1px dashed var(--f-stroke-strong); box-shadow: none; }
+[data-style="fluent"] .hub-open { transition: opacity 0.12s; transform: none; }
+
+[data-style="fluent"] .hub-stat {
+  padding: 7px 12px;
+  border-radius: var(--f-r);
+  background: var(--f-fill-press);
+  box-shadow: inset 0 0 0 1px var(--f-stroke);
+}
+[data-style="fluent"] .hub-stat strong { font-size: 19px; }
+[data-style="fluent"] .report-oldest { border-radius: var(--f-r); background: var(--f-fill); box-shadow: inset 0 0 0 1px var(--f-stroke); }
+[data-style="fluent"] .report-oldest:hover { background: var(--f-fill-hover); }
+
+[data-style="fluent"] .tile-sizes { border-radius: 6px; }
+[data-style="fluent"] .tile-sizes button { border-radius: var(--f-r); }
+
+/* ---- Knöpfe */
+
+[data-style="fluent"] .btn {
+  border-radius: var(--f-r);
+  padding: 6px 14px;
+  transition: background 0.1s, border-color 0.1s, color 0.1s;
+}
+[data-style="fluent"] .btn:active { transform: none; }
+/* Akzent: deckend, unten eine dunklere Kante wie bei Windows */
+[data-style="fluent"] .btn-primary {
+  background: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 86%, #fff);
+  border-bottom-color: color-mix(in srgb, var(--accent) 62%, #000);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: none;
+}
+[data-style="fluent"] .btn-primary:hover { filter: none; background: color-mix(in srgb, var(--accent) 90%, #fff); }
+[data-style="fluent"] .btn-primary:active { background: color-mix(in srgb, var(--accent) 82%, var(--bg)); border-color: transparent; }
+/* Zweitrangig: leichte Füllung mit Kante */
+[data-style="fluent"] .btn-ghost,
+[data-style="fluent"] .add-btn,
+[data-style="fluent"] .cal-today,
+[data-style="fluent"] .dt-sort,
+[data-style="fluent"] .tb-start-act,
+[data-style="fluent"] .ac-attach-btn {
+  background: var(--f-fill);
+  border: 1px solid var(--f-stroke);
+  border-radius: var(--f-r);
+  color: var(--text);
+  box-shadow: var(--f-hi);
+}
+[data-style="fluent"] .add-btn { color: var(--accent); }
+[data-style="fluent"] :is(.btn-ghost, .add-btn, .cal-today, .dt-sort, .ac-attach-btn):hover,
+[data-style="fluent"] .tb-start-act:hover:not(:disabled) { background: var(--f-fill-hover); border-color: var(--f-stroke); color: var(--text); }
+[data-style="fluent"] .add-btn:hover { color: var(--accent); }
+[data-style="fluent"] :is(.btn-ghost, .add-btn, .cal-today, .dt-sort, .ac-attach-btn):active { background: var(--f-fill-press); color: var(--muted); }
+[data-style="fluent"] .dt-sort.active { border-color: color-mix(in srgb, var(--accent) 45%, var(--f-stroke)); }
+[data-style="fluent"] .tb-start-act.on { background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--text); }
+[data-style="fluent"] .btn-stop { border-radius: var(--f-r); }
+/* An den Kunden bleibt grün – was nach aussen geht, soll auffallen */
+[data-style="fluent"] .tt-send-public { background: var(--green); border-color: color-mix(in srgb, var(--green) 86%, #fff); border-bottom-color: color-mix(in srgb, var(--green) 62%, #000); color: #06140d; box-shadow: none; }
+[data-style="fluent"] .tt-send-public:hover { background: color-mix(in srgb, var(--green) 90%, #fff); }
+
+/* ---- Eingabefelder: feine Kante, unten heller; beim Tippen ein Akzentstrich unten */
+
+[data-style="fluent"] :is(.field input, .field textarea, .tt-search, .tt-note-input, .tt-composer textarea,
+  .ac-composer textarea, .ta-proposal textarea, .ta-bridge textarea, .dw-todo-add input, .dwx-search,
+  .status-note, .modal.welcome input, .tasks-answer input, .ai-prompt-text, .edit-row input[type="text"]) {
+  border: 1px solid var(--f-stroke);
+  border-bottom-color: var(--f-input-bottom);
+  border-radius: var(--f-r);
+  background-color: var(--f-fill);
+  box-shadow: none;
+  transition: background-color 0.1s, border-color 0.1s;
+}
+[data-style="fluent"] .edit-row input[type="text"] { border-color: transparent; border-bottom-color: var(--f-stroke-strong); background-color: var(--f-fill-press); }
+[data-style="fluent"] :is(.field input, .field textarea, .tt-note-input, .tt-composer textarea, .ac-composer textarea,
+  .ta-proposal textarea, .ta-bridge textarea, .dw-todo-add input, .dwx-search, .status-note, .modal.welcome input,
+  .tasks-answer input, .ai-prompt-text, .edit-row input[type="text"]):hover { background-color: var(--f-fill-hover); }
+[data-style="fluent"] :is(.field input, .field textarea, .tt-note-input, .tt-composer textarea, .ac-composer textarea,
+  .ta-proposal textarea, .ta-bridge textarea, .dw-todo-add input, .dwx-search, .status-note, .modal.welcome input,
+  .tasks-answer input, .ai-prompt-text, .edit-row input[type="text"]):focus,
+[data-style="fluent"] .tt-search:focus-within {
+  border-color: var(--f-stroke);
+  border-bottom-color: var(--accent);
+  background-color: color-mix(in srgb, var(--bg) 70%, transparent);
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+[data-style="fluent"] .field input.invalid { border-bottom-color: var(--red); }
+[data-style="fluent"] .tt-search { height: 32px; }
+
+/* Auswahlfeld (ComboBox): wie ein Knopf */
+[data-style="fluent"] .field .select-btn {
+  border: 1px solid var(--f-stroke);
+  border-radius: var(--f-r);
+  background-color: var(--f-fill);
+  box-shadow: var(--f-hi);
+}
+[data-style="fluent"] .field .select-btn:hover:not(:disabled) { background-color: var(--f-fill-hover); }
+[data-style="fluent"] .field .select-btn:focus-visible,
+[data-style="fluent"] .field .select-btn.active { border-color: var(--f-stroke-strong); background-color: var(--f-fill-press); box-shadow: inset 0 -1px 0 var(--accent); }
+
+/* Schalter wie in Windows 11: aus = Umriss, an = Akzent mit dunklem Knopf */
+[data-style="fluent"] .switch,
+[data-style="fluent"] .ac-switch {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 20px;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--text) 55%, transparent);
+}
+[data-style="fluent"] .switch::after,
+[data-style="fluent"] .ac-switch::after {
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  background: color-mix(in srgb, var(--text) 78%, transparent);
+  box-shadow: none;
+  transition: transform 0.2s var(--spring), background 0.15s;
+}
+[data-style="fluent"] .switch:checked,
+[data-style="fluent"] .ac-think input:checked + .ac-switch { background: var(--accent); border-color: var(--accent); }
+[data-style="fluent"] .switch:checked::after,
+[data-style="fluent"] .ac-think input:checked + .ac-switch::after { background: var(--on-accent); transform: translateX(20px); }
+[data-style="fluent"] .tb-switch { width: 34px; height: 18px; background: transparent; border: 1px solid color-mix(in srgb, var(--text) 55%, transparent); }
+[data-style="fluent"] .tb-switch::after { top: 3px; left: 3px; background: color-mix(in srgb, var(--text) 78%, transparent); }
+[data-style="fluent"] .tb-layout.on .tb-switch { background: var(--accent); border-color: var(--accent); }
+[data-style="fluent"] .tb-layout.on .tb-switch::after { transform: translateX(16px); }
+
+/* ---- Chips und Marken: eckiger statt Kapseln */
+
+[data-style="fluent"] :is(.prio, .own-status, .role-badge, .tt-appr, .tt-pill, .tt-badge, .ai-badge, .ac-chip,
+  .sm-title, .tt-query, .tt-mention, .tt-check-auto, .pn-new, .ai-chip, .ac-path, .dwm-badge, .ta-source) {
+  border-radius: var(--f-r);
+}
+[data-style="fluent"] .tt-appr { padding: 0 7px; }
+[data-style="fluent"] .tt-row.is-unread .tt-unread-dot { box-shadow: none; }
+
+/* ---- Menüs und schwebende Flächen */
+
+[data-style="fluent"] .popover,
+[data-style="fluent"] .update-toast,
+[data-style="fluent"] .tt-mention-list,
+[data-style="fluent"] .ac-slash,
+[data-style="fluent"] .ac-attach-menu {
+  background: var(--f-flyout);
+  border: 1px solid var(--f-stroke-strong);
+  border-radius: var(--f-r-card);
+  box-shadow: var(--f-shadow-flyout);
+}
+[data-style="fluent"] .popover { padding: 4px; }
+[data-style="fluent"] .popover.tile-picker { background: var(--f-flyout); }
+[data-style="fluent"] .status-pop { padding: 14px; background: var(--f-flyout); }
+[data-style="fluent"] .bell-pop { padding: 0; }
+
+[data-style="fluent"] :is(.menu-item, .tt-mention-item, .ac-slash-item, .ac-attach-item, .bell-item) { border-radius: var(--f-r); }
+[data-style="fluent"] .menu-item { padding: 6px 10px; }
+[data-style="fluent"] .menu-item:hover:not(:disabled),
+[data-style="fluent"] .select-pop .menu-item:focus-visible,
+[data-style="fluent"] .refresh-pop .menu-item:focus-visible,
+[data-style="fluent"] .bell-item:hover { background: var(--f-subtle); }
+[data-style="fluent"] .menu-sep { margin: 4px -4px; background: var(--f-stroke); }
+[data-style="fluent"] .bell-head,
+[data-style="fluent"] .sm-foot { border-color: var(--f-stroke); }
+/* Ungelesen: Akzentstrich links wie eine Auswahl */
+[data-style="fluent"] .bell-item { position: relative; }
+[data-style="fluent"] .bell-item.unread { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+[data-style="fluent"] .bell-item.unread::before { content: ""; position: absolute; left: 1px; top: 50%; width: 3px; height: 16px; margin-top: -8px; border-radius: 2px; background: var(--accent); }
+
+[data-style="fluent"] .sm-status { border-radius: var(--f-r); border-color: var(--f-stroke); background: var(--f-fill); }
+[data-style="fluent"] .sm-status:hover { background: color-mix(in srgb, var(--st-color) 8%, var(--f-fill)); }
+[data-style="fluent"] .sm-status:active { transform: none; }
+[data-style="fluent"] .sm-status.on { border-color: var(--st-color); background: color-mix(in srgb, var(--st-color) 14%, transparent); }
+[data-style="fluent"] .sm-status .swatch { box-shadow: none; }
+
+/* Dialoge: deckend, Fussleiste als dunkleres Band wie bei Windows */
+[data-style="fluent"] .overlay { background: rgba(0, 0, 0, 0.45); backdrop-filter: none; }
+[data-style="fluent"] .modal {
+  background: var(--f-flyout);
+  border: 1px solid var(--f-stroke-strong);
+  border-radius: var(--f-r-card);
+  box-shadow: var(--f-shadow-dialog);
+}
+[data-style="fluent"] .modal-head { border-bottom-color: var(--f-stroke); }
+[data-style="fluent"] .modal-foot { border-top-color: var(--f-stroke); background: var(--f-band); }
+
+/* Vice: hinter den Flächen liegen Bilder – Schwebendes dort als Acryl, damit es lesbar bleibt */
+:root[data-theme="vice"][data-style="fluent"] :is(.popover, .update-toast, .tt-mention-list, .ac-slash, .ac-attach-menu, .modal, .tb-tip, .fx-panel) {
+  backdrop-filter: blur(30px) saturate(140%);
+}
+/* Karten und Fenster dort leicht verwischt (wie die Einstellungen), damit Chips und Zahlen lesbar bleiben */
+:root[data-theme="vice"][data-style="fluent"] :is(.hub-tile, .dw),
+:root[data-theme="vice"][data-style="fluent"] .tickets-tool:not(.in-desktop) :is(.tt-list, .tt-detail),
+:root[data-theme="vice"][data-style="fluent"] .ai-chat:not(.in-desktop) > :is(.ac-list, .ac-main, .ac-side) {
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+
+/* ---- Einstellungen */
+
+[data-style="fluent"] .settings-nav { gap: 2px; border-right-color: var(--f-stroke); background: transparent; }
+[data-style="fluent"] .settings-nav button { position: relative; padding: 7px 10px; border-radius: var(--f-r); transition: background 0.1s, color 0.1s; }
+[data-style="fluent"] .settings-nav button:hover { background: var(--f-subtle); }
+[data-style="fluent"] .settings-nav button.active { background: var(--f-selected); color: var(--text); }
+[data-style="fluent"] .settings-nav button.active::before,
+[data-style="fluent"] .ac-chat.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+[data-style="fluent"] .settings-nav button.dirty::after { box-shadow: none; }
+
+[data-style="fluent"] .look-tile { border-color: var(--f-stroke); border-radius: var(--f-r-card); background: var(--f-fill); box-shadow: var(--f-hi); }
+[data-style="fluent"] .look-tile:hover { border-color: var(--f-stroke-strong); background: var(--f-fill-hover); }
+[data-style="fluent"] .look-tile:active { transform: none; background: var(--f-fill-press); }
+[data-style="fluent"] .look-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+[data-style="fluent"] .theme-preview,
+[data-style="fluent"] .style-preview { border-radius: var(--f-r); }
+
+[data-style="fluent"] .edit-row { border-radius: var(--f-r); border-color: var(--f-stroke); background: var(--f-fill); }
+[data-style="fluent"] .edit-row:hover { border-color: var(--f-stroke-strong); }
+[data-style="fluent"] .edit-row.dragging { box-shadow: var(--f-shadow-flyout); }
+[data-style="fluent"] .edit-btn { border-radius: var(--f-r); }
+[data-style="fluent"] .edit-btn:hover { background: var(--f-fill-hover); }
+[data-style="fluent"] :is(.ai-model, .ai-hit, .ai-strata-cmd) { border-radius: var(--f-r); border-color: var(--f-stroke); background: var(--f-fill); }
+[data-style="fluent"] .ai-model.active,
+[data-style="fluent"] .ai-hit.open { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+[data-style="fluent"] .ai-dot.on,
+[data-style="fluent"] .ac-dot.on { box-shadow: none; }
+[data-style="fluent"] .ai-progress,
+[data-style="fluent"] .ai-progress > span { border-radius: 2px; }
+[data-style="fluent"] .ai-progress { height: 4px; }
+
+/* ---- Tickets */
+
+[data-style="fluent"] .tt-head { min-height: 32px; background: transparent; border-bottom-color: var(--f-stroke); }
+[data-style="fluent"] .tt-th { color: var(--muted); font-size: 12px; font-weight: 500; }
+[data-style="fluent"] button.tt-th:hover,
+[data-style="fluent"] .tt-th.sorted { color: var(--text); }
+[data-style="fluent"] .tt-row:not(.tt-head) { min-height: 32px; padding: 2px 10px; border-radius: var(--f-r); transition: background 0.1s; }
+[data-style="fluent"] .tt-row:not(.tt-head):hover { background: var(--f-subtle); }
+[data-style="fluent"] .tt-row.selected { background: var(--f-selected); }
+[data-style="fluent"] .tt-row.selected::before { left: 1px; top: 50%; bottom: auto; height: 16px; margin-top: -8px; }
+[data-style="fluent"] .tt-row + .tt-row:not(.selected):not(:hover) { box-shadow: 0 -1px 0 color-mix(in srgb, var(--text) 5%, transparent); }
+[data-style="fluent"] .tt-rows > .tt-row:first-child:not(.selected):not(:hover) { box-shadow: none; }
+
+[data-style="fluent"] .tt-detail-head { border-bottom-color: var(--f-stroke); }
+[data-style="fluent"] .tt-composer { border-top-color: var(--f-stroke); background: var(--f-band); }
+[data-style="fluent"] .td-main .tt-history { border-top-color: var(--f-stroke); }
+[data-style="fluent"] :is(.tt-thumb, .tt-file) { border-color: var(--f-stroke); border-radius: var(--f-r); background: var(--f-fill); }
+[data-style="fluent"] .tt-thumb img { border-radius: 2px; }
+[data-style="fluent"] .tt-inline-img img { border-radius: var(--f-r); }
+[data-style="fluent"] .tt-note-item { border-radius: var(--f-r); background: var(--f-fill); }
+[data-style="fluent"] .tt-check { border-radius: var(--f-r); }
+[data-style="fluent"] .tt-check:hover { background: var(--f-subtle); }
+[data-style="fluent"] .tt-lightbox img { border-radius: var(--f-r-card); }
+
+/* Schmales Fenster: das Ticket schwebt über der Liste – deckend (bei Vice sind
+   die Flächen sonst halb durchsichtig und die Liste scheint durch den Text). */
+@media (max-width: 1100px) {
+  [data-style="fluent"] .tt-detail {
+    background-color: var(--bg);
+    background-image: linear-gradient(var(--f-layer), var(--f-layer));
+    box-shadow: var(--f-shadow-flyout);
+  }
+}
+@container dt-host (max-width: 899px) {
+  [data-style="fluent"] .dt-host > .tickets-tool.in-desktop .tt-detail {
+    background-color: var(--bg);
+    background-image: linear-gradient(var(--f-flyout), var(--f-flyout));
+  }
+}
+
+/* ---- KI-Chat und Ticket-KI */
+
+[data-style="fluent"] .ac-bar,
+[data-style="fluent"] .ta-attached,
+[data-style="fluent"] .ta-bridge { border-color: var(--f-stroke); }
+[data-style="fluent"] .ac-chat { position: relative; border-radius: var(--f-r); }
+[data-style="fluent"] .ac-chat:hover,
+[data-style="fluent"] .ac-chat:focus-visible { background: var(--f-subtle); }
+[data-style="fluent"] .ac-chat.active { background: var(--f-selected); }
+[data-style="fluent"] .ac-chat-remove,
+[data-style="fluent"] .ac-copy,
+[data-style="fluent"] .ac-queued-remove,
+[data-style="fluent"] .ac-side-toggle { border-radius: var(--f-r); }
+[data-style="fluent"] .ac-side-toggle:hover,
+[data-style="fluent"] .ac-copy:hover { background: var(--f-subtle); }
+[data-style="fluent"] .ac-bubble {
+  border-radius: 8px 8px 2px 8px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--f-layer-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+[data-style="fluent"] .ac-composer { border-top-color: var(--f-stroke); background: var(--f-band); }
+[data-style="fluent"] .ac-code { border-radius: var(--f-r); border-color: var(--f-stroke); }
+[data-style="fluent"] .ac-code-head { border-bottom-color: var(--f-stroke); }
+[data-style="fluent"] .ac-text code { border-radius: 3px; }
+[data-style="fluent"] .ac-error,
+[data-style="fluent"] .ac-queued,
+[data-style="fluent"] .ac-attachment { border-radius: var(--f-r); }
+[data-style="fluent"] .ac-meter { height: 4px; border-radius: 2px; }
+[data-style="fluent"] .ac-images img { border-radius: var(--f-r-card); }
+
+/* ---- Desktop */
+
+[data-style="fluent"] .hub-desktop {
+  background: color-mix(in srgb, var(--bg-2) 55%, transparent);
+  box-shadow: inset 0 0 0 1px var(--f-stroke);
+}
+[data-style="fluent"] .dw {
+  background: color-mix(in srgb, var(--panel) 90%, var(--panel-2));
+  border-color: var(--f-stroke-strong);
+  box-shadow: var(--f-hi);
+}
+[data-style="fluent"] .dw.active {
+  border-color: color-mix(in srgb, var(--text) 17%, transparent);
+  box-shadow: var(--f-hi), 0 8px 16px rgba(0, 0, 0, 0.26), 0 2px 4px rgba(0, 0, 0, 0.16);
+}
+[data-style="fluent"] .dw.max,
+[data-style="fluent"] .dw.max.active { border-color: transparent; box-shadow: none; }
+[data-style="fluent"] .dw.dragging,
+[data-style="fluent"] .dw.swap-drag { box-shadow: 0 14px 28px rgba(0, 0, 0, 0.34), 0 2px 6px rgba(0, 0, 0, 0.2); }
+[data-style="fluent"] .dw-head,
+[data-style="fluent"] .dw.active .dw-head { background: transparent; border-bottom-color: var(--f-stroke); }
+[data-style="fluent"] .dw-title { font-size: 12px; font-weight: 500; }
+[data-style="fluent"] .dw-ctl:hover,
+[data-style="fluent"] .dw-ctl.active { background: var(--f-fill-hover); }
+[data-style="fluent"] .dw-ctl:active { transform: none; background: var(--f-fill-press); }
+[data-style="fluent"] .dw-ctl-close:hover { background: #c42b1c; color: #fff; }
+[data-style="fluent"] .dw-ghost { border-width: 1px; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: none; }
+[data-style="fluent"] .dw-btn,
+[data-style="fluent"] .dt-tool-btn,
+[data-style="fluent"] .snap-btn { border-radius: var(--f-r); }
+[data-style="fluent"] .dw-btn:hover,
+[data-style="fluent"] .dt-tool-btn:hover,
+[data-style="fluent"] .dt-tool-btn[aria-expanded="true"] { background: var(--f-fill-hover); }
+[data-style="fluent"] .dw-empty-app { border-radius: var(--f-r-card); }
+[data-style="fluent"] .dw-empty-app:hover,
+[data-style="fluent"] .dw-empty-app:focus-visible { background: var(--f-subtle); }
+[data-style="fluent"] .dw-empty-app:hover .dw-empty-icon { transform: none; }
+
+/* Zeilen in den Fenstern */
+[data-style="fluent"] .dw-body :is(.dw-ticket, .dw-todo, .dw-meeting) { border-radius: var(--f-r); background: var(--f-fill); }
+[data-style="fluent"] .dw-ticket { border-color: var(--f-stroke); }
+[data-style="fluent"] .dw-ticket:hover { border-color: var(--f-stroke-strong); background: var(--f-fill-hover); }
+[data-style="fluent"] .dw-body .dw-meeting.dwm.now { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+[data-style="fluent"] .dwx-bar { border-bottom-color: var(--f-stroke); }
+[data-style="fluent"] :is(.dwx-pill, .dwx-chip, .dwx-icon) {
+  border-color: var(--f-stroke);
+  border-radius: var(--f-r);
+  background: var(--f-fill);
+  box-shadow: var(--f-hi);
+}
+[data-style="fluent"] :is(.dwx-pill, .dwx-chip, .dwx-icon):hover { border-color: var(--f-stroke); background: var(--f-fill-hover); }
+[data-style="fluent"] .dwx-pill.active { border-color: color-mix(in srgb, var(--accent) 55%, var(--f-stroke)); }
+[data-style="fluent"] .dwx-icon[aria-pressed="true"],
+[data-style="fluent"] .dwx-chip[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+[data-style="fluent"] .dwx-chip b { border-radius: 999px; }
+[data-style="fluent"] .dw-body .dwx-search { border-radius: var(--f-r); }
+
+/* Kalender */
+[data-style="fluent"] .cal-bar,
+[data-style="fluent"] .cal-head,
+[data-style="fluent"] .cal-allday { border-color: var(--f-stroke); }
+[data-style="fluent"] .dw-body .cal-today { border-radius: var(--f-r); }
+[data-style="fluent"] .cal-day-head b { font-family: var(--f-font-display); }
+[data-style="fluent"] .cal-event { border-radius: var(--f-r); }
+[data-style="fluent"] .cal-now::before { width: 8px; height: 8px; top: -3px; }
+
+/* Taskleiste: deckend wie Mica, feine Oberkante */
+[data-style="fluent"] .tb-bar {
+  background: color-mix(in srgb, var(--bg) 62%, var(--panel));
+  backdrop-filter: none;
+  border-top-color: var(--f-stroke);
+  box-shadow: var(--f-hi);
+}
+:root[data-theme="vice"][data-style="fluent"] .tb-bar { backdrop-filter: blur(28px) saturate(150%); }
+[data-style="fluent"] :is(.tb-start, .tb-app, .tb-layout, .tb-tray-btn, .tb-clock, .tb-start-app) { border-radius: var(--f-r); }
+[data-style="fluent"] :is(.tb-start, .tb-app, .tb-layout, .tb-tray-btn, .tb-clock, .tb-peek):hover,
+[data-style="fluent"] .tb-start.active,
+[data-style="fluent"] .tb-start-app:hover,
+[data-style="fluent"] .tb-start-app:focus-visible { background: var(--f-fill); }
+[data-style="fluent"] .tb-app.active { background: var(--f-fill-hover); }
+[data-style="fluent"] .tb-start:hover svg { transform: none; }
+[data-style="fluent"] .tb-peek { border-left-color: var(--f-stroke); }
+[data-style="fluent"] .tb-tip {
+  border-color: var(--f-stroke-strong);
+  border-radius: var(--f-r);
+  background: var(--f-flyout);
+  box-shadow: var(--f-shadow-flyout);
+}
+[data-style="fluent"] .popover.tb-start-pop { border-radius: var(--f-r-card); }
+[data-style="fluent"] .tb-start-foot { border-top-color: var(--f-stroke); background: var(--f-band); }
+
+/* Fensterwechsel */
+[data-style="fluent"] .fx-switch { backdrop-filter: none; }
+[data-style="fluent"] .fx-panel { border-color: var(--f-stroke-strong); border-radius: var(--f-r-card); background: var(--f-flyout); box-shadow: var(--f-shadow-dialog); }
+[data-style="fluent"] .fx-card { border-radius: var(--f-r-card); background: var(--f-fill); }
+[data-style="fluent"] .fx-card:hover { background: var(--f-fill-hover); }
+[data-style="fluent"] .fx-card.sel { transform: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+[data-style="fluent"] .fx-thumb { border-radius: var(--f-r); }
+
+/* Werkzeuge im Desktop-Fenster: Chatliste etwas abgesetzt */
+[data-style="fluent"] .dt-host > .ai-chat.in-desktop > .ac-list { background: var(--f-band); }
+
+/* ---- Scrollbalken: schmaler Strich, beim Zeigen etwas breiter */
+
+[data-style="fluent"] ::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text) 24%, transparent);
+  border-width: 3.5px;
+  border-radius: 999px;
+}
+[data-style="fluent"] ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--text) 42%, transparent); border-width: 2.5px; }

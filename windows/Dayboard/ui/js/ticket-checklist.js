@@ -1,13 +1,14 @@
-// Checkliste für „New notebook request“: statt Notizen die festen Schritte vom
-// Lifecycle bis zur Rückgabe des alten Geräts. Die ersten Schritte erkennt der HUB
-// selbst aus dem Ticket (Freigabe, Kommentare); was ich von Hand setze, gilt
-// immer vor dem Erkannten. Gespeichert nur lokal (ticket-status.json, checklist).
+// Checkliste einer Pipeline (Einstellungen → Pipeline): statt Notizen die festen
+// Schritte, die ich für diese Art Ticket abarbeite. Bei der Notebook-Pipeline
+// (kind notebook, von vor den eigenen Pipelines) erkennt der HUB die ersten
+// Schritte selbst aus dem Ticket (Freigabe, Kommentare); was ich von Hand setze,
+// gilt immer vor dem Erkannten. Gespeichert nur lokal (ticket-status.json, checklist).
 
 import { api } from './api.js'
-import { state, entryOf, setEntry, saveTicketStatus, dataChanged, NOTEBOOK_STEPS, checklistSummary, isNotebookRequest, hasChecklist, markNotebookRequests } from './state.js'
+import { state, entryOf, setEntry, saveTicketStatus, dataChanged, checklistSummary, isNotebookRequest, markPipelines, pipelineOf, notebookPipeline, isPipelineManual } from './state.js'
 import { el, fmtShortDate } from './util.js'
 
-export { NOTEBOOK_STEPS, checklistSummary, isNotebookRequest }
+export { checklistSummary, isNotebookRequest }
 
 const checklistOf = (key) => entryOf(key).checklist || {}
 
@@ -57,7 +58,7 @@ function detect (t) {
  * ist – auch ein bewusst wieder entferntes Häkchen. true, wenn sich etwas änderte.
  */
 export function applyDetected (t) {
-  if (!hasChecklist(t.key)) return false
+  if (pipelineOf(t.key)?.kind !== 'notebook') return false
   const list = { ...checklistOf(t.key) }
   let changed = false
   for (const [id, { why, at }] of Object.entries(detect(t))) {
@@ -84,10 +85,11 @@ let aiPausedUntil = 0
  * per Rechtsklick setze, fragt sie nicht mehr. Klappt die KI nicht, 30 Minuten Pause.
  */
 export async function checkNotebooksWithAi (issues) {
-  if (aiRunning || Date.now() < aiPausedUntil) return
+  // Nur mit der Notebook-Pipeline – neue Installationen haben sie nicht.
+  if (!notebookPipeline() || aiRunning || Date.now() < aiPausedUntil) return
   const todo = (issues || []).filter((i) => {
     const e = entryOf(i.key)
-    if (e.notebook !== undefined || isNotebookRequest(i)) return false // von Hand entschieden oder am Titel klar
+    if (isPipelineManual(e) || isNotebookRequest(i)) return false // von Hand entschieden oder am Titel klar
     if (!e.notebookAi) return !e.checklist
     // Mit einer älteren Anweisung entschieden: noch einmal prüfen (z. B. Docking-Station fälschlich als Notebook).
     return e.notebookAiV !== NOTEBOOK_AI_VERSION
@@ -100,14 +102,14 @@ export async function checkNotebooksWithAi (issues) {
         const res = await api.ticketAiIsNotebook(issue.key)
         if (!res?.ok) throw new Error(res?.error || 'keine Antwort')
         // Inzwischen von Hand entschieden? Dann gilt das.
-        if (entryOf(issue.key).notebook !== undefined) continue
+        if (isPipelineManual(entryOf(issue.key))) continue
         const entry = entryOf(issue.key)
         if (res.notebook) {
           setEntry(issue.key, { notebookAi: 'yes', notebookAiV: NOTEBOOK_AI_VERSION })
-          markNotebookRequests([issue])
+          markPipelines([issue])
         } else {
           // Nein: Eine Checkliste, die nur von der KI kam, fällt wieder weg.
-          const { checklist: _gone, ...rest } = entry
+          const { checklist: _gone, pipeline: _p, ...rest } = entry
           state.ticketStatus[issue.key] = { ...(entry.notebookAi === 'yes' ? rest : entry), notebookAi: 'no', notebookAiV: NOTEBOOK_AI_VERSION }
           saveTicketStatus()
         }
@@ -171,19 +173,22 @@ export function checklistSection (t, changed = () => {}) {
   const key = t.key
 
   const paint = () => {
+    const pipeline = pipelineOf(key)
+    const steps = pipeline?.steps || []
+    const notebook = pipeline?.kind === 'notebook'
     const list = checklistOf(key)
-    const done = NOTEBOOK_STEPS.filter((s) => list[s.id]?.done).length
+    const done = steps.filter((s) => list[s.id]?.done).length
     const head = el('div', 'tt-notes-head')
-    head.append(el('h3', null, `Checkliste (${done}/${NOTEBOOK_STEPS.length})`),
-      el('span', 'tt-notes-info', 'Bis „angekommen“ erkennt der HUB einiges selbst – von Hand Gesetztes gilt immer'))
+    head.append(el('h3', null, `${pipeline?.name || 'Checkliste'} (${done}/${steps.length})`),
+      el('span', 'tt-notes-info', notebook ? 'Bis „angekommen“ erkennt der HUB einiges selbst – von Hand Gesetztes gilt immer' : 'Pipeline – Schritte unter Einstellungen → Pipeline'))
     const bar = el('div', 'tt-check-progress')
     const fill = el('span')
-    fill.style.width = `${Math.round(done / NOTEBOOK_STEPS.length * 100)}%`
+    fill.style.width = `${steps.length ? Math.round(done / steps.length * 100) : 0}%`
     bar.appendChild(fill)
 
     const rows = el('div', 'tt-check-list')
-    const next = NOTEBOOK_STEPS.find((s) => !list[s.id]?.done)?.id
-    for (const step of NOTEBOOK_STEPS) {
+    const next = steps.find((s) => !list[s.id]?.done)?.id
+    for (const step of steps) {
       const item = list[step.id]
       const row = el('label', `tt-check${item?.done ? ' done' : ''}${step.id === next ? ' next' : ''}`)
       const box = el('input')
@@ -203,7 +208,7 @@ export function checklistSection (t, changed = () => {}) {
       }
       const when = item?.done && item.at ? new Date(item.at) : null
       if (when && !Number.isNaN(when.getTime())) row.appendChild(el('span', 'tt-muted tt-check-when', fmtShortDate(when)))
-      if (step.id === 'ordered' && !item?.done) {
+      if (notebook && step.id === 'ordered' && !item?.done) {
         const mail = el('button', 'link-btn tt-check-mail', 'Bestell-Mail an Thomas')
         mail.type = 'button'
         mail.title = 'Öffnet einen Entwurf im Mailprogramm (Modell, Tastatur, altes Gerät aus dem Antrag) – du sendest selbst'

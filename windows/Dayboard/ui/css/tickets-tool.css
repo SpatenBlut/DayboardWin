@@ -67,7 +67,6 @@
 .tt-search input::placeholder { color: var(--faint); }
 .tt-search input::-webkit-search-cancel-button { display: none; }
 
-
 /* ---- Bereich: Liste und Detail nebeneinander */
 
 .tt-body { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
@@ -528,9 +527,6 @@ button.tt-th:hover,
 /* Dunkler getönt statt weiss: auf hellem Hintergrundbild blieben Platzhalter und Text sonst kaum lesbar. */
 [data-style="glass"] .tt-composer textarea { border: none; border-radius: 14px; background: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter: blur(14px) saturate(140%); box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .tt-composer textarea:focus { box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent); }
-
-[data-style="flat"] .tt-list,
-[data-style="flat"] .tt-detail { background: var(--panel); box-shadow: none; }
 
 [data-style="compact"] .tt-row { min-height: 30px; padding: 2px 10px; }
 [data-style="compact"] .tt-head { padding: 0 calc(var(--tt-pad) + 10px + var(--tt-sb)) 0 calc(var(--tt-pad) + 10px); }

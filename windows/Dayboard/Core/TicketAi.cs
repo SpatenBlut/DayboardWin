@@ -410,27 +410,28 @@ public static partial class TicketAi
 
     private static List<string> NotesOf(JsonNode? entry)
     {
-        // Notebook-Anträge haben eine Checkliste statt Notizen.
-        if (entry?["checklist"] is JsonObject only) return [ChecklistText(only)];
-        var list = entry?["notes"] is JsonArray notes
+        // Tickets mit Pipeline haben eine Checkliste statt Notizen.
+        if (ChecklistText(entry) is { } only) return [only];
+        return entry?["notes"] is JsonArray notes
             ? notes.Select(n => $"{(n.Str("by") == "ai" ? "[AI] " : "")}{TicketMemory.Cut(n.Str("text"), 500)}").Where(n => n.Trim().Length > 0).ToList()
-            : entry?["checklist"] is null && entry.Str("note") is { Length: > 0 } note ? [note] : [];
-        if (entry?["checklist"] is JsonObject checklist) list.Add(ChecklistText(checklist));
-        return list;
+            : entry.Str("note") is { Length: > 0 } note && entry?["checklist"] is null ? [note] : [];
     }
 
-    /// <summary>Schritte der Notebook-Checkliste (ticket-checklist.js) in der Reihenfolge des Ablaufs.</summary>
-    private static readonly (string Id, string Label)[] NotebookSteps =
-    [
-        ("lifecycle", "old notebook out of lifecycle"), ("approved", "approved"), ("ordered", "ordered from Thomas"),
-        ("arrived", "notebook arrived"), ("setup", "notebook set up"), ("pickedUp", "picked up by user"), ("returned", "old notebook returned")
-    ];
-
-    private static string ChecklistText(JsonObject checklist)
+    /// <summary>
+    /// Stand der Pipeline (Einstellungen → Pipeline, config.pipelines) eines Tickets – null ohne Pipeline
+    /// oder wenn sie entfernt wurde. Einträge von vor den Pipelines haben nur „checklist“: die Notebook-Pipeline.
+    /// </summary>
+    private static string? ChecklistText(JsonNode? entry)
     {
-        var done = NotebookSteps.Where(s => checklist[s.Id].Bool(false, "done")).Select(s => s.Label).ToList();
-        var open = NotebookSteps.Where(s => !checklist[s.Id].Bool(false, "done")).Select(s => s.Label).ToList();
-        return $"Checklist new notebook: done: {(done.Count > 0 ? string.Join(", ", done) : "nothing")}; open: {(open.Count > 0 ? string.Join(", ", open) : "nothing")}";
+        if (entry?["checklist"] is not JsonObject checklist) return null;
+        var id = entry.Str("pipeline") is { Length: > 0 } own ? own : "notebook";
+        if (ConfigService.Load()["pipelines"] is not JsonArray pipelines) return null;
+        var pipeline = pipelines.FirstOrDefault(p => p.Str("id") == id);
+        if (pipeline?["steps"] is not JsonArray steps) return null;
+        var labels = steps.Select(s => (Id: s.Str("id"), Label: s.Str("label"))).Where(s => s.Label.Length > 0).ToList();
+        var done = labels.Where(s => checklist[s.Id].Bool(false, "done")).Select(s => s.Label).ToList();
+        var open = labels.Where(s => !checklist[s.Id].Bool(false, "done")).Select(s => s.Label).ToList();
+        return $"Pipeline \"{pipeline.Str("name")}\" (checklist): done: {(done.Count > 0 ? string.Join(", ", done) : "nothing")}; open: {(open.Count > 0 ? string.Join(", ", open) : "nothing")}";
     }
 
     /* ------------------------------------------------------------- aktionen */

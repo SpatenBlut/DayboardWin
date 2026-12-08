@@ -7,7 +7,6 @@
 /* Desktop-Fenster sind bewusst weniger rund als die Karten im HUB. */
 :root { --dw-radius: 8px; --dw-ctl-radius: 5px; --dw-desk-radius: 10px; }
 :root[data-style="glass"] { --dw-radius: 12px; --dw-ctl-radius: 7px; --dw-desk-radius: 14px; }
-:root[data-style="flat"] { --dw-radius: 6px; --dw-ctl-radius: 4px; --dw-desk-radius: 6px; }
 
 /* ---- Fläche: oben die Fenster, unten die Taskleiste */
 
@@ -418,11 +417,3 @@ body.dw-busy .tb-bar { pointer-events: none; }
 [data-style="glass"] .cal-bar,
 [data-style="glass"] .cal-allday { border-color: rgba(255, 255, 255, 0.08); }
 
-/* Flach: keine Schatten, aktives Fenster nur mit Akzentrahmen */
-[data-style="flat"] .hub-desktop { background: none; box-shadow: inset 0 0 0 1px var(--line); }
-[data-style="flat"] .dw { background: var(--panel); box-shadow: none; }
-[data-style="flat"] .dw.active { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
-[data-style="flat"] .dw.max { box-shadow: none; }
-[data-style="flat"] .dw.dragging,
-[data-style="flat"] .dw.swap-drag { box-shadow: 0 0 0 1px var(--accent); }
-[data-style="flat"] .dw-ghost { box-shadow: none; }

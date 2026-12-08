@@ -207,11 +207,6 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
 [data-style="glass"] .hub-stat { background: color-mix(in srgb, var(--lg-hue) 8%, transparent); box-shadow: var(--lg-edge-soft); border-radius: 16px; }
 [data-style="glass"] .hub-tile-text h3 { font-family: var(--font-apple-display); }
 
-[data-style="flat"] .hub-tile,
-[data-style="flat"] .hub-card { background: var(--panel); box-shadow: none; }
-[data-style="flat"] button.hub-tile:hover { box-shadow: 0 0 0 1px var(--accent); transform: none; }
-[data-style="flat"] .hub-tabs button.active { box-shadow: none; }
-
 [data-style="compact"] .hub-grid { grid-auto-rows: 140px; }
 [data-style="compact"] .hub-tile { padding: 14px 16px; }
 
@@ -307,7 +302,6 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
   transition: transform 0.42s var(--spring), width 0.42s var(--spring), opacity 0.2s;
 }
 [data-style="glass"] .seg-pill { border-radius: 999px; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
-[data-style="flat"] .seg-pill { box-shadow: none; }
 
 /* ---- Kleine Kacheln: Kopf und Zahl, kein Text */
 

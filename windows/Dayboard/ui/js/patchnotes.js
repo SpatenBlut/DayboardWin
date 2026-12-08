@@ -7,6 +7,15 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.16.0',
+    date: '08.12.2026',
+    items: [
+      ['Neuer Stil: Fluent', 'Unter Einstellungen → Darstellung gibt es den Stil „Fluent“: ruhige, deckende Flächen, feine Kanten, kleine Rundungen und ein schmaler Akzentbalken für das, was ausgewählt ist – passend zu Windows 11. Er funktioniert mit allen Themes.'],
+      ['Kompakt ist der Standard', 'Die Stile „Standard“ und „Flach“ gibt es nicht mehr. Wer einen davon gewählt hatte, sieht jetzt Kompakt: der bisherige Look, nur dichter gesetzt, damit mehr Tickets auf einen Blick passen.'],
+      ['Eigene Pipelines', 'Unter Einstellungen → Pipeline legst du feste Abläufe für eine Art Ticket an: einen Namen, Wörter aus dem Titel und die Schritte. Passende Tickets bekommen die Schritte als Checkliste statt Notizen; per Rechtsklick in der Liste geht das auch von Hand. Die bisherige Notebook-Checkliste ist jetzt eine solche Pipeline und bleibt erhalten.']
+    ]
+  },
+  {
     version: '3.15.7',
     date: '08.12.2026',
     items: [

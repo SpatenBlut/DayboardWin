@@ -384,8 +384,3 @@
 [data-style="glass"] .fx-card { border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
 [data-style="glass"] .fx-card.sel { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
-[data-style="flat"] .tb-bar { background: var(--panel); backdrop-filter: none; border-top-color: var(--line); }
-[data-style="flat"] .tb-tip,
-[data-style="flat"] .fx-panel { background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
-[data-style="flat"] .fx-switch { backdrop-filter: none; }
-[data-style="flat"] .fx-card.sel { transform: none; }

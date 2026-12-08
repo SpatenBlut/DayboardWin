@@ -21,15 +21,15 @@ export const THEMES = [
   { id: 'vice', label: 'Vice', colors: ['#2b2150', '#4e387e', '#ff6fb0', '#ffb36b'], image: 'img/vice/5.jpg' }
 ]
 
+// Der erste Stil ist der Standard: Wer früher „Standard“ oder „Flach“ gewählt hatte, landet hier.
 export const STYLES = [
-  { id: 'standard', label: 'Standard', desc: 'Dunkle Flächen mit weichen Schatten – wie bisher.' },
+  { id: 'compact', label: 'Kompakt', desc: 'Dunkle Flächen mit weichen Schatten, dicht gesetzt – mehr Tickets auf einen Blick.' },
   { id: 'glass', label: 'Apple Glass', desc: 'Liquid Glass wie bei macOS: Acrylglas hinter dem Fenster, schwebende Glaskapseln mit Lichtbrechung, runde Ecken.' },
-  { id: 'flat', label: 'Flach', desc: 'Ruhig und klar: keine Schatten, Karten nur mit Rahmen.' },
-  { id: 'compact', label: 'Kompakt', desc: 'Dichter gesetzt – mehr Tickets auf einen Blick.' }
+  { id: 'fluent', label: 'Fluent', desc: 'Wie Windows 11: ruhige Flächen mit feinen Kanten, kleine Rundungen, Auswahl mit kurzem Akzentstrich.' }
 ]
 
 export const themeOf = (cfg) => (THEMES.some((t) => t.id === cfg?.theme) ? cfg.theme : 'midnight')
-export const styleOf = (cfg) => (STYLES.some((s) => s.id === cfg?.style) ? cfg.style : 'standard')
+export const styleOf = (cfg) => (STYLES.some((s) => s.id === cfg?.style) ? cfg.style : STYLES[0].id)
 
 export function applyAppearance (cfg) {
   const theme = themeOf(cfg)

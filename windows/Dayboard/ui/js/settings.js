@@ -1,16 +1,17 @@
 // Einstellungen – ein Reiter im HUB (hub.js). Links eine Seitenleiste mit den
 // Seiten des HUB (Darstellung, Verbindungen und Tokens, Aktualisierung, KI, System, Info) und der
-// Bereiche (Tickets & Kalender: Ticket-Stati, Tickets, Kalender), rechts die
+// Bereiche (Tickets & Kalender: Ticket-Stati, Pipeline, Tickets, Kalender), rechts die
 // gewählte Seite. Alle Änderungen wirken erst mit „Speichern“; wer den Reiter
 // mit Ungespeichertem verlässt, wird gefragt (guardLeave).
 // Die Seiten mit eigener Logik liegen in settings-lists.js, settings-appearance.js
 // und settings-info.js, die Bausteine in settings-parts.js.
 
 import { api } from './api.js'
-import { state, ensureDefaults, saveConfig } from './state.js'
+import { state, ensureDefaults, saveConfig, markPipelines, saveTicketStatus, dataChanged } from './state.js'
 import { $, el, icon, clamp, validColor } from './util.js'
 import { hint, card, field, input, select, switchRow, addButton } from './settings-parts.js'
 import { renderStatusEditor } from './settings-lists.js'
+import { buildPipelinePage, renderPipelineEditor, cleanPipelines } from './settings-pipelines.js'
 import { renderAppearance } from './settings-appearance.js'
 import { BRAND_ICON, fillInfo } from './settings-info.js'
 import { renderAiPage, renderAiConnections } from './settings-ai.js'
@@ -41,11 +42,13 @@ const PAGES = [
   { id: 'system', group: 'HUB', label: 'System', desc: 'Dein Name, Start mit Windows, Updates und wie Tickets geöffnet werden.', icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
   { id: 'info', group: 'HUB', label: 'Info', desc: 'Version, Updates und wo deine Daten liegen.', icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
   { id: 'status', group: 'Tickets & Kalender', label: 'Ticket-Status', desc: 'Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.', icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
+  { id: 'pipeline', group: 'Tickets & Kalender', label: 'Pipeline', desc: 'Eigene Ticket-Pipelines: feste Schritte statt Notizen für eine Art Ticket.', icon: svg('<circle cx="3.2" cy="4" r="1.6"/><circle cx="3.2" cy="12" r="1.6"/><path d="M3.2 5.6v4.8"/><path d="M6.6 4h7M6.6 8h5M6.6 12h7"/>') },
   { id: 'jira', group: 'Tickets & Kalender', label: 'Tickets', desc: 'Welche Jira-Tickets der HUB als deine Queue zeigt.', icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
   { id: 'calendar', group: 'Tickets & Kalender', label: 'Kalender', desc: 'Woher die Meetings kommen und welche Tage angezeigt werden.', icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') }
 ]
 
 let statusDraft = []
+let pipelineDraft = []
 let currentPage = 'appearance'
 let mounted = null // Element, in dem die Einstellungen gerade stehen
 let snapshot = null // gespeicherter Stand beim Öffnen/Speichern – Vergleich für „ungespeichert“
@@ -104,6 +107,9 @@ function build () {
       $('status-editor').querySelector('.edit-row:last-child .short')?.focus()
     })),
     hint('Reihenfolge (ziehen) = Reihenfolge im Menü und beim Sortieren. „Kein Status“ ist fest, steht aber an der Stelle, die du ihm gibst: Tickets ohne Status werden dort einsortiert. Nur die Farbe ist änderbar.'))
+
+  // Pipelines
+  buildPipelinePage(page.pipeline, pipelineDraft)
 
   // Darstellung
   const themeGrid = el('div', 'look-grid themes')
@@ -422,6 +428,9 @@ function updateRangeHint () {
 /** Entwürfe aus dem gespeicherten Stand neu aufsetzen (beim Öffnen und nach dem Speichern). */
 function loadDrafts () {
   statusDraft = (state.config.ownStatuses || []).map((s) => ({ ...s }))
+  // Dasselbe Array behalten: die Seite hält es fest (buildPipelinePage).
+  const saved = (state.config.pipelines || []).map((p) => ({ ...p, steps: (p.steps || []).map((s) => ({ ...s })) }))
+  pipelineDraft.splice(0, pipelineDraft.length, ...saved)
 }
 
 /** Einstellungen in container aufbauen (der Reiter im HUB). Stehen sie schon dort, nur die Seite wechseln. */
@@ -460,6 +469,7 @@ export async function mountSettings (container, page) {
   new MutationObserver(scheduleFoot).observe(box, { childList: true, subtree: true })
 
   renderStatusEditor(statusDraft)
+  renderPipelineEditor(pipelineDraft)
   renderAppearance()
   for (const id of ['cfg-jira-mode', 'cfg-cal-source', 'cfg-range-mode']) $(id).addEventListener('change', toggleRows)
   for (const id of ['cfg-week-from', 'cfg-week-to']) $(id).addEventListener('change', updateRangeHint)
@@ -490,6 +500,7 @@ function pageForms () {
     ;(pages[page] ||= []).push([node.id, node.type === 'checkbox' ? node.checked : node.value])
   }
   pages.status = [pages.status, statusDraft]
+  pages.pipeline = [pages.pipeline, pipelineDraft]
   return Object.fromEntries(Object.entries(pages).map(([page, value]) => [page, JSON.stringify(value)]))
 }
 
@@ -660,8 +671,13 @@ async function writeSettings () {
       menu: (s.menu || '').trim(),
       color: validColor(s.color),
       sortLast: false
-    }))
+    })),
+    pipelines: cleanPipelines(pipelineDraft)
   })
+
+  // Neue oder geänderte Pipelines gleich auf die Tickets anwenden (Titel), Kurzanzeigen nachziehen.
+  if (!markPipelines(state.issues)) saveTicketStatus()
+  dataChanged()
 
   // Schalter des Vaults sofort in der Ticket-KI und auf der Kachel zeigen.
   api.ticketAiKnowledge().then((k) => {
@@ -679,6 +695,7 @@ async function writeSettings () {
   if (!mounted) return
   loadDrafts()
   renderStatusEditor(statusDraft)
+  renderPipelineEditor(pipelineDraft)
   snapshot = currentForm()
 }
 

@@ -203,11 +203,3 @@
 
 /* ---- Flat */
 
-[data-style="flat"] .dwx-search,
-[data-style="flat"] .dwx-pill,
-[data-style="flat"] .dwx-chip,
-[data-style="flat"] .dwx-icon { border-radius: 6px; box-shadow: none; }
-[data-style="flat"] .dw-body .dw-ticket,
-[data-style="flat"] .dw-body .dw-todo,
-[data-style="flat"] .dw-body .dw-meeting { border-radius: 6px; }
-[data-style="flat"] .dwm-badge { border-radius: 4px; }

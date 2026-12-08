@@ -371,7 +371,8 @@ ui/
     desktop.css       Desktop-Fenster und ihre Inhalte
     themes.css        Farb-Themes (data-theme)
     style-glass.css   Stil „Apple Glass“ (data-style="glass")
-    style-flat-compact.css  Stile „Flach“ und „Kompakt“
+    style-compact.css Stil „Kompakt“ (Standard, data-style="compact")
+    style-fluent.css  Stil „Fluent“ (data-style="fluent")
   js/
     main.js           Start, Laden/Aktualisieren, Fensterknöpfe, Tastatur, Update-Hinweis
     api.js            Bridge-Client (call/on) + api-Objekt mit allen Methoden

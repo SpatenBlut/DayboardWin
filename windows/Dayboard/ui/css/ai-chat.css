@@ -322,10 +322,6 @@
 [data-style="glass"] .ac-card { background: color-mix(in srgb, var(--lg-hue) 6%, transparent); border-color: transparent; box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .ac-card { border-radius: 16px; }
 
-[data-style="flat"] .ac-list,
-[data-style="flat"] .ac-main,
-[data-style="flat"] .ac-side { background: var(--panel); box-shadow: none; }
-
 /* ---- Ticket-KI mit Ticket daneben: Chat links, Ticket rechts (ticket-detail.js).
    Chatliste und Seitenleiste machen Platz; ohne Ticket ist der Chat wieder voll breit. */
 #ticket-ai .ta-split { display: none; }

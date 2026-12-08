@@ -5,7 +5,7 @@
 // Kommentarfeld. Gesendet wird nur, was hier jemand von Hand abschickt.
 
 import { api } from './api.js'
-import { state, saveConfig, markNotebookRequests, hasChecklist } from './state.js'
+import { state, saveConfig, markPipelines, hasChecklist } from './state.js'
 import { el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { notesSection } from './ticket-notes.js'
@@ -601,8 +601,8 @@ export function createTicketPane (pane, options = {}) {
       const grid = el('div', 'td-grid')
       const main = el('div', 'td-main')
 
-      // Eigenes zuerst: Checkliste beim Notebook-Antrag, sonst Notizen.
-      markNotebookRequests([t])
+      // Eigenes zuerst: Checkliste bei einer Pipeline, sonst Notizen.
+      markPipelines([t])
       if (hasChecklist(t.key)) {
         if (applyDetected(t)) changed()
         main.appendChild(checklistSection(t, changed))
