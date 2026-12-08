@@ -248,6 +248,10 @@ button.tt-th:hover,
 .tt-appr-mark { font-size: 10px; }
 .tt-status { font-size: 12px; }
 .tt-own { overflow: visible; }
+/* Längerer Status als die Spalte: Kapsel kürzt mit „…“ statt über die Zeile hinauszuragen. */
+.tt-own > .own-status { max-width: 100%; }
+.tt-own > .own-status > svg { flex: none; }
+.tt-own > .own-status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tt-note { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .tt-note > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .tt-note.ai { color: var(--text); }

@@ -7,6 +7,13 @@ import { $, el } from './util.js'
 
 const PATCHNOTES = [
   {
+    version: '3.15.4',
+    date: '08.12.2026',
+    items: [
+      ['Tickets (gross) auf dem Desktop aufgeräumt', 'Im Desktop-Fenster hat der Tabellenkopf keinen dunklen Balken mehr, die Ticketnummern stehen ganz da, und die Status-Kapseln bleiben in ihrer Zeile (lange werden mit „…“ gekürzt). Im schmalen Fenster deckt das geöffnete Ticket die Liste, statt sie durchscheinen zu lassen.']
+    ]
+  },
+  {
     version: '3.15.3',
     date: '07.12.2026',
     items: [

@@ -159,6 +159,9 @@
 .dt-host > .tickets-tool.in-desktop .tt-list,
 .dt-host > .tickets-tool.in-desktop .tt-detail { border: none; border-radius: 0; box-shadow: none; }
 .dt-host > .tickets-tool.in-desktop .tt-list { background: transparent; }
+/* Kopf ohne eigene Fläche: Im Fenster ist die Liste durchsichtig – eine dunkle Leiste stünde
+   als Block darin. Die Linie darunter trennt Kopf und Zeilen genug. */
+.dt-host > .tickets-tool.in-desktop .tt-head { background: transparent; }
 /* Das Detail bleibt deckend – in schmalen Fenstern liegt es über der Liste. */
 .dt-host > .tickets-tool.in-desktop .tt-detail { border-left: 1px solid var(--line-soft); background: var(--panel); }
 /* Gegen die Media-Query der Vollansicht (Bildschirm ≤ 1100 px legt das Detail über die Liste):
@@ -183,7 +186,8 @@
    7 Mein Status, 8 Notiz, 9 Prio, 10 Erstellt, 11 Aktivität – sortieren nach den
    ausgeblendeten geht über den Knopf „Sortieren“. */
 @container (max-width: 739px) {
-  .dt-host .tickets-tool.in-desktop .tt-list .tt-row { grid-template-columns: 84px minmax(0, 1fr) 128px 64px; gap: 8px; }
+  /* Nr. ganz lesbar (Punkt + „SUP-97609“), Mein Status so breit wie „Waiting on customer“ */
+  .dt-host .tickets-tool.in-desktop .tt-list .tt-row { grid-template-columns: 92px minmax(0, 1fr) 136px 64px; gap: 8px; }
   .dt-host .tickets-tool.in-desktop .tt-list .tt-row > :nth-child(3),
   .dt-host .tickets-tool.in-desktop .tt-list .tt-row > :nth-child(4),
   .dt-host .tickets-tool.in-desktop .tt-list .tt-row > :nth-child(5),
@@ -195,7 +199,7 @@
   .dt-host .tickets-tool.in-desktop .tt-list .tt-head > :nth-child(11) { display: inline-flex; }
 }
 @container (max-width: 459px) {
-  .dt-host .tickets-tool.in-desktop .tt-list .tt-row { grid-template-columns: 76px minmax(0, 1fr) 116px; }
+  .dt-host .tickets-tool.in-desktop .tt-list .tt-row { grid-template-columns: 92px minmax(0, 1fr) 136px; }
   .dt-host .tickets-tool.in-desktop .tt-list .tt-row:not(.tt-head) > :nth-child(11),
   .dt-host .tickets-tool.in-desktop .tt-list .tt-head > :nth-child(11) { display: none; }
 }
@@ -208,6 +212,14 @@
 [data-style="glass"] .dt-host > .ai-chat.in-desktop > .ta-ticket {
   background: var(--lg-dense);
   backdrop-filter: blur(26px) saturate(170%);
+}
+/* Schmales Fenster: Das Ticket liegt über der Liste. Die Unschärfe greift im Fenster nicht
+   (es hat selbst schon eine), also deckend – sonst scheint die Liste durch den Text. */
+@container dt-host (max-width: 899px) {
+  [data-style="glass"] .dt-host > .tickets-tool.in-desktop .tt-detail {
+    background-color: var(--bg);
+    background-image: linear-gradient(var(--lg-dense), var(--lg-dense));
+  }
 }
 [data-style="glass"] .dt-host .ac-card { border-radius: 10px; }
 [data-style="glass"] .dt-host .ac-composer textarea { border-radius: 10px; }
