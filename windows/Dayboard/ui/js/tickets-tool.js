@@ -18,15 +18,19 @@ import { checkOnboardings, onboardingWarnings } from './ticket-onboarding.js'
 import { parseOnboarding, monthGroups, fmtStart } from './onboarding-data.js'
 import { openInTicketAi } from './ticket-ai.js'
 import { onTeam } from './team-sync.js'
-import { teammates, personName, personKeys, personStatus, personStatusRank, personNote, personText } from './team-view.js'
+import { teammates, personName, personKeys, personStatus, personStatusRank, personNote, personText, ownerOf, notOthers } from './team-view.js'
 import { createTicketPane, fmtDateTime, APPROVAL_TEXT, makeSplitter } from './ticket-detail.js'
 import { moved, setTicketHooks } from './nav.js'
 import { tabler } from './icons.js'
 import { t } from './i18n.js'
 
+/** Wessen Stand bei diesem Ticket gilt: die gewählte Person oder der Bearbeiter aus dem Team, sonst meiner (''). */
+const whoseOf = (issue) => view.person || ownerOf(issue)
+
 /** Stelle in der Liste der Einstellungen; ohne Status zählt „Kein Status“, ein gelöschter Status ganz hinten. */
 function ownStatusRank (issue) {
-  if (view.person) return personStatusRank(view.person, issue.key)
+  const person = whoseOf(issue)
+  if (person) return personStatusRank(person, issue.key)
   const id = entryOf(issue.key).status
   const rank = ownStatuses().findIndex((s) => (id ? s.id === id : s.default))
   return rank < 0 ? Infinity : rank
@@ -105,7 +109,7 @@ async function load ({ quiet = false } = {}) {
     if (outdated()) return
     if (res.ok) {
       // Tickets anderer nur ansehen: Sie bekommen bei mir keine Pipeline.
-      if (!person) markPipelines(res.items)
+      if (!person) markPipelines(notOthers(res.items))
       view.items = person || query ? res.items : tabItems(tab, res.items)
       view.personKeys = keys.join()
       view.total = view.items.length < res.items.length ? view.items.length : res.total || res.items.length
@@ -122,7 +126,7 @@ async function load ({ quiet = false } = {}) {
   render()
   loadApprovals()
   // Eintritte gleich alle im AD nachsehen, damit die Liste zeigt, wie weit jeder ist.
-  if (isOnboardingView()) checkOnboardings(view.items).then((added) => { if (isOnboardingView()) added ? render() : renderList() })
+  if (isOnboardingView()) checkOnboardings(notOthers(view.items)).then((added) => { if (isOnboardingView()) added ? render() : renderList() })
 }
 
 /**
@@ -274,8 +278,9 @@ function matchesFilter (issue) {
   const terms = view.filter.toLocaleLowerCase('de-CH').split(/\s+/).filter(Boolean)
   if (!terms.length) return true
   const entry = entryOf(issue.key)
-  const own = view.person
-    ? [personText(view.person, issue.key)]
+  const person = whoseOf(issue)
+  const own = person
+    ? [personText(person, issue.key)]
     : [...notesOf(issue.key).map((n) => n.text), hasChecklist(issue.key) ? checklistSummary(issue.key) : '', statusDef(entry.status)?.label]
   const text = [issue.key, issue.summary, issue.reporter, issue.assignee, issue.status, issue.type, ...own].filter(Boolean).join(' ').toLocaleLowerCase('de-CH')
   return terms.every((t) => text.includes(t))
@@ -309,8 +314,9 @@ function shortDate (iso) {
 
 function noteCell (issue) {
   const cell = el('span', 'tt-note')
-  if (view.person) {
-    const text = personNote(view.person, issue.key)
+  const person = whoseOf(issue)
+  if (person) {
+    const text = personNote(person, issue.key)
     cell.appendChild(el('span', null, text))
     cell.title = text
     return cell
@@ -395,14 +401,15 @@ function row (issue, info = null) {
 function rowMenu (issue, x, y) {
   const current = pipelineOf(issue.key)
   const menu = el('div', 'tt-row-menu')
-  for (const p of view.person ? [] : pipelines()) {
+  const others = !!whoseOf(issue) // Pipeline und Schritte bestimmt der Bearbeiter
+  for (const p of others ? [] : pipelines()) {
     const on = current?.id === p.id
     menu.appendChild(menuItem(t('Pipeline: {name}', { name: p.name || t('ohne Namen') }), () => {
       setPipeline(issue.key, on ? null : p.id)
       render()
     }, { mark: on ? '✓' : '', hint: on ? t('ausschalten') : current ? t('beginnt leer') : t('Notizen fallen weg') }))
   }
-  if (!view.person && !pipelines().length) {
+  if (!others && !pipelines().length) {
     menu.appendChild(menuItem(t('Pipeline anlegen …'), () => openSettings('pipeline'), { hint: t('Einstellungen') }))
   }
   menu.appendChild(menuItem(t('Öffnen'), () => loadDetail(issue.key)))
@@ -541,7 +548,7 @@ function renderPeople () {
 /** Etwas vom Team ist angekommen: von meinem anderen PC (own) oder von jemand anderem (people). */
 function onTeamChange ({ own, people }) {
   renderPeople()
-  if (view.person ? !people : !own) return
+  if (!people && (view.person || !own)) return
   if (view.person && personKeys(view.person).join() !== view.personKeys) return load({ quiet: true })
   // Wird im Ticket gerade eine Notiz geschrieben, dort nichts neu zeichnen.
   if (document.activeElement?.matches('#tt-detail .tt-note-input')) renderList()
@@ -661,6 +668,8 @@ export function initTicketsTool () {
   onData(syncQueue)
   $('tt-person').addEventListener('click', (e) => openPeopleMenu(e.currentTarget))
   onTeam(onTeamChange)
+  // Neue Reiter oder Stati von der Firma (company.js).
+  window.addEventListener('hub:company', () => { if (pane) render() })
 
   // Im Hintergrund aktuell halten, solange das Werkzeug offen ist (Vollansicht oder sichtbares Desktop-Fenster).
   setInterval(() => {

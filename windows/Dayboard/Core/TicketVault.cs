@@ -1,19 +1,20 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Dayboard.Core;
 
 /// <summary>
-/// Eigener Obsidian-Vault der Ticket-KI: ein Ordner bei den Daten des HUB
-/// (ticket-ai\vault), den man in Obsidian öffnen kann. Er hat zwei Teile:
-/// - Deine Ordner (Work, Wissen und alles andere): Die KI liest sie nur. Der HUB schreibt,
-///   ändert und löscht dort nichts ausser dem leeren Grundgerüst.
+/// Wissensdatenbank der KI: ein Ordner mit Markdown-Notizen, zum Beispiel ein Obsidian-Vault. Aus, bis man
+/// sie unter Einstellungen → Wissensdatenbank einschaltet. Sie hat zwei Teile:
+/// - Deine Ordner: Die KI liest sie nur, und nur die, die du erlaubst (<see cref="MayRead"/>). Der HUB trägt dort
+///   nur nach, was du auf einem anderen PC geändert hast (<see cref="UpdateNote"/>).
 /// - Der Ordner „AI“: Er gehört der KI. Dort schreibt, ändert und löscht sie Notizen
 ///   selbst (<see cref="WriteAi"/>, <see cref="DeleteAi"/>), und der HUB legt unter
 ///   AI\tickets die Verläufe deiner Tickets ab (<see cref="TicketArchive"/>).
 /// Jeder Schreibweg führt über <see cref="Resolve"/>: ausserhalb von „AI“ scheitert er.
-/// Der Schalter in den Einstellungen (config.json „ticketVault“) ist standardmässig an;
-/// aus heisst: nicht mehr lesen und schreiben, die Dateien bleiben liegen.
+/// Aus (config.json „ticketVault“) heisst: nicht mehr lesen und schreiben, die Dateien bleiben liegen.
+/// Alles, was die KI lesen darf, gehört mit dem Team-Sync zum privaten Profil (<see cref="NoteSync"/>).
 /// </summary>
 public static partial class TicketVault
 {
@@ -26,33 +27,117 @@ public static partial class TicketVault
     private const int MaxAiNoteChars = 200_000;
     private const int MaxListed = 300;
 
-    /// <summary>Eigener Ordner des HUB, solange kein Vault gewählt ist und kein Obsidian-Vault in Dokumente liegt.</summary>
+    /// <summary>Eigener Ordner des HUB, solange kein anderer gewählt ist.</summary>
     public static string DefaultFolder => Path.Combine(Store.Directory, "ticket-ai", "vault");
 
-    /// <summary>
-    /// Der Vault: der in den Einstellungen gewählte Ordner (config.json „ticketVaultPath“). Ohne Eintrag der
-    /// Obsidian-Vault in Dokumente (Documents\Obsidian Vault, falls er existiert), sonst der Ordner des HUB.
-    /// </summary>
-    public static string Folder
-    {
-        get
-        {
-            var chosen = ConfigService.Load().Str("ticketVaultPath").Trim();
-            if (chosen.Length > 0) return Path.GetFullPath(Environment.ExpandEnvironmentVariables(chosen));
-            var obsidian = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Obsidian Vault");
-            return Directory.Exists(Path.Combine(obsidian, ".obsidian")) ? obsidian : DefaultFolder;
-        }
-    }
+    /// <summary>Der in den Einstellungen gewählte Ordner (config.json „ticketVaultPath“), ohne Eintrag der des HUB.</summary>
+    public static string Folder => FolderFor(ConfigService.Load().Str("ticketVaultPath"));
+
+    private static string FolderFor(string chosen) =>
+        chosen.Trim().Length > 0 ? Path.GetFullPath(Environment.ExpandEnvironmentVariables(chosen.Trim())) : DefaultFolder;
 
     public static string AiFolder => Path.Combine(Folder, AiName);
 
-    public static bool Enabled => ConfigService.Load().Bool(true, "ticketVault");
+    public static bool Enabled => ConfigService.Load().Bool(false, "ticketVault");
+
+    /// <summary>Gehört die Wissensdatenbank zum Profil auf dem Sync-Server? null: noch nicht entschieden, dann geht nichts hinauf.</summary>
+    public static bool? SyncAllowed => ConfigService.Load() is var config && config.Bool(false, "ticketVault") && config["ticketVaultSync"] is not null
+        ? config.Bool(false, "ticketVaultSync")
+        : null;
+
+    /// <summary>
+    /// Einmalig nach dem Update auf 3.20. Bis dahin war die Wissensdatenbank immer an und nahm ungefragt den
+    /// Obsidian-Vault in Dokumente. Wer sie so benutzt, behält sie, nur steht der Ordner jetzt in den Einstellungen.
+    /// Ob sie zum Profil auf dem Sync-Server gehört, fragt der Assistent nach dem Beitritt (setup-wizard.js).
+    /// </summary>
+    public static void MigrateSettings()
+    {
+        var saved = Store.ReadObject(Store.ConfigFile);
+        if (saved.Count == 0 || saved.ContainsKey("ticketVaultSync")) return;
+        var folder = saved.Str("ticketVaultPath").Trim();
+        var obsidian = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Obsidian Vault");
+        var chosen = folder.Length > 0;
+        if (!chosen && Directory.Exists(Path.Combine(obsidian, ".obsidian"))) folder = obsidian;
+        var used = saved.Bool(true, "ticketVault") && (chosen || Directory.Exists(Path.Combine(FolderFor(folder), AiName)));
+        var config = ConfigService.Load();
+        config["ticketVault"] = used;
+        config["ticketVaultPath"] = used ? folder : "";
+        config["ticketVaultSync"] = null;
+        ConfigService.Save(config);
+        Log.Line($"wissensdatenbank: Einstellung übernommen ({(used ? "an" : "aus")})");
+    }
+
+    /* ------------------------------------------------------- erlaubte ordner */
+
+    /// <summary>Oberste Ordner, die die KI lesen darf (config.json „ticketVaultFolders“, „“ = Notizen ohne Ordner). null = alle.</summary>
+    private static HashSet<string>? Allowed() => ConfigService.Load()["ticketVaultFolders"] is JsonArray list
+        ? list.Select(x => x.Str()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+        : null;
+
+    /// <summary>Darf die KI das lesen? path: Notiz im Vault, mit isFolder ein Ordner. Der Ordner „AI“ gehört ihr, der geht immer.</summary>
+    private static bool MayRead(HashSet<string>? allowed, string path, bool isFolder = false)
+    {
+        if (allowed is null) return true;
+        var slash = path.IndexOf('/');
+        var top = slash >= 0 ? path[..slash] : isFolder ? path : "";
+        return top.Equals(AiName, StringComparison.OrdinalIgnoreCase) || allowed.Contains(top);
+    }
+
+    /// <summary><see cref="MayRead"/> mit dem jetzigen Stand der Einstellungen, für viele Notizen hintereinander.</summary>
+    internal static Func<string, bool> Reader()
+    {
+        var allowed = Allowed();
+        return path => MayRead(allowed, path);
+    }
+
+    /// <summary>Was freigegeben ist, als Text zum Vergleichen.</summary>
+    internal static string Scope => Allowed() is { } allowed ? string.Join('\n', allowed.Select(x => x.ToLowerInvariant()).Order(StringComparer.Ordinal)) + "\n" : "*";
+
+    private static List<string> TopFolders(DirectoryInfo root) => !root.Exists ? [] : root
+        .EnumerateDirectories("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = Walk.AttributesToSkip })
+        .Select(d => d.Name)
+        .Where(name => !name.StartsWith('.') && !name.Equals(AiName, StringComparison.OrdinalIgnoreCase))
+        .Order(StringComparer.CurrentCultureIgnoreCase).Take(200).ToList();
+
+    /// <summary>
+    /// Die obersten Ordner zur Auswahl in den Einstellungen, ohne Verstecktes, samt Anzahl Notizen:
+    /// { folders: [{ name, notes }], ai, loose, solved }. chosen: das noch nicht gespeicherte Feld.
+    /// </summary>
+    public static JsonObject Overview(string chosen)
+    {
+        var root = new DirectoryInfo(FolderFor(chosen));
+        int Count(string folder) => new DirectoryInfo(Path.Combine(root.FullName, folder)) is { Exists: true } dir
+            ? dir.EnumerateFiles("*.md", Walk).Take(MaxFiles).Count(f => !Path.GetRelativePath(root.FullName, f.FullName).Split(Path.DirectorySeparatorChar).Any(part => part.StartsWith('.')))
+            : 0;
+        return new JsonObject
+        {
+            ["folders"] = new JsonArray(TopFolders(root).Select(name => (JsonNode?)new JsonObject { ["name"] = name, ["notes"] = Count(name) }).ToArray()),
+            ["ai"] = Count(AiName),
+            ["loose"] = root.Exists ? root.EnumerateFiles("*.md").Count(f => !f.Name.StartsWith('.')) : 0,
+            ["solved"] = TicketMemory.Solved().Count
+        };
+    }
+
+    /// <summary>Ordner, die die KI ausser ihrem eigenen lesen darf, so wie es sie gerade gibt.</summary>
+    internal static List<string> ReadableFolders()
+    {
+        if (!Enabled) return [];
+        try
+        {
+            var allowed = Allowed();
+            return TopFolders(new DirectoryInfo(Folder)).Where(name => MayRead(allowed, name, isFolder: true)).ToList();
+        }
+        catch (Exception err) when (err is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
 
     private static readonly object WriteGate = new();
 
     private const string AiReadme =
         "# AI\n\n" +
-        "Dieser Ordner gehört dem AI Chat des HUB. Er liest und schreibt hier selbst. Deine eigenen Ordner (Work, Wissen …) liest er nur.\n\n" +
+        "Dieser Ordner gehört dem AI Chat des HUB. Er liest und schreibt hier selbst. Deine eigenen Ordner liest er nur, und nur die freigegebenen (siehe unten).\n\n" +
         "## Aufbau\n\n" +
         "- `memory.md`: Dauerhaftes Gedächtnis. Steht bei jeder Antwort im Kontext, darum kurz halten: eine Zeile je Regel oder Fakt.\n" +
         "- `tickets/<KEY>.md`: Verlauf eines Tickets. Der HUB schreibt die Datei bei jeder Änderung im Ticket neu. Nur der Abschnitt „Was ich gemacht habe“ bleibt stehen.\n" +
@@ -62,19 +147,53 @@ public static partial class TicketVault
         "- „Ich“ in den Ticket-Verläufen ist der Agent, dem dieser Vault gehört.\n" +
         "- Keine Passwörter, Tokens oder Schlüssel.\n";
 
+    private const string FoldersHeading = "## Ordner, die die KI lesen darf";
+    private static string _foldersWritten = "";
+
     private const string AiMemoryStart =
         "# Gedächtnis\n\n" +
         "Was die Ticket-KI dauerhaft wissen soll: Vorgaben, Gewohnheiten, feste Fakten. Eine Zeile je Punkt.\n";
 
-    /// <summary>Legt das Grundgerüst an; mit „.obsidian“ erkennt Obsidian den Ordner als Vault. Vorhandenes bleibt unberührt.</summary>
+    /// <summary>
+    /// Legt an, was fehlt: in einem gewählten Ordner nur „AI“. Der eigene Ordner des HUB bekommt dazu zwei leere
+    /// Ordner für deine Notizen und „.obsidian“, damit Obsidian ihn als Vault erkennt.
+    /// </summary>
     public static void EnsureCreated()
     {
-        Directory.CreateDirectory(Path.Combine(Folder, ".obsidian"));
+        Directory.CreateDirectory(AiFolder);
         MigrateOldVault();
-        foreach (var name in new[] { "Work", "Wissen", AiName, Path.Combine(AiName, "tickets") })
-            Directory.CreateDirectory(Path.Combine(Folder, name));
+        string[] own = string.Equals(Path.GetFullPath(Folder), Path.GetFullPath(DefaultFolder), StringComparison.OrdinalIgnoreCase) ? [".obsidian", "Work", "Wissen"] : [];
+        foreach (var name in own.Append(Path.Combine(AiName, "tickets"))) Directory.CreateDirectory(Path.Combine(Folder, name));
         WriteIfMissing(Path.Combine(AiFolder, "README.md"), AiReadme);
         WriteIfMissing(Path.Combine(Folder, MemoryNote), AiMemoryStart);
+        ListFolders();
+    }
+
+    /// <summary>
+    /// In der README stehen die freigegebenen Ordner zum Nachlesen. Festgelegt werden sie nur in den Einstellungen:
+    /// Stünde die Regel selbst hier, könnte die KI sich weitere Ordner freigeben, denn im Ordner AI schreibt sie.
+    /// </summary>
+    private static void ListFolders()
+    {
+        var names = ReadableFolders();
+        if (MayRead(Allowed(), "")) names.Add("(Notizen ohne Ordner)");
+        var section = $"{FoldersHeading}\n\nNur lesen, nie ändern. Festgelegt in den Einstellungen des HUB unter „Wissensdatenbank“, eine Änderung hier bewirkt nichts.\n\n" +
+            (names.Count > 0 ? string.Concat(names.Select(name => $"- {name}\n")) : "- keine\n");
+        var file = Path.Combine(AiFolder, "README.md");
+        if (_foldersWritten == file + section && File.Exists(file)) return;
+        try
+        {
+            var text = File.ReadAllText(file).Replace("\r\n", "\n");
+            var at = text.IndexOf(FoldersHeading, StringComparison.Ordinal);
+            var next = at < 0 ? -1 : text.IndexOf("\n## ", at, StringComparison.Ordinal);
+            var changed = at < 0 ? $"{text.TrimEnd('\n')}\n\n{section}" : text[..at] + section + (next < 0 ? "" : text[next..]);
+            if (changed != text) lock (WriteGate) Put(file, changed.TrimEnd('\n'));
+            _foldersWritten = file + section;
+        }
+        catch (Exception err) when (err is IOException or UnauthorizedAccessException)
+        {
+            Log.Line($"vault: README nicht nachgeführt ({err.GetType().Name})");
+        }
     }
 
     /// <summary>
@@ -158,7 +277,7 @@ public static partial class TicketVault
 
     private static void RequireEnabled()
     {
-        if (!Enabled) throw new Exception(L.T("Der Vault ist in den Einstellungen ausgeschaltet."));
+        if (!Enabled) throw new Exception(L.T("Die Wissensdatenbank ist ausgeschaltet. Einschalten kannst du sie unter Einstellungen → Wissensdatenbank."));
         EnsureCreated();
     }
 
@@ -171,18 +290,83 @@ public static partial class TicketVault
         if (body.Trim().Length == 0) throw new Exception(L.T("Die Notiz ist leer."));
         lock (WriteGate)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             if (append && File.Exists(file))
             {
                 var before = File.ReadAllText(file).Replace("\r\n", "\n").TrimEnd('\n');
                 body = before.Length > 0 ? $"{before}\n{body}" : body;
             }
             if (body.Length > MaxAiNoteChars) throw new Exception(L.F("Die Notiz {0} würde zu gross.", relative));
-            var tmp = file + ".tmp";
-            File.WriteAllText(tmp, body + "\n", new UTF8Encoding(false));
-            File.Move(tmp, file, overwrite: true);
+            Put(file, body);
         }
         return RelativeOf(file);
+    }
+
+    private static void Put(string file, string body)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var tmp = file + ".tmp";
+        File.WriteAllText(tmp, body + "\n", new UTF8Encoding(false));
+        File.Move(tmp, file, overwrite: true);
+    }
+
+    /* --------------------------------------------------- abgleich (NoteSync) */
+
+    /// <summary>Text einer Notiz zum Vergleichen und Abgleichen: gleiche Zeilenenden, ohne Leerzeilen am Rand.</summary>
+    internal static string Normalize(string text) => text.Replace("\r\n", "\n").Trim('\n');
+
+    /// <summary>Das leere Gedächtnis, wie es <see cref="EnsureCreated"/> anlegt.</summary>
+    internal static string EmptyMemory => Normalize(AiMemoryStart);
+
+    private static readonly HashSet<string> Unsuitable = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Suitable = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Alle Notizen, die die KI lesen darf, ohne die README, die jeder PC selbst führt. Pfade ab dem Vault
+    /// („AI/people/Max.md“, „Work/vpn.md“). TooBig: passt nicht ins Profil.
+    /// </summary>
+    internal static List<(string Path, FileInfo File, bool TooBig)> SharedNotes()
+    {
+        EnsureCreated();
+        var mayRead = Reader();
+        var root = Folder;
+        var notes = new List<(string, FileInfo, bool)>();
+        foreach (var file in new DirectoryInfo(root).EnumerateFiles("*.md", Walk).Take(MaxFiles))
+        {
+            var path = Path.GetRelativePath(root, file.FullName).Replace('\\', '/');
+            if (path.Equals($"{AiName}/README.md", StringComparison.OrdinalIgnoreCase) || path.StartsWith('.') || !mayRead(path) || Unsuitable.Contains(file.FullName)) continue;
+            if (!Suitable.Contains(file.FullName))
+            {
+                // Namen, die der HUB selbst nicht schreiben würde, liessen sich auf dem anderen PC nicht anlegen.
+                try { Resolve(path, aiOnly: false); Suitable.Add(file.FullName); }
+                catch (Exception) { Unsuitable.Add(file.FullName); continue; }
+            }
+            notes.Add((path, file, file.Length > MaxAiNoteChars * 3L));
+        }
+        return notes;
+    }
+
+    /// <summary>
+    /// Nur für den Abgleich mit den eigenen anderen PCs, nie für die KI: eine Notiz in einem Zug lesen und ändern, damit
+    /// der HUB dazwischen nichts hineinschreibt. change bekommt den Text (null: es gibt sie nicht) und liefert den neuen;
+    /// null heisst löschen. Gelöschtes landet in „.trash“ im Vault, dem Papierkorb von Obsidian.
+    /// </summary>
+    internal static void UpdateNote(string path, Func<string?, string?> change)
+    {
+        var file = Resolve(path, aiOnly: false);
+        lock (WriteGate)
+        {
+            var before = File.Exists(file) ? Normalize(File.ReadAllText(file)) : null;
+            var after = change(before);
+            if (after == before) return;
+            if (after is not null)
+            {
+                Put(file, after);
+                return;
+            }
+            var trash = Path.Combine(Folder, ".trash", RelativeOf(file).Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(trash)!);
+            File.Move(file, trash, overwrite: true);
+        }
     }
 
     /// <summary>Notiz im Ordner „AI“ löschen. Das Grundgerüst (README, memory) bleibt.</summary>
@@ -206,6 +390,7 @@ public static partial class TicketVault
     {
         RequireEnabled();
         var file = Resolve(relative, aiOnly: false);
+        if (!MayRead(Allowed(), RelativeOf(file))) throw new Exception(L.F("{0} ist für die KI nicht freigegeben.", relative));
         if (!File.Exists(file)) throw new Exception(L.F("Die Notiz {0} gibt es nicht.", relative));
         if (new FileInfo(file).Length > MaxFileBytes) throw new Exception(L.F("Die Notiz {0} ist zu gross.", relative));
         return File.ReadAllText(file);
@@ -234,11 +419,13 @@ public static partial class TicketVault
     {
         RequireEnabled();
         var dir = new DirectoryInfo(Resolve(relative, aiOnly: false, note: false));
+        var allowed = Allowed();
+        if (RelativeOf(dir.FullName) is var top && top != "." && !MayRead(allowed, top, isFolder: true)) throw new Exception(L.F("{0} ist für die KI nicht freigegeben.", relative));
         if (!dir.Exists) throw new Exception(L.F("Den Ordner {0} gibt es nicht.", relative));
         var lines = dir.EnumerateFileSystemInfos("*", Walk)
             .Where(e => e is DirectoryInfo || e.Extension.Equals(".md", StringComparison.OrdinalIgnoreCase))
             .Select(e => (Path: Path.GetRelativePath(Folder, e.FullName).Replace('\\', '/'), Entry: e))
-            .Where(e => !e.Path.Split('/').Any(part => part.StartsWith('.')))
+            .Where(e => !e.Path.Split('/').Any(part => part.StartsWith('.')) && MayRead(allowed, e.Path, e.Entry is DirectoryInfo))
             .OrderBy(e => e.Path, StringComparer.OrdinalIgnoreCase)
             .Select(e => e.Entry is FileInfo f ? $"{e.Path} ({f.Length:N0} bytes, {f.LastWriteTime:yyyy-MM-dd})" : $"{e.Path}/")
             .ToList();
@@ -257,11 +444,12 @@ public static partial class TicketVault
         AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint
     };
 
-    /// <summary>Alle Notizen samt Kennung des Stands – ändert sich die, wird neu gelesen.</summary>
+    /// <summary>Alle Notizen, die die KI lesen darf, samt Kennung des Stands – ändert sich die, wird neu gelesen.</summary>
     internal static (string Signature, List<FileInfo> Files) Scan()
     {
+        var allowed = Allowed();
         var files = new DirectoryInfo(Folder).EnumerateFiles("*.md", Walk)
-            .Where(f => !Relative(f).Split('/').Any(part => part.StartsWith('.')) && f.Length <= MaxFileBytes)
+            .Where(f => Relative(f) is var path && !path.Split('/').Any(part => part.StartsWith('.')) && MayRead(allowed, path) && f.Length <= MaxFileBytes)
             .Take(MaxFiles)
             .OrderBy(f => f.FullName, StringComparer.OrdinalIgnoreCase)
             .ToList();

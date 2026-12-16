@@ -18,6 +18,7 @@ public static partial class TicketMemory
     private static readonly TimeSpan MinInterval = TimeSpan.FromMinutes(5);
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static readonly object FileGate = new(); // Sammeln und NoteSync schreiben beide
     private static DateTime _lastRun = DateTime.MinValue;
 
     /// <summary>Neu gelöste Tickets nachtragen. Läuft schon einer oder war es eben erst dran: nichts tun.</summary>
@@ -31,13 +32,12 @@ public static partial class TicketMemory
             if (!DateTimeOffset.TryParse(memory.Str("since"), out var since))
             {
                 // Erster Lauf: ab jetzt sammeln.
-                memory = new JsonObject { ["since"] = DateTimeOffset.Now.ToString("o"), ["tickets"] = new JsonArray() };
-                Store.Write(FileName, memory);
-                return Info(memory);
+                // Was schon aus dem Profil eines anderen PCs da ist, bleibt.
+                return Info(Change(m => m["since"] = DateTimeOffset.Now.ToString("o")));
             }
 
-            var tickets = memory["tickets"] as JsonArray ?? new JsonArray();
-            var known = tickets.Select(t => t.Str("key")).ToHashSet();
+            var tickets = new List<JsonObject>();
+            var known = (memory["tickets"] as JsonArray ?? new JsonArray()).Select(t => t.Str("key")).ToHashSet();
             var keys = (await jira.ResolvedByMe(since)).Where(k => !known.Contains(k)).Take(PerRun).ToList();
             var added = 0;
             foreach (var key in keys)
@@ -64,9 +64,7 @@ public static partial class TicketMemory
             }
             if (keys.Count == 0) return Info(memory);
 
-            while (tickets.Count > MaxTickets) tickets.RemoveAt(0);
-            memory["tickets"] = tickets;
-            Store.Write(FileName, memory);
+            memory = Change(m => { foreach (var entry in tickets) Add(m, entry); });
             if (added > 0) Log.Line($"ticket-gedächtnis: {added} gelöste Tickets dazugelernt");
             return Info(memory);
         }
@@ -74,6 +72,61 @@ public static partial class TicketMemory
         {
             Gate.Release();
         }
+    }
+
+    /// <summary>Frisch lesen, ändern, schreiben: Während der Abrufe kann der Abgleich etwas ergänzt haben.</summary>
+    private static JsonObject Change(Action<JsonObject> change)
+    {
+        lock (FileGate)
+        {
+            var memory = Store.ReadObject(FileName);
+            if (memory["tickets"] is not JsonArray) memory["tickets"] = new JsonArray();
+            change(memory);
+            Store.Write(FileName, memory);
+            return memory;
+        }
+    }
+
+    /// <summary>Eintrag ablegen, nach Datum der Lösung geordnet (die neuesten zuletzt). Gibt es ihn schon, gilt der ausführlichere.</summary>
+    private static void Add(JsonObject memory, JsonObject entry)
+    {
+        var tickets = ((JsonArray)memory["tickets"]!).OfType<JsonObject>().ToList();
+        var same = tickets.FirstOrDefault(t => t.Str("key") == entry.Str("key"));
+        if (same is not null)
+        {
+            if (same.ToJsonString().Length >= entry.ToJsonString().Length) return;
+            tickets.Remove(same);
+        }
+        var at = tickets.FindLastIndex(t => string.CompareOrdinal(t.Str("resolved"), entry.Str("resolved")) <= 0);
+        tickets.Insert(entry.Str("resolved").Length == 0 ? tickets.Count : at + 1, entry);
+        memory["tickets"] = new JsonArray(tickets.TakeLast(MaxTickets).Select(t => t.DeepClone()).ToArray());
+    }
+
+    private static (DateTime Stamp, Dictionary<string, string> Tickets) _solved;
+
+    /// <summary>Für das private Profil (NoteSync): Ticket → Eintrag als Text, ohne die, aus denen es nichts zu lernen gab.</summary>
+    internal static Dictionary<string, string> Solved()
+    {
+        lock (FileGate)
+        {
+            var file = Store.PathOf(FileName);
+            if (!File.Exists(file)) return [];
+            var stamp = File.GetLastWriteTimeUtc(file);
+            if (_solved.Tickets is null || _solved.Stamp != stamp)
+            {
+                var tickets = new Dictionary<string, string>();
+                foreach (var t in Store.ReadObject(FileName)["tickets"] as JsonArray ?? [])
+                    if (!t.Bool(false, "skip") && JiraClient.IsIssueKey(t.Str("key"))) tickets[t.Str("key")] = t!.ToJsonString();
+                _solved = (stamp, tickets);
+            }
+            return _solved.Tickets;
+        }
+    }
+
+    /// <summary>Eintrag von einem anderen eigenen PC.</summary>
+    internal static void Put(string text)
+    {
+        if (JsonNode.Parse(text) is JsonObject entry && JiraClient.IsIssueKey(entry.Str("key"))) Change(m => Add(m, entry));
     }
 
     public static JsonObject Info(JsonObject? memory = null)

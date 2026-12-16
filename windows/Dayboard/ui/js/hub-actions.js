@@ -6,6 +6,7 @@
 import { api } from './api.js'
 import { state, setEntry, addNote, saveTodos, newTodo, statusDef, dataChanged, ensureDefaults, configSaved, markPipelines, setPipeline, checkStep } from './state.js'
 import { applyAppearance } from './appearance.js'
+import { ownerOfKey, personName } from './team-view.js'
 import { el } from './util.js'
 import { chip } from './chat-render.js'
 import { runCustom, checkCode } from './hub-script.js'
@@ -19,6 +20,9 @@ const short = (text, n = 40) => (text.length > n ? `${text.slice(0, n - 2)}…` 
  */
 export async function applyHubAction (action, client = 'ticket') {
   const now = new Date().toISOString()
+  // Status und Schritte bestimmt der Bearbeiter des Tickets, auch gegenüber der KI.
+  const owner = ['status', 'step', 'ticket_pipeline'].includes(action.type) && ownerOfKey(action.ticket)
+  if (owner) return t('Bei {ticket} nichts geändert: Status und Schritte bestimmt {name}', { ticket: action.ticket, name: personName(owner) })
   switch (action.type) {
     case 'note':
       // Tickets mit Pipeline haben eine Checkliste statt Notizen.

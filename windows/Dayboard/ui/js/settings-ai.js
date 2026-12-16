@@ -5,6 +5,7 @@
 // haben die Felder keine id und zählen nicht als ungespeicherte Änderung.
 
 import { api, on } from './api.js'
+import { loadPrompts as loadCompanyPrompts } from './company.js'
 import { el, relativeTime } from './util.js'
 import { hint, card, select } from './settings-parts.js'
 import { CLAUDE_LEVELS } from './chat-composer.js'
@@ -814,8 +815,12 @@ function drawPrompts (prompts) {
 function promptNode (prompt) {
   const node = el('details', 'ai-prompt set-card')
   const summary = el('summary')
-  const badge = el('span', 'ai-badge', t('Angepasst'))
-  badge.hidden = !prompt.custom
+  const badge = el('span', 'ai-badge')
+  const mark = () => {
+    badge.textContent = prompt.custom ? t('Angepasst') : t('Von deiner Firma')
+    badge.hidden = !prompt.custom && !prompt.company
+  }
+  mark()
   summary.append(el('b', null, prompt.title), badge)
 
   const area = el('textarea', 'ai-prompt-text')
@@ -836,7 +841,8 @@ function promptNode (prompt) {
       const fresh = res.prompts.find((p) => p.id === prompt.id)
       Object.assign(prompt, fresh)
       area.value = fresh.text
-      badge.hidden = !fresh.custom
+      mark()
+      loadCompanyPrompts().catch(() => {}) // zeigt Admins, dass sich ihr Standard geändert hat
       sync()
       say(done, false)
     } catch (err) {
@@ -844,7 +850,8 @@ function promptNode (prompt) {
     }
   }
   const save = button(t('Speichern'), 'btn-primary', () => write(area.value, t('Gespeichert ✓')))
-  const reset = button(t('Auf Standard zurücksetzen'), 'btn-ghost ai-remove', () => {
+  const resetLabel = prompt.company ? t('Auf Firmenstandard zurücksetzen') : t('Auf Standard zurücksetzen')
+  const reset = button(resetLabel, 'btn-ghost ai-remove', () => {
     if (!reset.classList.contains('confirm')) {
       reset.classList.add('confirm')
       reset.textContent = t('Eigene Fassung wirklich löschen?')
@@ -855,7 +862,7 @@ function promptNode (prompt) {
   })
   const disarm = () => {
     reset.classList.remove('confirm')
-    reset.textContent = t('Auf Standard zurücksetzen')
+    reset.textContent = resetLabel
   }
   reset.addEventListener('blur', disarm)
   const sync = () => {
@@ -869,7 +876,12 @@ function promptNode (prompt) {
   sync()
 
   const row = el('div', 'test-row')
-  row.append(save, reset, note)
+  row.append(save, reset)
+  if (prompt.company) {
+    // Für Admins, die eine Vorgabe wieder loswerden wollen: den mitgelieferten Text einsetzen und speichern.
+    row.appendChild(button(t('Standard des HUB einsetzen'), 'btn-ghost', () => { area.value = prompt.hub; area.dispatchEvent(new Event('input')) }))
+  }
+  row.appendChild(note)
   node.append(summary, el('p', 'ai-muted ai-prompt-desc', prompt.description), area, row)
   return node
 }

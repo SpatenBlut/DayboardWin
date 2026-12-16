@@ -8,6 +8,22 @@ import { t, language, locale } from './i18n.js'
 
 const PATCHNOTES = [
   {
+    version: '3.20.0',
+    date: '16.12.2026',
+    items: [
+      ['Einer Firma beitreten', 'Beim ersten Start fragt der HUB, ob du einer Firma beitreten willst. Du gibst die Adresse des Servers und einen Code ein, dann richtet er sich ein: Name und Logo oben links, Reiter, Pipelines, Stati und Adressen. Wer den HUB schon nutzt, wird einmal gefragt. Ohne Firma geht alles wie bisher.'],
+      ['Dein Profil und deine Zugänge', 'Nach dem Beitritt gibst du deinen Namen und die Angaben ein, die deine Firma haben will. Danach verbindest du Jira und Confluence. Beides kannst du überspringen. Der Token wird geprüft, bevor er gespeichert wird, und ein vorhandener Zugang wird nur kontrolliert.'],
+      ['Dein Stand bleibt', 'Beim Beitritt bleiben der Stand deiner Tickets, deine Notizen, deine Zugänge sowie eigene Reiter und Pipelines. Vorher legt der HUB eine Kopie deiner Einstellungen im Ordner „backup“ ab. Ändert die Firma später etwas, betrifft das nur, was du nicht selbst geändert oder entfernt hast.'],
+      ['Firmenprofil für Admins', 'Unter Einstellungen → Team-Sync → Firmenprofil legst du Name und Logo fest, was von deinen Einstellungen geteilt wird und was neue Leute ausser dem Namen angeben müssen. „Für alle aktualisieren“ schickt den neuen Stand ans Team. Zugänge werden nie geteilt, und Automationen der Firma kommen ausgeschaltet an.'],
+      ['Wer zugewiesen ist, bestimmt den Status', 'Ist ein Ticket in Jira jemand anderem aus deinem Team zugewiesen, siehst du in allen Listen dessen Status und Fortschritt. Ändern kann beides nur diese Person, auch die KI nicht. Eigene Notizen dazu bleiben möglich.'],
+      ['Einfachere Einladungen', 'Eine Einladung ist jetzt ein kurzer Code (XXXXX-XXXXX-XXXXX-XXXXX) mit der Adresse des Servers oder ein Link. Der Code entsteht auf deinem PC und geht nie an den Server. Server und PCs sollten aktualisiert werden: Der Server liegt im Ordner „server“ auf GitHub.'],
+      ['Wissensdatenbank', 'Der AI Chat kann in deinen Notizen suchen, zum Beispiel in einem Obsidian-Vault. Sie ist standardmässig aus. Unter Einstellungen → Wissensdatenbank schaltest du sie ein, wählst den Ordner und legst fest, welche Ordner die KI lesen darf. Was du nicht freigibst, sieht sie nicht. In deinem Ordner legt der HUB nur den Ordner AI an. Wer sie bisher genutzt hat, behält sie.'],
+      ['Dein privates Profil auf allen PCs', 'Deine Einstellungen, die erlaubten Ordner, die Notizen der KI, die Ticket-Verläufe samt Kommentaren und die gelösten Tickets mit deinen Antworten liegen komprimiert und verschlüsselt auf dem Sync-Server. Lesen kannst nur du: Den Schlüssel haben nur deine PCs, nicht dein Team, kein Admin und nicht der Server. Auf allen deinen PCs ist alles gleich. Zugänge, der Link zum Kalender und der Ordner der Wissensdatenbank gehören nicht dazu, Automationen kommen ausgeschaltet an. Einen weiteren PC verbindest du mit „Weiteren PC verbinden“, nur so kommt der Schlüssel dorthin.'],
+      ['Was du schon hast, wird übernommen', 'Nach dem Beitritt kommen deine Einstellungen von selbst ins Profil. Bei den Notizen zeigt dir der HUB zuerst, welche Ordner er mit wie vielen Notizen gefunden hat. Du kannst Ordner abwählen und bestätigst einmal, oder du lässt sie nur auf diesem PC. Bis dahin geht keine Notiz hinauf. Die Dateien auf dem PC bleiben immer liegen. Ausschalten kannst du es unter Einstellungen → Wissensdatenbank → Ins Profil übernehmen.'],
+      ['Prompts von der Firma', 'Admins können auch die Prompts der KI teilen, die sie angepasst haben. Es gilt deine eigene Fassung, sonst die der Firma, sonst die des HUB. Beim Beitritt gilt die der Firma, eine Kopie deiner eigenen liegt im Ordner „backup“. Was die KI tun darf, hängt nicht an den Prompts.']
+    ]
+  },
+  {
     version: '3.19.0',
     date: '16.12.2026',
     items: [

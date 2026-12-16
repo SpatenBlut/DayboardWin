@@ -85,7 +85,7 @@ public static partial class TicketAi
     }
 
     private const string VaultRules =
-        "THE VAULT: The folder AI is yours: write, restructure and delete there as you see fit, without asking. Every other folder (Work, Wissen, ...) belongs to the agent: you may always read it and can never write there. " +
+        "THE VAULT: The folder AI is yours: write, restructure and delete there as you see fit, without asking. Every other folder belongs to the agent: you may read the ones the agent has released to you (the others are not listed) and can never write there. " +
         "AI/memory.md is shown to you in every chat as YOUR MEMORY, so keep it short: one line per rule or fact. " +
         "When the agent states a preference, a rule, a correction of your behaviour or a lasting fact, or asks you to remember something, append one line to AI/memory.md right away. " +
         "Longer knowledge (how a problem was solved, facts about a person, a device or a procedure) goes into its own note under AI/, one topic per file with a telling name, for example AI/solutions/vpn.md or AI/people/Max Muster.md; read the note first if it may exist and extend it instead of duplicating. " +
@@ -357,7 +357,12 @@ public static partial class TicketAi
     /* ---------------------------------------------------------- einstellungen */
 
     // Bei einer falschen Adresse ginge der Token an einen fremden Server, darum auch die Adressen nicht.
-    private static readonly HashSet<string> LockedPaths = new(StringComparer.OrdinalIgnoreCase) { "jira.baseUrl", "confluence.baseUrl", "calendar.icsUrl" };
+    private static readonly HashSet<string> LockedPaths = new(StringComparer.OrdinalIgnoreCase) 
+    {
+        "jira.baseUrl", "confluence.baseUrl", "calendar.icsUrl",
+        // Was die KI lesen darf und was ins Profil geht, entscheidet nur der Mensch.
+        "ticketVault", "ticketVaultPath", "ticketVaultFolders", "ticketVaultSync"
+    };
 
     [GeneratedRegex(@"^(key|.*token.*|.*secret.*|.*password.*|.*api_?key.*|icsUrl)$", RegexOptions.IgnoreCase)] private static partial Regex SecretNameRx();
 

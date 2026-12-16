@@ -105,6 +105,9 @@ input, textarea, select { font: inherit; user-select: text; }
   filter: drop-shadow(0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent));
 }
 
+/* Logo der Firma statt des HUB-Symbols (js/company.js) */
+.brand-logo { display: block; height: 20px; max-width: 120px; object-fit: contain; }
+
 .titlebar-actions {
   app-region: no-drag;
   margin-left: auto;

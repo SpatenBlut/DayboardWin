@@ -11,9 +11,12 @@ import { autoGenerateTasks } from './tasks.js'
 import { afterRefresh } from './pipeline-automations.js'
 import { loadEndpoints } from './endpoints.js'
 import { syncLanguage, translateStatic, t } from './i18n.js'
-import { initSettings, saveShortcut, refreshLabel, refreshMinutes, refreshSteps, refreshMinutesChanged } from './settings.js'
+import { initSettings, isSettingsDirty, saveShortcut, refreshLabel, refreshMinutes, refreshSteps, refreshMinutesChanged } from './settings.js'
 import { initHub, openSettings, leaveSettings, isSettingsOpen, currentView, renderTiles, isHubEditing, setEditing } from './hub.js'
-import { askNameIfMissing } from './welcome.js'
+import { setupIfNeeded, adoptCompany, isSetupOpen } from './setup-wizard.js'
+import { loadCompany, watchCompany, usedStatuses } from './company.js'
+import { watchMine } from './my-profile.js'
+import { notOthers } from './team-view.js'
 import { initTicketsTool } from './tickets-tool.js'
 import { initTicketAi } from './ticket-ai.js'
 import { initDesktop, flushDesktop } from './desktop.js'
@@ -38,13 +41,15 @@ async function loadTickets () {
   }
   loadNotifications()
   if (res.ok) {
-    applyAutoStatus(res.items)
-    markPipelines(res.items)
-    checkNotebooksWithAi(res.items)
+    // Den Stand von Tickets anderer Teammitglieder führen diese selbst.
+    const mine = notOthers(res.items)
+    applyAutoStatus(mine)
+    markPipelines(mine)
+    checkNotebooksWithAi(mine)
     state.issues = res.items
     dataChanged()
     // Automationen der Pipelines: neue Kommentare und „bei jedem Abruf“.
-    afterRefresh(res.items)
+    afterRefresh(mine)
     // Status und Notizen erledigter Tickets räumt der HUB selbst ab.
     clearResolved(res.items)
     autoGenerateTasks()
@@ -295,9 +300,6 @@ async function init () {
   }
   // Ungelesen zählt erst ab jetzt, sonst leuchten beim ersten Start alle alten Tickets.
   if (!state.config.unreadSince) await saveConfig({ unreadSince: new Date().toISOString() })
-  // Erster Start (auch nach dem Update auf den HUB): nach dem Namen fragen.
-  await askNameIfMissing()
-  renderTiles()
   state.todos = await api.getTodos()
   const rawStatus = await api.getTicketStatus()
   // Pipelines: Wer den HUB schon hatte, behält die Notebook-Checkliste; neue Installationen beginnen ohne.
@@ -310,6 +312,14 @@ async function init () {
   const added = migrateOnboarding(state.config)
   if (migrateParams(state.config) || added) await saveConfig()
   state.ticketStatus = normalizeTicketStatus(rawStatus)
+  await loadCompany().catch((err) => api.log(`firmenprofil laden FEHLER: ${err.message}`))
+  // Erster Start: Firma beitreten, Name, Zugänge. Wer den HUB schon hat, wird einmal nach der Firma gefragt.
+  const guided = await setupIfNeeded().catch((err) => {
+    api.log(`assistent FEHLER: ${err.message}`)
+    return false
+  })
+  applyAppearance(state.config)
+  renderTiles()
 
   initKeepTyping()
   initNotifications()
@@ -317,7 +327,16 @@ async function init () {
   initTicketsTool()
   initTicketAi()
   initDesktop()
-  initTeamSync()
+  await initTeamSync()
+  const busy = () => isSettingsDirty() || isSetupOpen()
+  watchCompany({ busy, adopt: adoptCompany })
+  watchMine({ busy, used: usedStatuses })
+  // Einstellungen kamen von der Firma: mit neuer Queue und neuen Reitern neu laden.
+  window.addEventListener('hub:company', () => {
+    scheduleRefresh()
+    renderTiles()
+    if (state.config.jira.token) refreshAll()
+  })
   showPatchNotes().catch(() => {})
   initSettings(() => {
     // Geänderte Stati und Notizen sofort zeigen – nicht erst, wenn Jira wieder geantwortet hat.
@@ -339,7 +358,8 @@ async function init () {
   scheduleRefresh()
 
   if (!state.config.jira.token) {
-    openSettings('connections')
+    // Im Assistenten eben übersprungen: nicht gleich noch einmal danach fragen.
+    if (!guided) openSettings('connections')
     await loadMeetings()
   } else {
     await refreshAll()

@@ -134,7 +134,7 @@ internal static partial class L
         d["Kommentar ist leer"] = "Comment is empty";
 
         // Knowledge.cs
-        d["Der Vault ist nicht lesbar."] = "The vault cannot be read.";
+        d["Die Wissensdatenbank ist nicht lesbar."] = "The knowledge base cannot be read.";
         d["Confluence ist noch nicht eingerichtet – Adresse und Token unter Verbindungen."] = "Confluence is not set up yet – address and token under Connections.";
         d["Seiten auflisten"] = "Listing pages";
         d["Seiten laden"] = "Loading pages";
@@ -149,8 +149,8 @@ internal static partial class L
         d["Modelle auf Hugging Face suchen"] = "Search models on Hugging Face";
         d["Pipelines mit Schritten und Automationen"] = "Pipelines with steps and automations";
         d["Beliebiges Ticket samt Kommentaren aus Jira"] = "Any ticket with its comments from Jira";
-        d["Firmendokumentation, Vault und Ticket-Verläufe durchsuchen"] = "Search company documentation, vault and ticket histories";
-        d["Obsidian-Vault des AI Chats lesen"] = "Read the AI Chat's Obsidian vault";
+        d["Firmendokumentation, Wissensdatenbank und Ticket-Verläufe durchsuchen"] = "Search company documentation, knowledge base and ticket histories";
+        d["Wissensdatenbank lesen (nur freigegebene Ordner)"] = "Read the knowledge base (allowed folders only)";
         d["Termine"] = "Appointments";
         d["Benachrichtigungen"] = "Notifications";
         d["Websuche (Brave) und Seiten aus den Treffern lesen"] = "Web search (Brave) and reading pages from the results";
@@ -162,7 +162,7 @@ internal static partial class L
         d["Todo anlegen"] = "Create a todo";
         d["Mail-Entwurf im Mailprogramm öffnen (senden tust du)"] = "Open a mail draft in the mail program (you send it)";
         d["Meldung im HUB zeigen"] = "Show a message in the HUB";
-        d["Notizen im eigenen Ordner AI des Vaults schreiben"] = "Write notes in its own AI folder of the vault";
+        d["Notizen im eigenen Ordner AI der Wissensdatenbank schreiben"] = "Write notes in its own AI folder of the knowledge base";
         d["Notizen im eigenen Ordner AI löschen"] = "Delete notes in its own AI folder";
         d["Kommentar in Jira (intern oder an den Kunden)"] = "Comment in Jira (internal or to the customer)";
         d["Einstellung ändern (keine Zugangsdaten, keine Server-Adressen)"] = "Change a setting (no credentials, no server addresses)";

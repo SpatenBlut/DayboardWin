@@ -15,6 +15,7 @@ import { tabler } from './icons.js'
 import { buildPipelinePage, renderPipelineEditor, cleanPipelines } from './settings-pipelines.js'
 import { renderTabEditor, newTab, cleanTabs } from './settings-tabs.js'
 import { renderTeamPage } from './settings-team.js'
+import { renderKnowledgePage, knowledgeSettings, showVaultInfo } from './settings-knowledge.js'
 import { renderAppearance } from './settings-appearance.js'
 import { BRAND_ICON, fillInfo } from './settings-info.js'
 import { renderAiPage, renderAiConnections } from './settings-ai.js'
@@ -42,6 +43,7 @@ const PAGES = [
   { id: 'connections', group: 'HUB', label: t('Verbindungen'), desc: t('Zugänge und Tokens für Jira, Confluence, Claude und Websuche.'), icon: tabler('plug-connected') },
   { id: 'sync', group: 'HUB', label: t('Aktualisierung'), desc: t('Wie oft der HUB Tickets, Termine und Benachrichtigungen neu holt.'), icon: tabler('refresh') },
   { id: 'team', group: 'HUB', label: t('Team-Sync'), desc: t('Status, Notizen und Fortschritt mit deinem Team und deinen anderen PCs abgleichen.'), icon: tabler('users') },
+  { id: 'knowledge', group: 'HUB', label: t('Wissensdatenbank'), desc: t('Deine Notizen als Wissen für den AI Chat: welcher Ordner, was die KI daraus lesen darf und ob dein anderer PC sie auch hat.'), icon: tabler('books') },
   { id: 'ai', group: 'HUB', label: t('KI'), desc: t('Welches Modell antwortet, wie es läuft und mit welchen Anweisungen. Zugänge stehen unter Verbindungen.'), icon: tabler('sparkles') },
   { id: 'endpoints', group: 'HUB', label: t('KI-Endpunkte'), desc: t('Was AI Chat und Automationen im HUB dürfen – einzeln ausschalten oder eigene Endpunkte hinzufügen.'), icon: tabler('code') },
   { id: 'system', group: 'HUB', label: 'System', desc: t('Dein Name, Start mit Windows, Updates und wie Tickets geöffnet werden.'), icon: tabler('device-desktop') },
@@ -165,13 +167,7 @@ function build () {
       testRow('confluence', () => api.ticketAiTest($('cfg-confluence-url').value, $('cfg-confluence-token').value),
         (res) => t('Verbunden als {name} ✓', { name: res.name })),
       knowledgeRow()),
-    hint(t('Nur lesend. Die Seiten liegen als Kopie auf diesem PC; ist Claude gewählt, gehen passende Stellen an Anthropic.')),
-    el('div', 'look-label', t('Obsidian-Vault (für den AI Chat)')),
-    card(
-      field(t('Ordner des Vaults (leer = Dokumente/Obsidian Vault, falls vorhanden)'), input('cfg-ticket-vault-path', cfg.ticketVaultPath || '', { placeholder: t('z. B. C:/Users/name/Documents/Obsidian Vault') })),
-      switchRow('cfg-ticket-vault', t('Eigenen Vault nutzen'), t('Der AI Chat durchsucht die Notizen darin. Deine Ordner liest er nur; im Ordner AI schreibt er selbst, und der HUB legt dort die Verläufe deiner Tickets ab. Ist Claude gewählt, gehen passende Notizen und Verläufe an Anthropic.'), cfg.ticketVault !== false),
-      vaultRow()),
-    hint(t('In Obsidian öffnest du ihn mit „Ordner als Vault öffnen“.')))
+    hint(t('Nur lesend. Die Seiten liegen als Kopie auf diesem PC; ist Claude gewählt, gehen passende Stellen an Anthropic.')))
 
   // Aktualisierung: gilt für Tickets, Termine und Benachrichtigungen zusammen – darum eine eigene Seite.
   page.sync.append(
@@ -181,6 +177,7 @@ function build () {
     hint(t('So oft holt der HUB Tickets, Termine und Benachrichtigungen neu. Schneller geht es mit einem Rechtsklick auf den Aktualisieren-Knopf oben rechts; Strg+R lädt sofort neu.')))
 
   renderTeamPage(page.team)
+  renderKnowledgePage(page.knowledge, cfg)
 
   // KI: wirkt sofort, eigener Stand vom Host. Die Zugänge stehen bei den Verbindungen.
   renderAiConnections(page.connections)
@@ -318,31 +315,6 @@ export function refreshMinutesChanged () {
     }
   } catch { /* dann zeigt die Seite höchstens „ungespeichert“ */ }
   updateFoot()
-}
-
-/** Wo der Vault liegt und wie viele Notizen die KI darin sieht. */
-function vaultRow () {
-  const wrap = el('div', 'test-row')
-  const open = el('button', 'btn btn-ghost', t('Ordner öffnen'))
-  open.type = 'button'
-  const info = el('span', 'test-result')
-  info.id = 'cfg-vault-info'
-  open.addEventListener('click', () => api.ticketAiVaultOpen().catch((err) => {
-    info.textContent = err.message
-    info.className = 'test-result problem'
-  }))
-  api.ticketAiKnowledge().then(showVaultInfo).catch(() => {})
-  wrap.append(open, info)
-  return wrap
-}
-
-function showVaultInfo (k) {
-  const info = $('cfg-vault-info')
-  if (!info) return
-  const count = k.vaultPages || 0
-  const stand = k.vaultEnabled ? tn(count, '{n} Notiz', '{n} Notizen', { n: count.toLocaleString(locale()) }) : t('wird nicht gelesen')
-  info.textContent = k.vaultError || `${k.vaultPath} · ${stand}`
-  info.className = k.vaultError ? 'test-result problem' : 'test-result'
 }
 
 /** Lokale Kopie der Dokumentation samt Zugang wieder entfernen. */
@@ -511,6 +483,12 @@ export async function mountSettings (container, page) {
   renderPipelineEditor(pipelineDraft)
   renderEndpointEditor(endpointDraft)
   renderAppearance()
+  // Die Ordner der Wissensdatenbank kommen nach: keine Änderung, solange dort nichts geändert ist.
+  let foldersKnown = false
+  box.addEventListener('hub:folders', () => {
+    if (!foldersKnown && snapshot !== null) snapshot = JSON.stringify({ ...JSON.parse(snapshot), knowledge: pageForms().knowledge })
+    foldersKnown = true
+  })
   for (const id of ['cfg-jira-mode', 'cfg-cal-source', 'cfg-range-mode']) $(id).addEventListener('change', toggleRows)
   for (const id of ['cfg-week-from', 'cfg-week-to']) $(id).addEventListener('change', updateRangeHint)
   toggleRows()
@@ -555,7 +533,7 @@ function dirtyPages () {
   return Object.entries(pageForms()).filter(([page, value]) => before[page] !== value).map(([page]) => page)
 }
 
-const isSettingsDirty = () => dirtyPages().length > 0
+export const isSettingsDirty = () => dirtyPages().length > 0
 
 /** Ctrl+S: speichern, wenn es etwas zu speichern gibt. */
 export function saveShortcut () {
@@ -694,8 +672,7 @@ async function writeSettings () {
       jql: $('cfg-jira-jql').value.trim()
     },
     confluence,
-    ticketVault: $('cfg-ticket-vault').checked,
-    ticketVaultPath: $('cfg-ticket-vault-path').value.trim(),
+    ...knowledgeSettings(),
     calendar: {
       ...cfg.calendar,
       source: $('cfg-cal-source').value,
@@ -723,7 +700,7 @@ async function writeSettings () {
   if (!markPipelines(state.issues)) saveTicketStatus()
   dataChanged()
 
-  // Schalter des Vaults sofort im AI Chat und auf der Kachel zeigen.
+  // Wissensdatenbank sofort im AI Chat und auf der Kachel zeigen.
   api.ticketAiKnowledge().then((k) => {
     state.knowledge = k
     showVaultInfo(k)
@@ -747,6 +724,13 @@ async function writeSettings () {
 
 export function initSettings (afterSave) {
   onSaved = afterSave
+  // Neues von der Firma (company.js): offene Einstellungen neu aufbauen, Ungespeichertes gibt es dann keines.
+  window.addEventListener('hub:company', () => {
+    const container = mounted
+    if (!container || isSettingsDirty()) return
+    unmountSettings()
+    mountSettings(container)
+  })
   // Eine KI hat nach deinem Klick Pipelines oder Automationen geändert (hub-actions.js):
   // offene Entwürfe nachziehen, sonst schriebe „Speichern“ den alten Stand zurück.
   window.addEventListener('hub:config', () => {

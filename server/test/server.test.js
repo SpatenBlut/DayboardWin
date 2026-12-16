@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { mkdtempSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openStore, createApp } from '../server.js'
@@ -135,6 +136,52 @@ test('a disconnected PC loses access, the profile stays', async (t) => {
   assert.equal((await sync(admin)).status, 200)
 })
 
+test('an invitation with its own code carries the encrypted key', async (t) => {
+  const { admin, call, join } = await start(t)
+  const own = { kind: 'member', code: 'c'.repeat(43), box: 'Qk9Y' }
+  const made = await call('POST', '/v1/invites', admin.token, own)
+  assert.deepEqual([made.status, made.code], [200, undefined])
+  const member = await join(own.code)
+  assert.deepEqual([member.role, member.box], ['member', 'Qk9Y'])
+  assert.equal((await join(own.code)).status, 403)
+  for (const bad of [{ code: 'short' }, { box: 'no base64!' }, { box: undefined }]) {
+    assert.equal((await call('POST', '/v1/invites', admin.token, { ...own, ...bad })).status, 400)
+  }
+})
+
+test('admins write the company profile, everyone reads it', async (t) => {
+  const { admin, call, join, invite, sync } = await start(t)
+  const member = await join((await invite(admin, 'member')).code)
+  const put = (who, base, data) => call('PUT', '/v1/company', who.token, { base, data })
+  assert.equal((await sync(member)).company, 0)
+  assert.equal((await put(member, 0, 'QQ==')).status, 403)
+  const { rev } = await put(admin, 0, 'QQ==')
+  assert.equal((await sync(member)).company, rev)
+  assert.deepEqual(await call('GET', '/v1/company', member.token), { status: 200, rev, data: 'QQ==' })
+  assert.equal((await call('GET', '/v1/company')).status, 401)
+  assert.equal((await put(admin, 0, 'Qg==')).status, 409)
+  assert.equal((await put(admin, rev, 'A'.repeat(1_100_000))).status, 413)
+  assert.equal((await put(admin, rev, 'plain text!')).status, 400)
+  const gone = await put(admin, rev, null)
+  assert.ok(gone.rev > rev)
+  assert.equal((await call('GET', '/v1/company', member.token)).data, null)
+})
+
+test('a database from 1.0 keeps working', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hub-sync-'))
+  const old = new DatabaseSync(join(dir, 'sync.db'))
+  old.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, role TEXT NOT NULL, created INTEGER NOT NULL);
+    CREATE TABLE invites (code TEXT PRIMARY KEY, kind TEXT NOT NULL, user TEXT, expires INTEGER NOT NULL);
+    INSERT INTO users VALUES ('u', 'admin', 1)`)
+  old.close()
+  for (let i = 0; i < 2; i++) {
+    const store = openStore(dir)
+    const { code } = store.createInvite('member')
+    assert.equal(store.join(code).role, 'member')
+    store.close()
+  }
+})
+
 test('bad input is rejected', async (t) => {
   const { admin, sync, call } = await start(t)
   for (const change of [{ id: 'x', data: 'QQ==', base: 0 }, { id: ID, data: 'plain text!', base: 0 }, { id: ID, data: 5, base: 0 }, { id: ID, data: 'QQ==', base: -1 }, null]) {
@@ -143,4 +190,102 @@ test('bad input is rejected', async (t) => {
   assert.equal((await sync(admin, 'x')).status, 400)
   assert.equal((await sync(admin, 0, [{ id: ID, data: 'A'.repeat(100_000), base: 0 }])).status, 413)
   assert.equal((await call('GET', '/constructor')).status, 404)
+})
+
+const notes = (call, who, since = 0, changes = []) => call('POST', '/v1/notes', who.token, { since, changes })
+
+test('notes reach only the PCs of their member', async (t) => {
+  const { join, admin, invite, sync, call } = await start(t)
+  const member = await join((await invite(admin, 'member')).code)
+  const laptop = await join((await invite(member, 'device')).code)
+  assert.equal((await sync(member)).notes, 0)
+  const first = await notes(call, member, 0, [{ id: ID, data: 'QQ==', base: 0 }])
+  assert.deepEqual(first.records.map((r) => [r.id, r.data, r.user]), [[ID, 'QQ==', undefined]])
+  assert.equal(first.users, undefined)
+  const second = await notes(call, laptop)
+  assert.deepEqual(second.records.map((r) => [r.id, r.data]), [[ID, 'QQ==']])
+  // Neither another member nor an admin sees it, in any answer.
+  assert.deepEqual((await notes(call, admin)).records, [])
+  assert.equal(JSON.stringify(await sync(admin)).includes('QQ=='), false)
+  assert.deepEqual((await sync(admin)).records, [])
+  assert.equal((await sync(admin)).notes, 0)
+  assert.equal((await sync(member)).notes, first.records[0].rev)
+  assert.equal((await sync(laptop)).notes, first.records[0].rev)
+  assert.equal((await sync(laptop)).records.length, 0)
+})
+
+test('other members rows never hide notes from the paging', async (t) => {
+  const { join, admin, invite, sync, call } = await start(t)
+  const member = await join((await invite(admin, 'member')).code)
+  await notes(call, member, 0, [{ id: ID, data: 'QQ==', base: 0 }])
+  await sync(admin, 0, [{ id: ID2, data: 'QQ==', base: 0 }])
+  const after = await notes(call, admin, 0, [{ id: ID, data: 'Qg==', base: 0 }])
+  assert.deepEqual([after.conflicts, after.records.map((r) => r.data)], [[], ['Qg==']])
+  // The client stores rev; its next note must still arrive.
+  const seen = await notes(call, member)
+  await notes(call, admin, 0, [{ id: ID2, data: 'QQ==', base: 0 }])
+  await notes(call, member, 0, [{ id: ID2, data: 'Qg==', base: 0 }])
+  assert.deepEqual((await notes(call, member, seen.rev)).records.map((r) => r.id), [ID2])
+})
+
+test('notes detect conflicts and deliver deletions', async (t) => {
+  const { join, admin, invite, call } = await start(t)
+  const laptop = await join((await invite(admin, 'device')).code)
+  const first = await notes(call, admin, 0, [{ id: ID, data: 'QQ==', base: 0 }])
+  const stale = await notes(call, laptop, 0, [{ id: ID, data: 'Qg==', base: 0 }])
+  assert.deepEqual([stale.conflicts, stale.records.map((r) => r.data)], [[ID], ['QQ==']])
+  const rev = first.records[0].rev
+  await notes(call, admin, first.rev, [{ id: ID, data: null, base: rev }])
+  const gone = await notes(call, laptop, first.rev)
+  assert.deepEqual(gone.records.map((r) => [r.id, r.data]), [[ID, null]])
+  assert.equal((await notes(call, admin, 1e6)).reset, true)
+})
+
+test('removing a member deletes their notes, old markers are cleaned up', async (t) => {
+  const { join, admin, invite, call, store, clock } = await start(t)
+  const member = await join((await invite(admin, 'member')).code)
+  await notes(call, member, 0, [{ id: ID, data: 'QQ==', base: 0 }])
+  await notes(call, admin, 0, [{ id: ID, data: 'QQ==', base: 0 }, { id: ID2, data: 'QQ==', base: 0 }])
+  await notes(call, admin, 0, [{ id: ID, data: null, base: 2 }])
+  clock.now += 200 * 24 * 3_600_000
+  store.cleanUp()
+  assert.deepEqual((await notes(call, admin)).records.map((r) => r.id), [ID2])
+  assert.equal((await call('DELETE', `/v1/users/${member.user}`, admin.token)).status, 200)
+  assert.equal(store.sql('SELECT COUNT(*) AS n FROM notes WHERE user = ?').get(member.user).n, 0)
+})
+
+test('notes have their own size limit and need a token', async (t) => {
+  const { admin, call } = await start(t)
+  assert.equal((await notes(call, admin, 0, [{ id: ID, data: 'A'.repeat(200_000), base: 0 }])).status, 200)
+  assert.equal((await notes(call, admin, 0, [{ id: ID2, data: 'A'.repeat(300_000), base: 0 }])).status, 413)
+  assert.equal((await notes(call, admin, 0, [{ id: ID2, data: 'plain text!', base: 0 }])).status, 400)
+  assert.equal((await call('POST', '/v1/notes', null, {})).status, 401)
+  assert.equal((await call('POST', '/v1/notes', 'wrong', {})).status, 401)
+})
+
+test('a database without the notes table gets it on start', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hub-sync-'))
+  const old = new DatabaseSync(join(dir, 'sync.db'))
+  old.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, role TEXT NOT NULL, created INTEGER NOT NULL);
+    CREATE TABLE records (user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      id TEXT NOT NULL, rev INTEGER NOT NULL, data TEXT, at INTEGER NOT NULL, PRIMARY KEY (user, id));
+    INSERT INTO users VALUES ('u', 'admin', 1)`)
+  old.close()
+  for (let i = 0; i < 2; i++) {
+    const store = openStore(dir)
+    assert.equal(store.notes('u', 0, [{ id: ID, data: 'QQ==', base: 0 }]).records.length, 1)
+    assert.equal(store.sync('u', 0, []).notes, 1)
+    store.close()
+  }
+})
+
+test('single notes can be read by ID, only by their owner', async (t) => {
+  const { call, admin, store, join: join_ } = await start(t)
+  const member = await join_(store.createInvite('member').code)
+  await notes(call, member, 0, [{ id: ID, data: 'QQ==', base: 0 }])
+  const get = (who, ids) => call('POST', '/v1/notes/get', who?.token, { ids })
+  assert.deepEqual((await get(member, [ID, ID2])).records.map((r) => [r.id, r.data]), [[ID, 'QQ==']])
+  assert.deepEqual((await get(admin, [ID])).records, [])
+  assert.equal((await get(null, [ID])).status, 401)
+  assert.equal((await get(member, ['../x'])).status, 400)
 })

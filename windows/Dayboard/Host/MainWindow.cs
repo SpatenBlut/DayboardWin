@@ -43,12 +43,32 @@ public sealed class MainWindow : Window
     // Fokus-Modus: randlos über den ganzen Bildschirm, Alt+Tab wechselt im HUB.
     private readonly FocusMode _focus;
 
+    /// <summary>Name und Symbol des Fensters (Taskleiste, Alt+Tab): die der Firma, leer = HUB. icon: PNG als data:-URL.</summary>
+    public void SetBrand(string title, string icon)
+    {
+        Title = title.Length > 0 ? title : "HUB";
+        const string png = "data:image/png;base64,";
+        try
+        {
+            if (icon.StartsWith(png, StringComparison.Ordinal))
+            {
+                using var stream = new MemoryStream(Convert.FromBase64String(icon[png.Length..]));
+                Icon = System.Windows.Media.Imaging.BitmapFrame.Create(stream, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                return;
+            }
+        }
+        catch (Exception err)
+        {
+            Log.Line($"firmenlogo FEHLER: {err.Message}");
+        }
+        Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/assets/dayboard.ico"));
+    }
+
     public MainWindow(Updater updater)
     {
         _updater = updater;
         _focus = new FocusMode(this, (name, data) => _bridge?.Emit(name, data));
-        Title = "HUB";
-        Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/assets/dayboard.ico"));
+        SetBrand("", "");
         MinWidth = 720;
         MinHeight = 520;
         // Bewusst NICHT WindowStyle.None: Windows animiert Maximieren,

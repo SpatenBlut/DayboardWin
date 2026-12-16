@@ -243,6 +243,9 @@ public sealed class Bridge
             case "window.close":
                 _window.Close();
                 return null;
+            case "window.setBrand":
+                _window.SetBrand(ArgStr(args, 0), ArgStr(args, 1));
+                return null;
             case "window.setGlass":
                 _window.SetGlass(Arg(args, 0)?.GetValue<bool>() == true);
                 return null;
@@ -286,6 +289,12 @@ public sealed class Bridge
                 {
                     return new JsonObject { ["ok"] = false, ["error"] = err.Message };
                 }
+            }
+
+            case "ai.pickFolder":
+            {
+                var folder = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Ordner der Wissensdatenbank wählen") };
+                return folder.ShowDialog(_window) == true ? folder.FolderName : "";
             }
 
             case "ai.pickPaths":

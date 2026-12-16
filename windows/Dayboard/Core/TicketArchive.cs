@@ -114,6 +114,8 @@ public static class TicketArchive
                 if (detail.Str("resolved") is { Length: > 0 } resolved) entry["resolved"] = resolved;
                 else entry.Remove("resolved");
                 entry["documented"] = (detail["comments"] as JsonArray ?? []).Any(c => c.Bool(false, "mine"));
+                // Schon auf einem anderen PC erklärt: nicht noch einmal fragen.
+                if (kept.Length > 0 && entry.Str("explained").Length == 0) entry["explained"] = DateTimeOffset.Now.ToString("o");
             });
         }
         catch (Exception err)
@@ -124,16 +126,25 @@ public static class TicketArchive
 
     private static string Explanations(string note)
     {
-        try
-        {
-            var text = TicketVault.ReadNote(note).Replace("\r\n", "\n");
-            var at = text.LastIndexOf(ExplainHeading, StringComparison.Ordinal);
-            return at < 0 ? "" : text[(at + ExplainHeading.Length)..].Trim();
-        }
-        catch (Exception)
-        {
-            return ""; // noch keine Notiz
-        }
+        try { return Split(TicketVault.ReadNote(note).Replace("\r\n", "\n")).Explained; }
+        catch (Exception) { return ""; } // noch keine Notiz
+    }
+
+    private static (string History, string Explained) Split(string text)
+    {
+        var at = text.LastIndexOf(ExplainHeading, StringComparison.Ordinal);
+        return at < 0 ? (text, "") : (text[..at], text[(at + ExplainHeading.Length)..].Trim());
+    }
+
+    /// <summary>
+    /// Zwei PCs haben dieselbe Notiz geändert (NoteSync). Den Verlauf schreibt der HUB selbst: Es gilt der längere,
+    /// also der mit mehr Kommentaren. Von den Erklärungen bleiben beide.
+    /// </summary>
+    internal static string Merge(string mine, string theirs)
+    {
+        var ((history, said), (other, also)) = (Split(mine), Split(theirs));
+        var explained = NoteSync.Union(said, also).Trim('\n');
+        return (history.Trim().Length > other.Trim().Length ? history : other).TrimEnd('\n') + (explained.Length > 0 ? $"\n\n{ExplainHeading}\n\n{explained}" : "");
     }
 
     private static string Day(string iso) => iso.Length > 9 ? iso[..10] : iso;
@@ -240,7 +251,7 @@ public static class TicketArchive
         if (!JiraClient.IsIssueKey(key)) throw new Exception(L.F("Ungültige Ticketnummer: {0}", key));
         var said = answer.Trim();
         if (said.Length == 0) throw new Exception(L.T("Die Antwort ist leer."));
-        if (!TicketVault.Enabled) throw new Exception(L.T("Der Vault ist in den Einstellungen ausgeschaltet."));
+        if (!TicketVault.Enabled) throw new Exception(L.T("Die Wissensdatenbank ist ausgeschaltet. Einschalten kannst du sie unter Einstellungen → Wissensdatenbank."));
 
         var note = NoteOf(key);
         string before;

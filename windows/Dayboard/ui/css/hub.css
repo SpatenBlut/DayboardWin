@@ -240,6 +240,22 @@ button.hub-tile:hover .hub-open { opacity: 1; transform: none; }
 [data-style="glass"] .modal.welcome input { border: none; border-radius: 999px; background: rgba(255, 255, 255, 0.08); box-shadow: var(--lg-edge-soft); }
 [data-style="glass"] .modal.welcome input:focus { box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 
+/* Assistent beim ersten Start (js/setup-wizard.js) */
+.modal.setup { width: min(460px, calc(100vw - 40px)); max-height: calc(100vh - 60px); overflow-y: auto; }
+.modal.setup .setup-logo { max-width: 220px; height: 56px; object-fit: contain; }
+.setup-field { display: grid; gap: 5px; width: 100%; text-align: left; font-size: 12px; color: var(--muted); }
+.modal.setup .setup-field input { text-align: left; }
+.modal.setup .setup-notes { display: grid; gap: 2px; max-height: 240px; margin: 4px 0 8px; overflow-y: auto; text-align: left; }
+.modal.setup .setup-notes label { display: flex; align-items: center; gap: 10px; padding: 6px 2px; font-size: 13px; cursor: pointer; }
+.modal.setup .setup-notes input { width: auto; margin: 0; padding: 0; }
+.modal.setup .setup-notes span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal.setup .setup-count { color: var(--muted); font-size: 12px; }
+.modal.setup .setup-hint { font-size: 12px; text-align: left; }
+.modal.setup .company-logo-row .btn { width: auto; margin: 0; padding: 7px 14px; }
+.modal.setup .link-btn { align-self: flex-start; }
+.modal.setup .setup-problem { width: 100%; margin: 0; color: var(--red); text-align: left; }
+.modal.setup .setup-problem:empty { display: none; }
+
 /* ---- Wochenbericht (js/weekly-report.js): direkt unter der Tickets-Kachel */
 
 .hub-grid.settled .hub-tile { animation: none; }

@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 
 const USED = [
   // Einstellungen
-  'settings', 'palette', 'plug-connected', 'refresh', 'sparkles', 'code', 'device-desktop', 'info-circle', 'tag', 'list-check', 'ticket', 'calendar', 'users',
+  'settings', 'palette', 'plug-connected', 'refresh', 'sparkles', 'code', 'device-desktop', 'info-circle', 'tag', 'list-check', 'ticket', 'calendar', 'users', 'books',
   // Pipeline-Parameter
   'table', 'server', 'map-pin', 'shopping-cart', 'address-book', 'forms',
   // Desktop: Widgets, Werkzeuge, Taskleiste

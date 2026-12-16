@@ -49,6 +49,7 @@ public static class Program
         {
             ConfigService.ProtectStoredToken();
             ConfigService.MigrateLegacyTokens();
+            TicketVault.MigrateSettings();
         }
         catch (Exception err)
         {

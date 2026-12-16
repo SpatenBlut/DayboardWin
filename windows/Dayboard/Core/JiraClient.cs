@@ -119,6 +119,8 @@ public sealed partial class JiraClient
             ["priority"] = f.Str("priority", "name"),
             ["type"] = f.Str("issuetype", "name"),
             ["assignee"] = NullIfEmpty(f.Str("assignee", "displayName")),
+            // Wem das Ticket gehört – damit erkennt der Team-Sync, wessen Status gilt.
+            ["assigneeKey"] = NullIfEmpty(UserKey(f?["assignee"])),
             ["reporter"] = NullIfEmpty(f.Str("reporter", "displayName")),
             // Nur für „von mir gemeldet?“ (Benachrichtigungen) – die Oberfläche zeigt sie nicht.
             ["reporterName"] = NullIfEmpty(f.Str("reporter", "name")),
@@ -178,6 +180,7 @@ public sealed partial class JiraClient
                 // Nur füllen, was die Queue nicht geliefert hat.
                 Fill(issue, "priority", f.Str("priority", "name"));
                 Fill(issue, "assignee", f.Str("assignee", "displayName"));
+                Fill(issue, "assigneeKey", UserKey(f["assignee"]));
                 Fill(issue, "reporter", f.Str("reporter", "displayName"));
                 Fill(issue, "reporterName", f.Str("reporter", "name"));
                 Fill(issue, "reporterKey", UserKey(f["reporter"]));

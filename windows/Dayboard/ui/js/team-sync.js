@@ -4,9 +4,11 @@
 //
 // Einträge sind Name → Wert. Neue Dinge zum Abgleichen bekommen einen neuen Namen, der Server bleibt gleich:
 //   t:SUP-123   geteilter Teil des Ticket-Eintrags
-//   profile     { name }
+//   profile     { name, fields, jira }: fields sind die Angaben, nach denen die Firma fragt, jira der eigene Benutzer dort
 //   queue       { keys }: welche Tickets in der Queue stehen, nur die Nummern
 //   defs        { statuses, pipelines }: Namen, Farben und Schritte – ohne Parameter und Automationen
+//
+// Die Notizen der KI laufen daneben im Host (Core/NoteSync.cs), verschlüsselt mit einem Schlüssel, den nur man selbst hat.
 
 import { api } from './api.js'
 import { state, saveTicketStatus, dataChanged } from './state.js'
@@ -25,6 +27,9 @@ export const team = {
   people: new Map(), // Benutzer → Map(Name → Wert), auch ich selbst
   error: '',
   removed: false, // der Server kennt diesen PC nicht mehr
+  jira: '', // wer ich in Jira bin (assigneeKey), damit die anderen meine Tickets erkennen
+  company: null, // Stand des Firmenprofils auf dem Server (company.js); null: noch unbekannt oder Server zu alt
+  notes: null, // Abgleich des Ordners AI: { state, count, error } (Core/NoteSync.cs)
   syncedAt: null
 }
 
@@ -51,7 +56,7 @@ const hasRemoteSites = (pipeline) => (pipeline.params || []).some((p) => p.type 
 function ownDetails () {
   const cfg = state.config || {}
   const details = {
-    profile: { name: String(cfg.userName || '').trim().slice(0, 40) },
+    profile: { name: String(cfg.userName || '').trim().slice(0, 40), fields: cfg.profileFields || {}, jira: team.jira },
     defs: {
       statuses: (cfg.ownStatuses || []).map((s) => ({ id: s.id, label: s.label || s.menu || '', color: s.color || '' })),
       pipelines: (cfg.pipelines || []).map((p) => ({
@@ -81,6 +86,20 @@ function changes () {
     sentOnce[name] = value
   }
   return out
+}
+
+let identity = { access: '', retryAt: 0 }
+
+/** Wer ich in Jira bin. Nebenher, damit ein langsames Jira den Abgleich nicht aufhält. */
+async function whoAmI () {
+  const { baseUrl = '', token = '' } = state.config?.jira || {}
+  const access = token ? `${baseUrl}\n${token}` : ''
+  if (!access || access === identity.access || Date.now() < identity.retryAt) return
+  identity.retryAt = Date.now() + MAX_WAIT
+  const res = await api.ticketsMe().catch(() => null)
+  if (!res?.key) return
+  identity = { access, retryAt: 0 }
+  team.jira = res.key
 }
 
 /** Eintrag von mir ist gekommen: von einem anderen PC, oder meiner als Bestätigung. true, wenn sich lokal etwas änderte. */
@@ -118,9 +137,11 @@ function schedule (ms = INTERVAL) {
 async function exchange () {
   if (running || !team.connected) return
   running = true
+  whoAmI()
   const mine = session
   const wasSent = { ...sentOnce }
-  const before = JSON.stringify([team.error, team.users])
+  const look = () => JSON.stringify([team.error, team.users, team.company, team.notes])
+  const before = look()
   let own = false
   let people = false
   try {
@@ -141,15 +162,15 @@ async function exchange () {
     }
     team.users = res.users
     team.role = res.role
+    team.company = res.company
+    team.notes = res.notes
     const present = new Set(res.users.map((u) => u.id))
     for (const user of [...team.people.keys()]) if (!present.has(user)) team.people.delete(user)
     team.error = ''
     team.syncedAt = new Date()
     failures = 0
-    if (own) {
-      await saveTicketStatus()
-      dataChanged()
-    }
+    if (own) await saveTicketStatus()
+    if (own || people) dataChanged()
   } catch (err) {
     if (mine !== session) return
     sentOnce = wasSent
@@ -161,7 +182,7 @@ async function exchange () {
     // Server weg: in grösser werdenden Abständen weiter versuchen. Lokal geht alles normal weiter.
     schedule(Math.min(MAX_WAIT, INTERVAL * 2 ** Math.min(failures, 5)))
   }
-  if (own || people || before !== JSON.stringify([team.error, team.users])) emit({ own, people })
+  if (own || people || before !== look()) emit({ own, people })
 }
 
 /* ---------------------------------------------------------- verbindung */
@@ -172,13 +193,14 @@ async function open () {
   sentOnce = {}
   failures = 0
   team.people.clear()
-  Object.assign(team, { connected: false, users: [], error: '', removed: false, syncedAt: null })
+  Object.assign(team, { connected: false, users: [], error: '', removed: false, company: null, notes: null, syncedAt: null })
   const res = await api.teamOpen()
   if (!res.ok) throw new Error(res.error)
   Object.assign(team, { connected: res.connected, url: res.url || '', me: res.user || '', role: res.role || '' })
   for (const { user, name, value } of res.records || []) {
     if (value !== null) recordsOf(user).set(name, user === team.me && name.startsWith(TICKET) ? shared(value) : value)
   }
+  team.jira ||= recordsOf(team.me).get('profile')?.jira || ''
   // Lokale Datei leer, obwohl schon abgeglichen wurde: Sie ging verloren. Zurückholen statt überall löschen.
   const known = team.connected ? [...recordsOf(team.me)].filter(([name]) => name.startsWith(TICKET)) : []
   if (known.length > 2 && !Object.keys(state.ticketStatus).length) {
@@ -191,24 +213,20 @@ async function open () {
   emit({ own: false, people: true })
 }
 
-/** Beim Start (main.js), sobald die Ticket-Einträge geladen sind. */
+/** Beim Start (main.js), sobald die Ticket-Einträge geladen sind, und nach dem Beitritt (setup-wizard.js). */
 export const initTeamSync = () => open().catch((err) => api.log(`team-sync starten FEHLER: ${err.message}`))
 
-async function connect (call) {
-  const res = await call
+export async function leaveTeam () {
+  const res = await api.teamLeave()
   if (!res.ok) throw new Error(res.error)
   await open()
 }
 
-export const setupTeam = (url, code) => connect(api.teamSetup(url, code))
-export const joinTeam = (invite) => connect(api.teamJoin(invite))
-export const leaveTeam = () => connect(api.teamLeave())
-
-/** kind: 'member' (neues Profil) oder 'device' (weiterer PC für mein Profil). */
+/** kind: 'member' (neues Profil) oder 'device' (weiterer PC für mein Profil). Liefert { url, code, link }. */
 export async function inviteToTeam (kind) {
   const res = await api.teamInvite(kind)
   if (!res.ok) throw new Error(res.error)
-  return res.invite
+  return res
 }
 
 export async function removeFromTeam (user) {

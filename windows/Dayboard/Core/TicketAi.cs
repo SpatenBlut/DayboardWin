@@ -332,6 +332,8 @@ public static partial class TicketAi
             text.AppendLine().AppendLine($"YOUR MEMORY ({TicketVault.MemoryNote}; lines you and the agent wrote earlier, follow the agent's preferences in it):");
             text.AppendLine(memory);
         }
+        if (TicketVault.ReadableFolders() is { Count: > 0 } folders)
+            text.AppendLine().AppendLine($"THE AGENT'S FOLDERS YOU MAY READ BUT NEVER CHANGE (set in the settings): {string.Join(", ", folders)}");
         text.AppendLine();
         text.AppendLine("OWN STATUSES:");
         for (var i = 0; i < statuses.Count; i++)
@@ -602,7 +604,8 @@ public static partial class TicketAi
             {
                 foreach (var key in TicketArchive.ToLearn(3))
                 {
-                    await LearnSolution(key);
+                    // Ein anderer PC war schneller, seine Notiz ist über den Team-Sync hier.
+                    if (!HasSolution(key)) await LearnSolution(key);
                     TicketArchive.MarkLearned(key);
                 }
             }
@@ -615,6 +618,12 @@ public static partial class TicketAi
                 Interlocked.Exchange(ref _learning, 0);
             }
         });
+    }
+
+    private static bool HasSolution(string key)
+    {
+        var folder = Path.Combine(TicketVault.AiFolder, "solutions");
+        return Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.md").Any(f => Regex.IsMatch(File.ReadAllText(f), $@"(?m)^Quelle: {Regex.Escape(key)}\b"));
     }
 
     /// <summary>Nur ein einfacher Dateiname: Kleinbuchstaben, Ziffern, Bindestriche, .md.</summary>

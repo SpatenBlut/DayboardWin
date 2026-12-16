@@ -2,23 +2,17 @@
 // gehört nicht zum „Speichern“ der übrigen Einstellungen – darum haben die Felder keine id.
 
 import { api } from './api.js'
-import { team, onTeam, setupTeam, joinTeam, leaveTeam, inviteToTeam, removeFromTeam } from './team-sync.js'
-import { personName } from './team-view.js'
-import { hint, card, field } from './settings-parts.js'
+import { team, onTeam, leaveTeam, inviteToTeam, removeFromTeam } from './team-sync.js'
+import { personName, personFields } from './team-view.js'
+import { company, forgetCompany } from './company.js'
+import { companySection } from './settings-company.js'
+import { joinFromSettings } from './setup-wizard.js'
+import { hint, card } from './settings-parts.js'
 import { el, fmtTime } from './util.js'
 import { t } from './i18n.js'
 
 let root = null
 let shown = ''
-
-function textField (placeholder, type = 'text') {
-  const node = el('input')
-  node.type = type
-  node.placeholder = placeholder
-  node.autocomplete = 'off'
-  node.spellcheck = false
-  return node
-}
 
 /** Knopf mit Ergebnis daneben; solange run läuft, ist er gesperrt. */
 function actionRow (label, className, run) {
@@ -73,21 +67,12 @@ function confirmButton (label, question, run) {
 /* ------------------------------------------------------- nicht verbunden */
 
 function joinCards () {
-  const invite = textField('HUB1-…', 'password')
-  const url = textField('https://sync.example.com')
-  const code = textField(t('Steht im Protokoll des Servers'), 'password')
+  const join = el('button', 'btn btn-primary', t('Beitreten …'))
+  join.type = 'button'
+  join.addEventListener('click', () => joinFromSettings().catch((err) => api.log(`beitreten FEHLER: ${err.message}`)))
   return [
-    el('div', 'look-label', t('Einladung annehmen')),
-    card(
-      field(t('Einladungscode'), invite),
-      actionRow(t('Beitreten'), 'btn-primary', () => joinTeam(invite.value))),
-    hint(t('Den Code erstellt jemand aus deinem Team unter „Einladen“. Er gilt einmal und 24 Stunden lang.')),
-    el('div', 'look-label', t('Eigenen Server einrichten')),
-    card(
-      field(t('Adresse des Servers'), url),
-      field(t('Einrichtungscode'), code),
-      actionRow(t('Einrichten'), 'btn-ghost', () => setupTeam(url.value, code.value))),
-    hint(t('Nur für das erste Mitglied. Die Vorlage für den Server samt Anleitung liegt im Ordner „server“ des Projekts auf GitHub.'))
+    card(el('p', 'team-intro', t('Tritt deiner Firma oder deinem Team bei: Du bekommst deren Einstellungen, und ihr seht gegenseitig den Stand eurer Tickets. Du brauchst die Adresse des Servers und einen Code.')), join),
+    hint(t('Noch kein Server? Die Vorlage samt Anleitung liegt im Ordner „server“ des Projekts auf GitHub. Wer ihn einrichtet, tritt mit dem Einrichtungscode bei und wird Admin.'))
   ]
 }
 
@@ -98,10 +83,20 @@ function statusText () {
   return team.syncedAt ? t('Zuletzt abgeglichen {time}', { time: fmtTime(team.syncedAt) }) : t('Verbinde …')
 }
 
-const inviteRow = (label, kind) => actionRow(label, 'btn-ghost', async () => {
-  await api.copy(await inviteToTeam(kind))
-  return t('Code kopiert ✓ – gilt einmal und 24 Stunden lang')
-})
+/** Einladung erstellen; Adresse und Code stehen danach da, der Link liegt in der Zwischenablage. */
+function inviteRow (label, kind) {
+  const wrap = el('div', 'team-invite')
+  const shown = el('dl', 'team-code')
+  shown.hidden = true
+  wrap.append(actionRow(label, 'btn-ghost', async () => {
+    const { url, code, link } = await inviteToTeam(kind)
+    shown.replaceChildren(el('dt', null, t('Adresse')), el('dd', null, url), el('dt', null, t('Code')), el('dd', null, code))
+    shown.hidden = false
+    await api.copy(link)
+    return t('Als Link kopiert ✓')
+  }), shown)
+  return wrap
+}
 
 function memberRow (user) {
   const row = el('div', 'team-member')
@@ -110,6 +105,7 @@ function memberRow (user) {
   name.title = user.id // für „make-admin“ auf dem Server
   row.appendChild(name)
   if (own) row.appendChild(el('span', 'tt-muted', t('du')))
+  if (personFields(user.id)) row.appendChild(el('span', 'tt-muted', personFields(user.id)))
   if (user.role === 'admin') row.appendChild(el('span', 'tt-badge', 'Admin'))
   if (!own && team.role === 'admin') {
     row.appendChild(confirmButton(t('Entfernen'), t('Wirklich entfernen? Was diese Person abgeglichen hat, wird auf dem Server gelöscht.'), () => removeFromTeam(user.id)))
@@ -122,27 +118,31 @@ function connectedCards () {
   info.append(el('strong', null, team.url.replace(/^https?:\/\//, '')), el('span', 'test-result team-status'))
   const cards = [
     el('div', 'look-label', t('Verbindung')),
-    card(info, confirmButton(t('Diesen PC trennen'), t('Wirklich trennen? Deine Tickets und Notizen bleiben auf diesem PC.'), leaveTeam))
+    card(info, confirmButton(t('Diesen PC trennen'), t('Wirklich trennen? Deine Tickets und Notizen bleiben auf diesem PC.'), async () => { await leaveTeam(); forgetCompany() }))
   ]
   if (team.removed) return cards
   return [
     ...cards,
+    ...(team.role === 'admin' ? [] : companySection({ actionRow, confirmButton })),
     el('div', 'look-label', t('Mitglieder')),
     card(...team.users.map(memberRow)),
     el('div', 'look-label', t('Einladen')),
     card(...(team.role === 'admin' ? [inviteRow(t('Teammitglied einladen'), 'member')] : []), inviteRow(t('Weiteren PC verbinden'), 'device')),
-    hint(t('„Weiteren PC verbinden“ ist für dein eigenes Profil auf einem zweiten PC. Der Code landet in der Zwischenablage. Er enthält den Schlüssel des Teams, also nur vertraulich weitergeben.'))
+    hint(t('Eine Einladung gilt einmal und 24 Stunden lang. Gib sie nur vertraulich weiter: Wer sie hat, kann beitreten. „Weiteren PC verbinden“ ist für dein eigenes Profil auf einem zweiten PC.')),
+    ...(team.role === 'admin' ? companySection({ actionRow, confirmButton }) : [])
   ]
 }
 
 function paint () {
+  // Wird gerade etwas eingetippt, wartet der Neuaufbau bis zum nächsten Mal.
+  if (shown && root.contains(document.activeElement) && document.activeElement.matches('input[type="text"]')) return
   // Nur bei echten Änderungen neu aufbauen: Eingetipptes und offene Rückfragen bleiben stehen.
-  const now = JSON.stringify([team.connected, team.url, team.role, team.removed, team.users.map((u) => [u.id, u.role, personName(u.id)])])
+  const now = JSON.stringify([team.connected, team.url, team.role, team.removed, team.company == null, company.rev, team.users.map((u) => [u.id, u.role, personName(u.id), personFields(u.id)])])
   if (now !== shown) {
     shown = now
     root.replaceChildren(
       ...(team.connected ? connectedCards() : joinCards()),
-      hint(t('Abgeglichen werden Ticketnummern, dein Status, deine Notizen und der Fortschritt der Pipelines, dazu dein Name und die Namen deiner Stati und Schritte. Alles wird verschlüsselt, bevor es diesen PC verlässt; der Server kann es nicht lesen. AI Chat, Zugänge und Tickettexte bleiben hier.')))
+      hint(t('Dein Team sieht Ticketnummern, deinen Status, deine Notizen und den Fortschritt der Pipelines, dazu dein Profil (Name, Angaben für die Firma, Jira-Benutzer) und die Namen deiner Stati und Schritte. Nur für dich selbst kommt dein Profil dazu: deine Einstellungen und, wenn du sie nutzt, die Wissensdatenbank. Alles wird verschlüsselt, bevor es diesen PC verlässt; der Server kann es nicht lesen. AI Chat und Zugänge bleiben hier.')))
   }
   const info = root.querySelector('.team-status')
   if (info && info.textContent !== statusText()) {

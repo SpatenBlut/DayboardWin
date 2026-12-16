@@ -36,7 +36,7 @@ public static class LocalAi
     private static string ModelsDir => Path.Combine(Directory, "models");
     private static string RuntimeDir => Path.Combine(Directory, "runtime", RuntimeBuild);
     private static string ServerExe => Path.Combine(RuntimeDir, "llama-server.exe");
-    private static string SettingsFile => Path.Combine(Directory, "ai.json");
+    internal static string SettingsFile => Path.Combine(Directory, "ai.json");
     private static string DefaultModelPath => Path.Combine(ModelsDir, DefaultFile);
 
     /// <summary>Etwas hat sich geändert (Download, geladen/entladen) – die Oberfläche holt sich <see cref="State"/>.</summary>

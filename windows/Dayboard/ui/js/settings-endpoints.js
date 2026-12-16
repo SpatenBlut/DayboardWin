@@ -15,7 +15,7 @@ import { t } from './i18n.js'
 const KINDS = [
   { id: 'read', label: t('Lesen'), desc: t('läuft sofort, das Ergebnis geht an die KI zurück') },
   { id: 'local', label: t('Lokal'), desc: t('läuft sofort im HUB, nur auf deinem PC') },
-  { id: 'vault', label: t('Vault des AI Chats'), desc: t('nur im Ordner AI, sofort') },
+  { id: 'vault', label: t('Wissensdatenbank'), desc: t('nur im Ordner AI, sofort') },
   { id: 'proposal', label: t('Vorschläge'), desc: t('nur als Karte – erst dein Klick führt sie aus') }
 ]
 

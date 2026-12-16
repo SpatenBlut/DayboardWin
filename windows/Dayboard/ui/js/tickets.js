@@ -4,6 +4,7 @@ import { api } from './api.js'
 import { entryOf, statusDef } from './state.js'
 import { el, icon, ICONS, fmtShortDate, fmtTime, validColor } from './util.js'
 import { openStatusMenu } from './ticket-status-menu.js'
+import { ownerOf, personStatus } from './team-view.js'
 import { t } from './i18n.js'
 
 /* --------------------------------------------------------------- öffnen */
@@ -25,8 +26,13 @@ export function prioClass (priority) {
   return ''
 }
 
-/** Eigener Status als Kapsel; Klick öffnet das Status-Menü. onChange: nach dem Schliessen des Menüs. */
+/**
+ * Eigener Status als Kapsel; Klick öffnet das Status-Menü. onChange: nach dem Schliessen des Menüs.
+ * Gehört das Ticket einem anderen Teammitglied, steht dort dessen Status, ohne Menü.
+ */
 export function statusChip (issue, onChange) {
+  const owner = ownerOf(issue)
+  if (owner) return personStatus(owner, issue.key)
   const own = entryOf(issue.key).status
   const def = own ? statusDef(own) : null
   const chip = el('button', 'own-status')

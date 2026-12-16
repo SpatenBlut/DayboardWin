@@ -1,8 +1,12 @@
 // Team-Sync in der Oberfläche: Namen der anderen und ihre Tickets zum Ansehen (Werkzeug „Tickets“, Auswahl oben).
 // Nur Status, Notizen und Fortschritt kommen vom Team; Titel und Inhalt lädt der eigene Jira-Zugang.
+//
+// Wem ein Ticket in Jira zugewiesen ist, der bestimmt seinen Status und Fortschritt (ownerOf): In allen Listen
+// steht bei Tickets anderer Mitglieder deren Stand, ohne dass man ihn hier ändern kann.
 
 import { team } from './team-sync.js'
 import { shared } from './team-merge.js'
+import { company } from './company.js'
 import { el, validColor, relativeTime, fmtShortDate, fmtTime } from './util.js'
 import { t } from './i18n.js'
 
@@ -11,14 +15,37 @@ const list = (x) => (Array.isArray(x) ? x.filter((i) => i && typeof i === 'objec
 
 export const personName = (user) => String(record(user, 'profile')?.name || '').trim() || t('Profil {id}', { id: user.slice(0, 4) })
 
+/** Was die Firma ausser dem Namen wissen wollte, z. B. „Kürzel: mum“. */
+export const personFields = (user) => (company.profile?.ask || [])
+  .map((f) => [f.label, record(user, 'profile')?.fields?.[f.id]]).filter(([, v]) => typeof v === 'string' && v)
+  .map(([label, v]) => `${label}: ${v}`).join(' · ')
+
+const assignees = new Map() // Ticketnummer → Bearbeiter, aus allem, was Jira zuletzt geliefert hat
+
+/** Mitglied, dem dieses Ticket in Jira zugewiesen ist; '' wenn es mir, niemandem oder jemandem ausserhalb gehört. */
+export function ownerOf (issue) {
+  const assignee = issue?.assigneeKey || ''
+  if (issue?.key && 'assigneeKey' in issue) assignees.set(issue.key, assignee)
+  if (!assignee || !team.connected || assignee === team.jira) return ''
+  return team.users.find((u) => u.id !== team.me && record(u.id, 'profile')?.jira === assignee)?.id || ''
+}
+
+export const ownerOfKey = (key) => ownerOf({ assigneeKey: assignees.get(key) })
+
+/** Nur Tickets, deren Stand ich selbst führe. */
+export const notOthers = (issues) => issues.filter((issue) => !ownerOf(issue))
+
 /** Die anderen Mitglieder, nach Namen. */
 export const teammates = () => team.users.filter((u) => u.id !== team.me)
   .map((u) => ({ id: u.id, name: personName(u.id) })).sort((a, b) => a.name.localeCompare(b.name))
 
-/** Ticketnummern einer Person: ihre Queue und alles, wozu sie etwas notiert hat. */
+/** Hat die Person selbst etwas festgehalten? Eine leere Checkliste legt der HUB von allein an. */
+const noted = (e) => !!e && (!!e.status || !!e.notes?.length || Object.values(e.checklist || {}).some((s) => s?.done && s.by !== 'auto'))
+
+/** Ticketnummern einer Person: ihre Queue und alles, wozu sie etwas festgehalten hat. */
 export function personKeys (user) {
   const keys = new Set([record(user, 'queue')?.keys || []].flat().map(String))
-  for (const name of team.people.get(user)?.keys() || []) if (name.startsWith('t:')) keys.add(name.slice(2))
+  for (const [name, value] of team.people.get(user) || []) if (name.startsWith('t:') && noted(shared(value))) keys.add(name.slice(2))
   return [...keys].filter((key) => /^[A-Z][A-Z0-9_]*-\d+$/.test(key))
 }
 
@@ -27,10 +54,12 @@ const entry = (user, key) => shared(record(user, `t:${key}`)) || {}
 /** Kapsel mit dem Status der Person, ohne Menü. */
 export function personStatus (user, key) {
   const id = entry(user, key).status
-  if (!id) return el('span', 'tt-muted', '–')
+  const title = t('Status von {name} – ändern kann ihn nur {name}', { name: personName(user) })
+  if (!id) return Object.assign(el('span', 'tt-muted', '–'), { title })
   const def = list(record(user, 'defs')?.statuses).find((s) => s.id === id)
   const chip = el('span', 'own-status is-readonly', String(def?.label || '?'))
   chip.style.setProperty('--st-color', validColor(def?.color))
+  chip.title = title
   return chip
 }
 

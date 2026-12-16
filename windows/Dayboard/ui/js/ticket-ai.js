@@ -137,18 +137,31 @@ function paintAnswer (msg) {
 
 /* -------------------------------------------------------------- leiste */
 
+/** Ordner im Explorer öffnen; ist die Wissensdatenbank aus, geht es stattdessen zu ihrer Einstellung. */
+function openVault (which) {
+  if (!state.knowledge?.vaultEnabled) return openSettings('knowledge')
+  return api.ticketAiVaultOpen(which).catch(() => {})
+}
+
 function renderKnowledge () {
   const k = state.knowledge
   const rows = []
   if (k?.vaultEnabled) {
-    rows.push(stat(t('Notizen im Vault'), num(k.vaultPages), `${k.vaultPath}\n${t('Deine Ordner liest die KI nur. Im Ordner AI schreibt sie selbst, und unter AI\\tickets liegen die Verläufe deiner Tickets.')}`))
+    rows.push(stat(t('Notizen in der Wissensdatenbank'), num(k.vaultPages), `${k.vaultPath}\n${t('Deine Ordner liest die KI nur. Im Ordner AI schreibt sie selbst, und unter AI\\tickets liegen die Verläufe deiner Tickets.')}`))
     const open = el('button', 'btn btn-ghost ta-action', t('Ordner der KI öffnen'))
     open.type = 'button'
-    open.title = t('Der Ordner AI im Vault: Gedächtnis (memory.md), Ticket-Verläufe und eigene Notizen der KI')
+    open.title = t('Der Ordner AI der Wissensdatenbank: Gedächtnis (memory.md), Ticket-Verläufe und eigene Notizen der KI')
     open.addEventListener('click', () => api.ticketAiVaultOpen('ai').catch(() => {}))
     rows.push(open)
   }
   if (k?.vaultError) rows.push(el('p', 'ta-hint problem', k.vaultError))
+  if (k && !k.vaultEnabled) {
+    const setup = el('button', 'btn btn-ghost ta-action', t('Wissensdatenbank einrichten'))
+    setup.type = 'button'
+    setup.title = t('Eigene Notizen als Wissen für den AI Chat, zum Beispiel ein Obsidian-Vault')
+    setup.addEventListener('click', () => openSettings('knowledge'))
+    rows.push(setup)
+  }
   if (!k?.configured && !k?.pages) {
     rows.push(el('p', 'ta-hint', t('Confluence ist noch nicht verbunden. Die Dokumentation wird nur gelesen und bleibt als Kopie auf diesem PC.')))
     const setup = el('button', 'btn btn-ghost ta-action', t('Confluence einrichten'))
@@ -207,7 +220,7 @@ function renderSide () {
     t('Sie liest selbst: Tickets, Dokumentation, System-Prompts, Einstellungen, Modelle und Computerdaten.'),
     t('Antworten im Ticket, Einstellungen, Prompts und Modelle laufen erst nach deiner Bestätigung im Chat.'),
     t('Notizen, eigener Status, Zusammenfassungen und Todos setzt sie direkt, wenn du sie darum bittest.'),
-    t('Im Vault liest sie alles. Schreiben, ändern und löschen kann sie nur im Ordner AI, dort ohne zu fragen.'),
+    ...(state.knowledge?.vaultEnabled ? [t('In der Wissensdatenbank liest sie die freigegebenen Ordner. Schreiben, ändern und löschen kann sie nur im Ordner AI, dort ohne zu fragen.')] : []),
     t('Zugangsdaten und Server-Adressen kann sie weder sehen noch ändern.')
   ]) {
     boundary.appendChild(el('li', null, text))
@@ -649,8 +662,8 @@ const COMMANDS = [
       }
     }
   },
-  { name: cmd('gedächtnis'), hint: t('Ordner der KI im Vault öffnen'), run: () => api.ticketAiVaultOpen('ai').catch(() => {}) },
-  { name: cmd('vault'), hint: t('Ganzen Vault im Explorer öffnen'), run: () => api.ticketAiVaultOpen().catch(() => {}) },
+  { name: cmd('gedächtnis'), hint: t('Ordner der KI in der Wissensdatenbank öffnen'), run: () => openVault('ai') },
+  { name: cmd('vault'), hint: t('Ganze Wissensdatenbank im Explorer öffnen'), run: () => openVault() },
   { name: cmd('zusammenfassung'), hint: t('Angehängtes Ticket zusammenfassen'), run: () => submit({ text: t('Fasse das angehängte Ticket zusammen: worum es geht, was bisher passiert ist und was der nächste Schritt ist.'), images: [] }) },
   {
     name: cmd('antwort'),

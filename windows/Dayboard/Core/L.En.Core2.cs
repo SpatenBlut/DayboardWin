@@ -99,9 +99,13 @@ internal static partial class L
 
         // TicketVault.cs
         d["Ungültiger Pfad im Vault: {0}"] = "Invalid path in the vault: {0}";
+        d["{0} ist für die KI nicht freigegeben."] = "The AI is not allowed to read {0}.";
+        d["Dieser PC hat den Schlüssel für dein Profil noch nicht."] = "This PC doesn’t have the key for your profile yet.";
+        d["Deine Einstellungen sind zu gross für den Sync-Server."] = "Your settings are too large for the sync server.";
+        d["Ordner der Wissensdatenbank wählen"] = "Choose the knowledge base folder";
         d["Die KI schreibt nur im Ordner {0}. {1} gehört dir."] = "The AI only writes in the {0} folder. {1} belongs to you.";
         d["Es fehlt der Name der Notiz in {0}."] = "The note name in {0} is missing.";
-        d["Der Vault ist in den Einstellungen ausgeschaltet."] = "The vault is turned off in the settings.";
+        d["Die Wissensdatenbank ist ausgeschaltet. Einschalten kannst du sie unter Einstellungen → Wissensdatenbank."] = "The knowledge base is turned off. You can turn it on under Settings → Knowledge base.";
         d["Die Notiz ist leer."] = "The note is empty.";
         d["Die Notiz {0} würde zu gross."] = "The note {0} would get too large.";
         d["{0} gehört zum Grundgerüst und bleibt. Der Inhalt lässt sich ersetzen."] = "{0} is part of the basic structure and stays. Its content can be replaced.";
@@ -160,5 +164,11 @@ internal static partial class L
         d["Der Sync-Server meldet einen Fehler: {0}"] = "The sync server reports an error: {0}";
         d["Keine gültige Adresse – sie beginnt mit https://"] = "Not a valid address – it starts with https://";
         d["Nicht mit einem Sync-Server verbunden"] = "Not connected to a sync server";
+        d["Adresse und Code eintragen."] = "Enter the address and the code.";
+        d["Der Sync-Server hat eine unbrauchbare Antwort geschickt."] = "The sync server sent an unusable answer.";
+        d["Der Sync-Server ist zu alt – bitte zuerst aktualisieren."] = "The sync server is too old – please update it first.";
+        d["Das Firmenprofil lässt sich nicht lesen (anderer Team-Schlüssel?)."] = "The company profile can't be read (different team key?).";
+        d["Jemand anderes hat das Firmenprofil inzwischen geändert – bitte noch einmal versuchen."] = "Someone else has changed the company profile in the meantime – please try again.";
+        d["Das Firmenprofil ist zu gross – bitte ein kleineres Logo nehmen."] = "The company profile is too large – please use a smaller logo.";
     }
 }

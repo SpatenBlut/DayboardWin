@@ -49,9 +49,9 @@ internal static partial class HubEndpoints
             "{\"type\":\"read\",\"what\":\"pipelines\"} the agent's ticket pipelines with their steps and automations (code included)\n"),
         new("read.ticket", "read", "Beliebiges Ticket samt Kommentaren aus Jira",
             "{\"type\":\"read\",\"what\":\"ticket\",\"ticket\":\"KEY\"} any ticket with its comments\n"),
-        new("read.docs", "read", "Firmendokumentation, Vault und Ticket-Verläufe durchsuchen",
+        new("read.docs", "read", "Firmendokumentation, Wissensdatenbank und Ticket-Verläufe durchsuchen",
             "{\"type\":\"read\",\"what\":\"docs\",\"query\":\"<text>\"} searches the company documentation, the vault and the archived ticket histories again\n"),
-        new("read.vault", "read", "Obsidian-Vault des AI Chats lesen",
+        new("read.vault", "read", "Wissensdatenbank lesen (nur freigegebene Ordner)",
             "{\"type\":\"read\",\"what\":\"vault\",\"path\":\"Work\"} lists a folder of the agent's Obsidian vault (empty path = top level); a path ending in .md returns that note in full\n"),
         new("read.calendar", "read", "Termine",
             "{\"type\":\"read\",\"what\":\"calendar\"} the agent's appointments\n"),
@@ -76,7 +76,7 @@ internal static partial class HubEndpoints
         new("notify", "local", "Meldung im HUB zeigen",
             "{\"type\":\"notify\",\"ticket\":\"KEY or empty\",\"text\":\"short message\"} shows the agent a short HUB notification\n"),
 
-        new("vault_write", "vault", "Notizen im eigenen Ordner AI des Vaults schreiben",
+        new("vault_write", "vault", "Notizen im eigenen Ordner AI der Wissensdatenbank schreiben",
             "{\"type\":\"vault_write\",\"path\":\"AI/memory.md\",\"mode\":\"append\",\"text\":\"- 2026-01-31 Kunden immer siezen\"} writes a Markdown note in YOUR folder AI of the vault; mode append adds at the end, replace overwrites the note\n"),
         new("vault_delete", "vault", "Notizen im eigenen Ordner AI löschen",
             "{\"type\":\"vault_delete\",\"path\":\"AI/solutions/old.md\"} deletes one of your notes\n"),
@@ -178,7 +178,8 @@ internal static partial class HubEndpoints
     public static (string Reads, string Local, string Vault, string Proposals) Rules(string client, JsonObject? config = null)
     {
         config ??= ConfigService.Load();
-        string Lines(string kind) => string.Concat(All.Where(e => e.Kind == kind && e.Id != "read.web" && Enabled(client, e.Id, config)).Select(e => e.Rule));
+        var vault = config.Bool(false, "ticketVault"); // Wissensdatenbank aus: gar nicht erst davon reden
+        string Lines(string kind) => string.Concat(All.Where(e => e.Kind == kind && e.Id != "read.web" && (vault || (e.Kind != "vault" && e.Id != "read.vault")) && Enabled(client, e.Id, config)).Select(e => e.Rule));
         var readText = Lines("read");
         var customs = CustomList(Options(config)).Where(c => Options(config).Bool(true, client, $"x.{c.Str("name")}")).ToList();
         var local = Lines("local") + string.Concat(customs.Where(c => !c.Bool(false, "confirm")).Select(CustomRule));

@@ -20,9 +20,12 @@ public static class ConfigService
             ["jql"] = "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC",
             ["maxResults"] = 50
         },
+        // Wissensdatenbank der KI (TicketVault)
+        ["ticketVault"] = false,
+        ["ticketVaultPath"] = "", // leer = Ordner des HUB
+        ["ticketVaultFolders"] = null, // was die KI darin lesen darf: oberste Ordner, null = alle
+        ["ticketVaultSync"] = null, // gehört sie zum privaten Profil auf dem Sync-Server? null = noch nicht entschieden
         // Nur lesend, für das lokale Wissen der Ticket-KI. spaces: Bereichs-Schlüssel, leer = alle lesbaren.
-        ["ticketVault"] = true,
-        ["ticketVaultPath"] = "", // leer = Obsidian-Vault in Dokumente, sonst Ordner des HUB
         ["confluence"] = new JsonObject
         {
             ["baseUrl"] = "",

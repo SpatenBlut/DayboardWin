@@ -76,11 +76,23 @@ export const api = {
   // Team-Sync (Core/TeamSync.cs); changes = [{ name, value }], value null = gelöscht.
   teamOpen: () => call('sync.open'),
   teamExchange: (changes) => call('sync.exchange', changes),
-  teamSetup: (url, code) => call('sync.setup', url, code),
-  teamJoin: (invite) => call('sync.join', invite),
+  teamJoin: (url, code) => call('sync.join', url, code),
   teamInvite: (kind) => call('sync.invite', kind),
   teamRemoveUser: (user) => call('sync.removeUser', user),
   teamLeave: () => call('sync.leave'),
+  // Firmenprofil: vom Server holen, veröffentlichen (Admins), zuletzt übernommenen Stand lesen und merken.
+  company: () => call('sync.company'),
+  companyPublish: (rev, profile) => call('sync.companyPublish', rev, profile),
+  companyApplied: () => call('sync.companyApplied'),
+  companyRemember: (applied) => call('sync.companyRemember', applied),
+  backupConfig: () => call('sync.backupConfig'),
+  // Meine Einstellungen im privaten Profil (my-profile.js)
+  mine: () => call('sync.mine'), // { rev, settings }
+  mineSave: (rev, settings) => call('sync.mineSave', rev, settings), // { saved, rev }
+  mineApplied: () => call('sync.mineApplied'),
+  mineRemember: (applied) => call('sync.mineRemember', applied),
+  companyPrompts: (all) => call('sync.companyPrompts', !!all), // eigene Fassungen fallen weg, wo die Firma eine vorgibt; all: überall
+  ticketsMe: () => call('tickets.me'),
   getDesktop: () => call('desktop.get'),
   setDesktop: (desktop) => call('desktop.set', desktop),
   fetchWeekly: () => call('jira.weekly'),
@@ -104,7 +116,7 @@ export const api = {
   ticketsLearn: () => call('tickets.learn'),
   ticketsResolved: (keys) => call('tickets.resolved', keys),
   aiState: () => call('ai.state'),
-  aiPrompts: () => call('ai.prompts'),
+  aiPrompts: () => call('ai.prompts'), // { prompts: [{ id, text, default, hub, company, custom … }] }
   aiPromptSet: (id, text) => call('ai.promptSet', id, text),
   aiImprove: (text) => callAi('ai.improve', text),
   aiReply: (ticket) => callAi('ai.reply', ticket),
@@ -151,6 +163,8 @@ export const api = {
   ticketAiChatDelete: (id) => call('ticketai.chatDelete', id),
   ticketAiKnowledge: () => call('ticketai.knowledge'),
   ticketAiVaultOpen: (which) => call('ticketai.vaultOpen', which || ''),
+  ticketAiVaultFolders: (path) => call('ticketai.vaultFolders', path || ''), // { folders: [{ name, notes }], ai, loose, solved }
+  pickFolder: () => call('ai.pickFolder'), // Pfad oder ''
   // Verläufe der Tickets im Vault (AI\tickets): issues = [{ key, stamp }], gelesen wird nur Geändertes.
   ticketAiArchive: (issues) => send(10 * 60_000, 'ticketai.archive', [issues]),
   ticketAiExplain: (key, question, answer) => call('ticketai.explain', key, question, answer),
@@ -187,6 +201,7 @@ export const api = {
   isMaximized: () => call('window.isMaximized'),
   close: () => call('window.close'),
   setGlass: (on) => call('window.setGlass', !!on),
+  setBrand: (title, icon) => call('window.setBrand', title, icon),
   startResize: (edge) => call('window.startResize', edge),
   // Fokus-Modus: Fenster randlos über den ganzen Bildschirm, Alt+Tab wechselt im HUB.
   // Ereignisse: 'focus.switch' {dir}, 'focus.commit', 'focus.cancel', 'focus.exited'.

@@ -79,7 +79,14 @@ internal static class TicketAiModule
                 case "ticketai.sync":
                     Knowledge.BeginSync();
                     break;
+                case "ticketai.vaultFolders":
+                {
+                    var overview = await Task.Run(() => TicketVault.Overview(Arg(0)));
+                    overview["ok"] = true;
+                    return overview;
+                }
                 case "ticketai.vaultOpen":
+                    if (!TicketVault.Enabled) throw new Exception(L.T("Die Wissensdatenbank ist ausgeschaltet. Einschalten kannst du sie unter Einstellungen → Wissensdatenbank."));
                     TicketVault.EnsureCreated();
                     Browser.OpenFolder(Arg(0) == "ai" ? TicketVault.AiFolder : TicketVault.Folder);
                     break;

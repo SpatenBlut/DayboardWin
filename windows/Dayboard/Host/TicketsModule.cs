@@ -75,6 +75,9 @@ internal static class TicketsModule
                     check["ok"] = true;
                     return check;
                 }
+                // Wer ich in Jira bin, in derselben Schreibweise wie assigneeKey; leer, wenn Jira nicht antwortet.
+                case "tickets.me":
+                    return new JsonObject { ["ok"] = true, ["key"] = (await jira.CurrentUser())?.Key ?? "" };
                 case "tickets.image":
                     return new JsonObject { ["ok"] = true, ["dataUrl"] = await jira.ImageDataUrl(Arg(0)) };
                 case "tickets.users":

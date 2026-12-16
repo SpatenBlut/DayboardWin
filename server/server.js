@@ -15,15 +15,17 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-export const VERSION = '1.0.0'
+export const VERSION = '1.1.0'
 const PROTOCOL = 1
 
 const HOUR = 3_600_000
 const LIMITS = {
   body: 2 * 1024 * 1024, // bytes per request
   record: 96 * 1024, // characters per encrypted record
+  note: 256 * 1024, // characters per encrypted note (private to one member, compressed by the client)
+  company: 1024 * 1024, // characters of the encrypted company profile (settings and logo)
   changes: 200, // records per request
-  records: 10_000, // stored records per member (including deletion markers)
+  records: 10_000, // stored records per member, and separately stored notes per member (including deletion markers)
   page: 500, // records per answer
   pageChars: 4 * 1024 * 1024,
   members: 100,
@@ -45,6 +47,11 @@ const SCHEMA = `
     user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     id TEXT NOT NULL, rev INTEGER NOT NULL, data TEXT, at INTEGER NOT NULL, PRIMARY KEY (user, id));
   CREATE UNIQUE INDEX IF NOT EXISTS records_rev ON records(rev);
+  CREATE TABLE IF NOT EXISTS notes (
+    user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL, rev INTEGER NOT NULL, data TEXT, at INTEGER NOT NULL, PRIMARY KEY (user, id));
+  CREATE UNIQUE INDEX IF NOT EXISTS notes_user_rev ON notes(user, rev);
+  CREATE TABLE IF NOT EXISTS company (id INTEGER PRIMARY KEY CHECK (id = 1), rev INTEGER NOT NULL, data TEXT);
   INSERT OR IGNORE INTO meta VALUES ('rev', 0);
 `
 
@@ -63,6 +70,8 @@ export function openStore (dir, now = Date.now) {
   const db = new DatabaseSync(join(dir, 'sync.db'))
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;')
   db.exec(SCHEMA)
+  // Added in 1.1: the team key, encrypted with the invitation code.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('invites') WHERE name = 'box'").get()) db.exec('ALTER TABLE invites ADD COLUMN box TEXT')
 
   const statements = new Map()
   const sql = (text) => {
@@ -82,15 +91,20 @@ export function openStore (dir, now = Date.now) {
   }
   const count = (text, ...args) => sql(text).get(...args).n
 
-  function createInvite (kind, user = null) {
+  /**
+   * One-time code. HUB brings its own: it keeps the code the person types in and sends only a value derived
+   * from it, plus box, the team key encrypted with another derived value. So the server can hand out the key
+   * without being able to read it. Without own, the server makes up a code (setup, HUB 3.19.0).
+   */
+  function createInvite (kind, user = null, own = null) {
     sql('DELETE FROM invites WHERE expires <= ?').run(now())
     // A new setup code replaces the old one.
     if (kind === 'admin') sql("DELETE FROM invites WHERE kind = 'admin'").run()
     else if (count('SELECT COUNT(*) AS n FROM invites') >= LIMITS.openInvites) throw new HttpError(429, 'too_many_invites')
-    const code = secret()
+    const code = own?.code || secret()
     const expires = now() + INVITE_HOURS * HOUR
-    sql('INSERT INTO invites VALUES (?, ?, ?, ?)').run(hash(code), kind, user, expires)
-    return { code, expires }
+    sql('INSERT INTO invites (code, kind, user, expires, box) VALUES (?, ?, ?, ?, ?)').run(hash(code), kind, user, expires, own?.box || null)
+    return own ? { expires } : { code, expires }
   }
 
   /** Redeem a one-time code: 'admin' and 'member' create a profile, 'device' adds a PC to an existing one. */
@@ -107,7 +121,7 @@ export function openStore (dir, now = Date.now) {
     const token = secret()
     const device = randomUUID()
     sql('INSERT INTO devices VALUES (?, ?, ?, ?, ?)').run(device, user, hash(token), now(), now())
-    return { token, user, device, role: sql('SELECT role FROM users WHERE id = ?').get(user).role }
+    return { token, user, device, role: sql('SELECT role FROM users WHERE id = ?').get(user).role, box: invite.box }
   })
 
   function authenticate (token) {
@@ -117,29 +131,49 @@ export function openStore (dir, now = Date.now) {
     return device
   }
 
+  /** The company profile belongs to the team, not to a member: name, logo and default settings. rev 0 = none. */
+  const company = () => sql('SELECT rev, data FROM company WHERE id = 1').get() || { rev: 0, data: null }
+
+  const setCompany = (base, data) => tx(() => {
+    const current = company()
+    if (current.rev !== base) throw new HttpError(409, 'company_changed')
+    // Time-based, so a revision never comes back with other content after restoring a backup.
+    const rev = Math.max(current.rev + 1, now())
+    sql('INSERT INTO company VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET rev = excluded.rev, data = excluded.data').run(rev, data)
+    return { rev }
+  })
+
   const users = () => sql('SELECT id, role FROM users ORDER BY created, id').all()
 
   /**
    * Store changes and return everything newer than since. base is the revision the client last saw
    * of a record: if someone else (another PC of the same member) was faster, nothing is overwritten
    * and the ID comes back under conflicts. The client merges and sends again.
+   * Records go to the whole team, notes only back to their owner. The table name comes from this
+   * constant list and never from input, so it is safe to put into the statements.
    */
-  const sync = (user, since, changes) => tx(() => {
+  const TABLES = { records: 'records', notes: 'notes' }
+  const exchange = (kind, user, since, changes) => tx(() => {
+    const table = TABLES[kind]
+    const own = kind === 'notes'
+    // Notes: only the caller's own rows, so other members never show up in the paging.
+    const scope = own ? 'user = ? AND ' : ''
+    const scopeArgs = own ? [user] : []
     const conflicts = []
     let rev = sql("SELECT value FROM meta WHERE key = 'rev'").get().value
     // Server restored from a backup: the client is ahead and has to load everything again.
     const reset = since > rev
     if (reset) since = 0
-    let stored = changes.length ? count('SELECT COUNT(*) AS n FROM records WHERE user = ?', user) : 0
+    let stored = changes.length ? count(`SELECT COUNT(*) AS n FROM ${table} WHERE user = ?`, user) : 0
     for (const { id, data, base } of changes) {
-      const current = sql('SELECT rev FROM records WHERE user = ? AND id = ?').get(user, id)
+      const current = sql(`SELECT rev FROM ${table} WHERE user = ? AND id = ?`).get(user, id)
       // A missing record is fine: its deletion marker may have been cleaned up in the meantime.
       if (current && current.rev !== base) {
         conflicts.push(id)
         continue
       }
       if (!current && ++stored > LIMITS.records) throw new HttpError(409, 'storage_full')
-      sql('INSERT INTO records VALUES (?, ?, ?, ?, ?) ON CONFLICT(user, id) DO UPDATE SET rev = excluded.rev, data = excluded.data, at = excluded.at')
+      sql(`INSERT INTO ${table} VALUES (?, ?, ?, ?, ?) ON CONFLICT(user, id) DO UPDATE SET rev = excluded.rev, data = excluded.data, at = excluded.at`)
         .run(user, id, ++rev, data, now())
     }
     if (changes.length) sql("UPDATE meta SET value = ? WHERE key = 'rev'").run(rev)
@@ -148,7 +182,7 @@ export function openStore (dir, now = Date.now) {
     let size = 0
     let more = false
     let last = since
-    for (const row of sql('SELECT user, id, rev, data FROM records WHERE rev > ? ORDER BY rev LIMIT ?').all(since, LIMITS.page + 1)) {
+    for (const row of sql(`SELECT user, id, rev, data FROM ${table} WHERE ${scope}rev > ? ORDER BY rev LIMIT ?`).all(...scopeArgs, since, LIMITS.page + 1)) {
       size += row.data?.length || 0
       if (records.length >= LIMITS.page || (records.length && size > LIMITS.pageChars)) {
         more = true
@@ -159,15 +193,31 @@ export function openStore (dir, now = Date.now) {
     }
     // Conflicting records always come along, even if the client should already know them.
     for (const id of conflicts) {
-      if (!records.some((r) => r.user === user && r.id === id)) records.push(sql('SELECT user, id, rev, data FROM records WHERE user = ? AND id = ?').get(user, id))
+      if (!records.some((r) => r.user === user && r.id === id)) records.push(sql(`SELECT user, id, rev, data FROM ${table} WHERE user = ? AND id = ?`).get(user, id))
     }
-    return { rev: more ? last : rev, more, reset, records, conflicts, users: users() }
+    // Own rows always have a rev <= the global counter and later ones get a higher one, so a client
+    // that stores this rev can't miss one of its rows.
+    return { rev: more ? last : rev, more, reset, records: own ? records.map((r) => ({ id: r.id, rev: r.rev, data: r.data })) : records, conflicts }
   })
+
+  const sync = (user, since, changes) => ({
+    ...exchange('records', user, since, changes),
+    users: users(),
+    company: company().rev,
+    // Highest rev among the member's own notes: tells clients whether there is something new, and that notes exist.
+    notes: sql('SELECT MAX(rev) AS n FROM notes WHERE user = ?').get(user).n || 0
+  })
+  const notes = (user, since, changes) => exchange('notes', user, since, changes)
+  const getNotes = (user, ids) => ids.map((id) => sql('SELECT id, rev, data FROM notes WHERE user = ? AND id = ?').get(user, id)).filter(Boolean)
 
   return {
     sql,
     users,
     sync,
+    notes,
+    getNotes,
+    company,
+    setCompany,
     createInvite,
     authenticate,
     join: join_,
@@ -178,7 +228,7 @@ export function openStore (dir, now = Date.now) {
     removeDevice: (id) => sql('DELETE FROM devices WHERE id = ?').run(id),
     cleanUp () {
       sql('DELETE FROM invites WHERE expires <= ?').run(now())
-      sql('DELETE FROM records WHERE data IS NULL AND at < ?').run(now() - TOMBSTONE_DAYS * 24 * HOUR)
+      for (const table of ['records', 'notes']) sql(`DELETE FROM ${table} WHERE data IS NULL AND at < ?`).run(now() - TOMBSTONE_DAYS * 24 * HOUR)
     },
     close: () => db.close()
   }
@@ -201,16 +251,17 @@ async function readJson (req) {
   throw new HttpError(400, 'bad_request')
 }
 
+const isBase64 = (text, max) => typeof text === 'string' && text.length > 0 && text.length <= max && /^[A-Za-z0-9+/=]+$/.test(text)
 const isRev = (n) => Number.isSafeInteger(n) && n >= 0
 
-function checkChanges (changes) {
+function checkChanges (changes, limit) {
   if (!Array.isArray(changes) || changes.length > LIMITS.changes) throw new HttpError(400, 'bad_request')
   const seen = new Set()
   for (const c of changes) {
     const ok = c && typeof c.id === 'string' && /^[a-z0-9]{16,64}$/.test(c.id) && isRev(c.base) && !seen.has(c.id) &&
       (c.data === null || (typeof c.data === 'string' && c.data.length > 0 && /^[A-Za-z0-9+/=]+$/.test(c.data)))
     if (!ok) throw new HttpError(400, 'bad_request')
-    if (c.data && c.data.length > LIMITS.record) throw new HttpError(413, 'record_too_large')
+    if (c.data && c.data.length > limit) throw new HttpError(413, 'record_too_large')
     seen.add(c.id)
   }
   return changes
@@ -227,14 +278,37 @@ export function createApp (store) {
     'POST /v1/sync': async (req, me) => {
       const { since = 0, changes = [] } = await readJson(req)
       if (!isRev(since)) throw new HttpError(400, 'bad_request')
-      return store.sync(me.user, since, checkChanges(changes))
+      return store.sync(me.user, since, checkChanges(changes, LIMITS.record))
+    },
+    // Single private records by ID, for a PC that needs one before it has loaded the rest.
+    'POST /v1/notes/get': async (req, me) => {
+      const { ids } = await readJson(req)
+      if (!Array.isArray(ids) || ids.length > 50 || !ids.every((id) => typeof id === 'string' && /^[a-z0-9]{16,64}$/.test(id))) throw new HttpError(400, 'bad_request')
+      return { records: store.getNotes(me.user, ids) }
+    },
+    // The member's private notes: same exchange, but only their own rows.
+    'POST /v1/notes': async (req, me) => {
+      const { since = 0, changes = [] } = await readJson(req)
+      if (!isRev(since)) throw new HttpError(400, 'bad_request')
+      return store.notes(me.user, since, checkChanges(changes, LIMITS.note))
     },
     'POST /v1/invites': async (req, me) => {
-      const { kind } = await readJson(req)
-      if (kind === 'device') return store.createInvite('device', me.user)
+      const { kind, code, box } = await readJson(req)
+      const own = code === undefined ? null : { code, box }
+      if (own && !(typeof code === 'string' && /^[A-Za-z0-9_-]{32,64}$/.test(code) && isBase64(box, 200))) throw new HttpError(400, 'bad_request')
+      if (kind === 'device') return store.createInvite('device', me.user, own)
       if (kind !== 'member') throw new HttpError(400, 'bad_request')
       if (me.role !== 'admin') throw new HttpError(403, 'admin_only')
-      return store.createInvite('member')
+      return store.createInvite('member', null, own)
+    },
+    'GET /v1/company': () => store.company(),
+    // Replace the company profile (data null removes it). base: the revision this change is based on.
+    'PUT /v1/company': async (req, me) => {
+      if (me.role !== 'admin') throw new HttpError(403, 'admin_only')
+      const { base, data } = await readJson(req)
+      if (typeof data === 'string' && data.length > LIMITS.company) throw new HttpError(413, 'company_too_large')
+      if (!isRev(base) || !(data === null || isBase64(data, LIMITS.company))) throw new HttpError(400, 'bad_request')
+      return store.setCompany(base, data)
     },
     // Disconnect this PC; the profile and its records stay.
     'DELETE /v1/device': (_req, me) => {
@@ -286,7 +360,7 @@ function main () {
   const store = openStore(process.env.DATA_DIR || './data')
   const showSetupCode = () => {
     const { code } = store.createInvite('admin')
-    console.log(`\nSetup code (works once, valid ${INVITE_HOURS} hours):\n\n  ${code}\n\nEnter it in HUB: Settings > Team sync > Set up a new server.\n`)
+    console.log(`\nSetup code (works once, valid ${INVITE_HOURS} hours):\n\n  ${code}\n\nEnter it in HUB together with the address of this server (first start, or Settings > Team sync).\n`)
   }
   const [command, id] = process.argv.slice(2)
   if (command) {

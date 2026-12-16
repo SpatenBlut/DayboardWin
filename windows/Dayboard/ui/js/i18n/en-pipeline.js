@@ -81,7 +81,7 @@ export default {
   'läuft sofort, das Ergebnis geht an die KI zurück': 'runs immediately, the result goes back to the AI',
   'Lokal': 'Local',
   'läuft sofort im HUB, nur auf deinem PC': 'runs immediately in HUB, only on your PC',
-  'Vault des AI Chats': 'AI Chat vault',
+  'Wissensdatenbank': 'Knowledge base',
   'nur im Ordner AI, sofort': 'only in the AI folder, immediately',
   'Vorschläge': 'Proposals',
   'nur als Karte – erst dein Klick führt sie aus': 'only as a card – runs only when you click',

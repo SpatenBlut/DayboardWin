@@ -100,7 +100,7 @@ public static partial class Knowledge
         catch (Exception err) when (err is IOException or UnauthorizedAccessException)
         {
             Log.Line($"vault: nicht lesbar: {err.Message}");
-            lock (Gate) _vaultError = L.T("Der Vault ist nicht lesbar.");
+            lock (Gate) _vaultError = L.T("Die Wissensdatenbank ist nicht lesbar.");
         }
     }
 
@@ -170,7 +170,8 @@ public static partial class Knowledge
         });
     }
 
-    private static void CheckVaultInBackground()
+    /// <summary>Notizen neu lesen, wenn sich welche geändert haben, ohne dass jemand darauf wartet.</summary>
+    internal static void CheckVaultInBackground()
     {
         if (Interlocked.Exchange(ref _vaultChecking, 1) == 1) return;
         _ = Task.Run(() =>

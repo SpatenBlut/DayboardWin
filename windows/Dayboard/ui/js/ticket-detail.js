@@ -10,7 +10,7 @@ import { el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } fr
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { notesSection } from './ticket-notes.js'
 import { checklistSection, applyDetected } from './ticket-checklist.js'
-import { personSection, personStatus } from './team-view.js'
+import { personSection, personStatus, ownerOf } from './team-view.js'
 import { t, tn, locale } from './i18n.js'
 
 export const APPROVAL_TEXT = { approved: t('Genehmigt'), declined: t('Abgelehnt'), pending: t('Ausstehend') }
@@ -575,6 +575,8 @@ export function createTicketPane (pane, options = {}) {
 
     const person = options.person?.()
     const issue = s.detail || s.issue || { key: s.key, summary: '' }
+    // Gehört das Ticket jemandem im Team, gilt dessen Stand; eigene Notizen dazu sind möglich.
+    const owner = person || ownerOf(issue)
     const head = el('header', 'tt-detail-head')
     const top = el('div', 'tt-detail-top')
     const keyBtn = el('button', 'tt-key-link', issue.key)
@@ -612,9 +614,10 @@ export function createTicketPane (pane, options = {}) {
       const main = el('div', 'td-main')
 
       // Eigenes zuerst: Checkliste bei einer Pipeline, sonst Notizen.
-      if (!person) markPipelines([ticket])
-      if (person) {
-        main.appendChild(personSection(person, ticket.key))
+      if (!owner) markPipelines([ticket])
+      if (owner) {
+        main.appendChild(personSection(owner, ticket.key))
+        if (!person && !hasChecklist(ticket.key)) main.appendChild(notesSection(ticket.key, changed))
       } else if (hasChecklist(ticket.key)) {
         if (applyDetected(ticket)) changed()
         main.appendChild(checklistSection(ticket, changed))

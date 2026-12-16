@@ -6,7 +6,7 @@ und wo man was ändert. Bedienung und Installation stehen in den READMEs
 ([README.md](README.md), [windows/README.md](windows/README.md),
 [mac/README.md](mac/README.md)).
 
-> Stand: Oktober 2026 (Version 3.0.x). Der Code ändert sich laufend – bei
+> Stand: Dezember 2026 (Version 3.20.x). Der Code ändert sich laufend – bei
 > Widersprüchen gilt der Code.
 
 ---
@@ -56,11 +56,22 @@ verlieren. Früher gab es zusätzlich eine Electron-Fassung, die entfernt wurde
 | Updates | Velopack über GitHub Releases | keine (DMG/ZIP weitergeben) |
 | Datenordner | `%APPDATA%\HUB` (Dayboard-Dateien in `dayboard\`) | `~/Library/Application Support/Dayboard` |
 
+### Grundsätze
+
+- **Der HUB ist für alle da.** Im Code steht nichts, was nur zu einer Firma passt: keine Firmennamen, Adressen,
+  Standorte oder Personen. Was sich je nach Firma unterscheidet, ist ein Parameter (Pipelines) oder gehört ins
+  Firmenprofil (siehe „Firmenprofil und Beitritt“).
+- **Server lesen keine Nutzerdaten.** Alles, was zu einem Sync-Server geht, wird auf dem PC verschlüsselt und nur
+  auf den PCs wieder entschlüsselt. Der Server kennt weder Schlüssel noch Inhalt.
+- **Beispiele in Repo, Doku und Tests sind neutral** (z. B. „Muster AG“, `sync.example.com`): keine echten Firmen,
+  Domains, IP-Adressen oder Namen.
+
 ### Grundidee der Daten
 
 - Alles Wichtige liegt **lokal als JSON** im Datenordner.
 - Jira ist **nur Quelle** – Dayboard schreibt nie nach Jira. Eigener Status und
-  Kommentar pro Ticket sind rein lokal (`ticket-status.json`).
+  Kommentar pro Ticket sind rein lokal (`ticket-status.json`); nur wer den Team-Sync einrichtet, gleicht sie
+  verschlüsselt über den eigenen Server ab.
 - Dateien werden **roh** gelesen/geschrieben: Felder, die eine Fassung nicht
   kennt, bleiben beim Speichern erhalten.
 - Schreiben ist **atomar** (`.tmp` → ersetzen) mit `.bak`-Kopie und täglicher
@@ -75,6 +86,10 @@ verlieren. Früher gab es zusätzlich eine Electron-Fassung, die entfernt wurde
 | `config.json` | Einstellungen inkl. Jira-Token | Einstellungen |
 | `sync.json` | Team-Sync: Serveradresse, Profil und verschlüsselter Zugang (Windows) | Host |
 | `sync-cache.json` | Team-Sync: zuletzt übernommener Stand aller Profile, in `dayboard\` (Windows) | Host |
+| `company.json` | Firmenprofil: zuletzt übernommener Stand `{ rev, profile }` als Basis für spätere Änderungen (Windows) | Host |
+| `note-sync.json` | Privates Profil: Stand des Abgleichs mit den eigenen PCs (Revision und Prüfsumme je Eintrag), in `dayboard\` (Windows) | Host |
+| `my-profile.json` | Privates Profil: die eigenen Einstellungen, wie sie zuletzt gemeinsam waren `{ rev, settings, held }` (Basis für den Vergleich, Windows) | Host |
+| `ticket-memory.json` | Gelöste Tickets mit den eigenen Antworten (`TicketMemory`), in `dayboard\`; geht ins private Profil | Host (Windows) |
 | `todos.json` | Todo-Liste | Desktop-Fenster „Todos“, Ticket-KI |
 | `ticket-status.json` | eigener Status + Notizen pro Ticket-Key | Status-Menü, Notizen, Ticket-KI |
 | `layout.json` | sichtbare Panels, Reihenfolge, Aufteilung, Zoom (nur noch macOS; Windows lässt eine vorhandene Datei unbenutzt liegen) | macOS |
@@ -84,6 +99,8 @@ verlieren. Früher gab es zusätzlich eine Electron-Fassung, die entfernt wurde
 | `debug.log` | Diagnoseprotokoll, kappt sich selbst | beide |
 | `*.bak` | Stand vor dem letzten Schreiben | Store |
 | `backup/<name>-JJJJ-MM-TT.json` | tägliche Sicherung (30 Tage) von config, todos, ticket-status | Store (Windows) |
+| `backup/config-vor-firma-*.json` | Kopie von `config.json` vor dem Beitritt zu einer Firma oder dem Zurücksetzen auf den Firmenstandard | Host (Windows) |
+| `backup/ai-vor-firma-*.json` | Kopie von `ai.json` (eigene Prompts der KI) zur gleichen Zeit wie `config-vor-firma-*.json`; auch vor der Übernahme eines Profils auf einem weiteren PC | Host (Windows) |
 
 Windows (seit 3.4.0, „HUB“): An der Wurzel von `%APPDATA%\HUB` liegen
 `config.json` (alle Einstellungen und Tokens), `window.json`, `debug.log`,
@@ -135,6 +152,9 @@ windows/
       IcsParser.cs       eigener ICS-Parser
       SystemServices.cs  Autostart, Browser öffnen, Symbol-Cache der Shell auffrischen
       Updater.cs         Velopack-Updates aus GitHub
+      TicketVault.cs     Wissensdatenbank: Ordner, erlaubte Ordner, Ordner AI (siehe „Wissensdatenbank und eigenes Profil“)
+      NoteSync.cs        privates Profil (Notizen, gelöste Tickets, Einstellungen) verschlüsselt mit den eigenen PCs abgleichen
+      TicketMemory.cs    gelöste Tickets mit eigenen Antworten (ticket-memory.json)
     ui/                  Oberfläche (HTML/CSS/JS, ES-Module, kein Build-Schritt)
   icons/
     tabler/              Icon-Paket Tabler Icons (MIT-Lizenz, ganzes Paket, wird nicht ausgeliefert)
@@ -456,6 +476,8 @@ ui/
     settings-parts.js Bausteine (Felder, Schalter, ziehbare Zeilen)
     settings-lists.js Listen der Stati und Notizen, Notiz-Umbenennung nachziehen
     settings-ai.js    Seite „KI“ (Reiter Modelle, Laufzeit, Prompts) und die KI-Karten unter „Verbindungen“
+    settings-knowledge.js  Seite „Wissensdatenbank“: Ordner, erlaubte Ordner, „Ins Profil übernehmen“
+    my-profile.js     privates Profil: eigene Einstellungen hinauf und auf weitere PCs, zusammenführen (company-merge.js: personal…)
     settings-appearance.js  Theme, Stil, Hintergrund
     settings-info.js  Version, Updates, Datenordner
     appearance.js / backdrop.js / liquidglass.js  Theme/Stil anwenden, Hintergrund, Glas
@@ -587,14 +609,27 @@ ist alles wie zuvor, auch die Auswahl oben in „Tickets“ erscheint dann nicht
 
 - **Was geteilt wird**, steht allein in `shared()` ([team-merge.js](windows/Dayboard/ui/js/team-merge.js)). Nicht
   dabei: KI-Zusammenfassung, Rufnummer, Standort (nur ob dort vor Ort etwas zu tun ist) und Kommentartexte aus
-  `why` und `auto`. Dazu kommen Name, Ticketnummern der Queue sowie Namen und Farben der Stati und Schritte
+  `why` und `auto`; auch der AI Chat und alle Zugänge bleiben auf dem PC. Dazu kommen das eigene Profil (Name, Angaben für die Firma, Jira-Benutzer), Ticketnummern der Queue sowie Namen und Farben der Stati und Schritte
   (`ownDetails()` in [team-sync.js](windows/Dayboard/ui/js/team-sync.js)), aber keine Pipeline-Parameter.
+  Tickettexte gehen nicht ins Team. Ihre Verläufe samt Kommentaren liegen nur im Ordner `AI` der Wissensdatenbank und
+  gehen, wenn die Person es erlaubt hat, mit ihrem eigenen Schlüssel in ihr privates Profil (`NoteSync`, siehe
+  „Wissensdatenbank und eigenes Profil“); Team, Admins und Server können sie nicht lesen.
 - **Abgleich:** alle 5 Sekunden, nur Änderungen; ist der Server weg, in grösser werdenden Abständen bis zu einer
   Minute. Zusammengeführt wird in der Oberfläche, weil sie den Stand im Speicher hält und `ticket-status.json` ganz
   schreibt. `merge(base, mine, theirs)` geht Feld für Feld vor, bei Notizen und Schritten je ID.
 - **Verschlüsselung:** [TeamSync.cs](windows/Dayboard/Core/TeamSync.cs), AES-256-GCM mit dem Team-Schlüssel. Er
-  entsteht beim Einrichten und reist nur im Einladungscode (`HUB1-…`) mit. Aus dem Namen eines Eintrags wird per
-  HMAC eine ID, der Server sieht also keine Ticketnummern. Zugang und Schlüssel liegen mit DPAPI in `sync.json`.
+  entsteht beim Einrichten auf dem PC des ersten Mitglieds. Aus dem Namen eines Eintrags wird per HMAC eine ID, der
+  Server sieht also keine Ticketnummern. Zugang und Schlüssel liegen mit DPAPI in `sync.json`.
+- **Einladung:** ein Code aus 20 Zeichen (Alphabet ohne I, L, O, U; angezeigt als `XXXXX-XXXXX-XXXXX-XXXXX`) plus
+  Adresse, oder der Link `Adresse/#Code`. Der Code entsteht in `TeamSync.Invite` auf dem PC des Einladenden und
+  geht nie zum Server. Der bekommt `code`, einen aus dem Code abgeleiteten Nachweis (`hub-sync/join`), und `box`,
+  den Team-Schlüssel, verschlüsselt mit einem zweiten abgeleiteten Wert (`hub-sync/box`). Beim Beitritt schickt der
+  neue PC denselben Nachweis (`/v1/join`), bekommt `box` zurück und öffnet sie lokal. Eingetippt wird der Code
+  tolerant (Striche, Kleinbuchstaben, O für 0). Der Server kann den Schlüssel weder lesen noch aus dem Nachweis
+  ableiten. Der Einrichtungscode eines neuen Servers (aus dem Protokoll) ist die Ausnahme: Ihn denkt sich der
+  Server aus, er hat keine `box`, und der Beitretende erzeugt den Team-Schlüssel selbst (`first`). Server vor 1.1
+  kennen keine eigenen Codes; `Invite` meldet das. Einladungen aus 3.19.0 (`HUB1-…`) nimmt der Beitritt noch an
+  (`ReadLegacyInvite`), neue erzeugt der HUB so nicht mehr.
 - **Tickets anderer:** Auswahl oben links in „Tickets“, nur zum Ansehen
   ([team-view.js](windows/Dayboard/ui/js/team-view.js)). Titel und Inhalt lädt der eigene Jira-Zugang (`tickets.list`
   mit `keys`); was man in Jira nicht sehen darf, fehlt.
@@ -602,7 +637,202 @@ ist alles wie zuvor, auch die Auswahl oben in „Tickets“ erscheint dann nicht
   bleibt gleich. Für den eigenen zweiten PC braucht es zusätzlich das Zusammenführen in `takeOwn()`.
 - Verloren gegangene lokale Einträge (leere Datei) holt der HUB beim Start aus `sync-cache.json` zurück, statt sie
   überall zu löschen.
+- **Firmenprofil:** ein weiterer Eintrag auf dem Server (`GET`/`PUT /v1/company`), mit dem Team-Schlüssel
+  verschlüsselt (Zusatzdaten `company`); die Revision `company` steht in jeder Sync-Antwort. Siehe nächsten Abschnitt.
 - Tests: `node --test "windows/tests/*.mjs"` (Zusammenführen) und `npm test` in `server/`.
+
+### Firmenprofil und Beitritt
+
+Beim ersten Start fragt ein Dialog, ob man einer Firma beitreten will. Wer den HUB schon nutzt und in keinem Team
+ist, wird nach dem Update einmal gefragt. Der Ablauf steckt in
+[setup-wizard.js](windows/Dayboard/ui/js/setup-wizard.js) (`setupIfNeeded`, beim Start aus main.js), die Logik
+ohne Oberfläche in [company-merge.js](windows/Dayboard/ui/js/company-merge.js), Laden, Übernehmen und
+Veröffentlichen in [company.js](windows/Dayboard/ui/js/company.js), die Einstellungen in
+[settings-company.js](windows/Dayboard/ui/js/settings-company.js) (Einstellungen → Team-Sync → Firmenprofil).
+Host: `sync.company`, `sync.companyPublish`, `sync.companyApplied`, `sync.companyRemember`, `sync.backupConfig`
+([SyncModule.cs](windows/Dayboard/Host/SyncModule.cs)); `company.json` hält den zuletzt übernommenen Stand.
+
+**Schritte:** Adresse und Code → Firmenprofil (Name und Logo oben links, Standardeinstellungen) → eigener Name
+und die Angaben, nach denen die Firma fragt → Jira → Confluence. Jira und Confluence lassen sich überspringen. Ein
+Token wird geprüft (`api.testJira`, `api.ticketAiTest`), bevor er gespeichert wird; ein vorhandener Zugang wird
+nur geprüft, klappt er, fällt der Schritt weg. Danach fragt der Assistent, falls nötig, nach den Notizen (`notesStep`, siehe nächsten Abschnitt). Wer mit dem Einrichtungscode beitritt, ist das erste Mitglied und
+Admin: Seine eigenen Einstellungen werden zum Firmenstandard (`createCompany`, alle Bereiche freigegeben). Wer nicht
+beitritt („Ohne Firma weiter“), bekommt Name, Jira und Confluence wie sonst. Gibt es für die Person schon ein privates Profil
+(weiterer PC), kommt statt der Firmenvorgaben „Willkommen zurück“ (`welcomeBack`): Es gelten die eigenen Einstellungen aus dem
+Profil (`takeMine`); von der Firma kommen nur Name, Logo und der Stand als Basis zum Vergleichen (`followCompany`). Name
+und Angaben für die Firma stehen dort schon, `profileStep` entfällt.
+
+**Felder in `config.json`:**
+
+| Feld | Bedeutung |
+| --- | --- |
+| `setupStep` | Wo der Assistent weitermacht, falls die App zugeht oder die Sprache wechselt: `create`, `company`, `profile`. Leer, wenn fertig. |
+| `companyAsked` | Die Frage „Firma beitreten?“ ist gestellt worden, auch bei „Ohne Firma“. |
+| `setupSkipped` | `{ jira \| confluence: Adresse }`: bewusst übersprungen. Fragt erst wieder, wenn die Firma eine andere Adresse nennt. |
+| `profileFields` | `{ id: Text }`: die Angaben, nach denen die Firma fragt. Gehen mit dem Namen als `profile` in den Team-Sync. |
+| `profileNotes` | Gesetzt auf einem weiteren PC, wenn das Profil Notizen enthält und die Wissensdatenbank hier noch aus ist: Der Assistent fragt dann nach dem Ordner (`notesFromProfile`). Danach `false`. |
+| `onboardingAdded` | Wird beim Beitritt gesetzt, damit der HUB die Eintritts-Pipeline nicht von selbst anlegt; ob es sie gibt, bestimmt die Firma. |
+
+**Das Profil** (`cleanProfile`): `{ name, logo, icon, ask: [{ id, label, required }], sections, settings }`. Logo und
+Symbol sind PNG als `data:`-URL (Logo höchstens 300 000 Zeichen, höchstens 96 px hoch; Symbol 64 px quadratisch für
+die Taskleiste). `sections` sind die freigegebenen Bereiche (`jira`, `confluence`, `statuses`, `pipelines`, `tabs`,
+`prompts`, `look`), `settings` die zugehörigen Teile der Config. Freigegeben wird nur, was `SECTIONS` und `FIELDS` in
+company-merge.js nennen: von Jira und Confluence nur Adresse, Modus, Queue und Bereiche, nie Tokens, Namen,
+Kalender oder Wissensdatenbank. Empfangenes wird immer durch `cleanProfile` geprüft. `look` (Theme, Stil, Sprache) gilt nur
+bei neuen Installationen. Der Server speichert das Profil verschlüsselt (höchstens 1 MiB als Text).
+
+**Zusammenführen** (`company-merge.js`, Tests in `windows/tests/`):
+
+- *Beitritt* (`joinSettings`): Es gilt, was die Firma vorgibt. Eigene Reiter, Pipelines und Stati, die sie nicht
+  kennt, bleiben dahinter stehen; von den Standard-Stati bleiben nur die an eigenen Tickets. Pipelines der Firma
+  ersetzen die gleiche eigene, eigene Parameter und Automationen, die ihr fehlen, bleiben. Vorher legt
+  `sync.backupConfig` eine Kopie nach `backup\config-vor-firma-*.json`.
+- *Spätere Änderungen* (`updateSettings`, drei Stände): `base` ist, was die Firma zuletzt vorgab (`company.json`),
+  `mine` der eigene Stand, `theirs` das Neue. Unverändertes zieht nach, selbst Geändertes bleibt, selbst
+  Entferntes bleibt entfernt. Listen werden je ID zusammengeführt; wer selbst umsortiert hat, behält seine
+  Reihenfolge. Ein nicht mehr freigegebener Bereich bleibt, wie er ist. `company.js` prüft alle 3 Sekunden, ob
+  `team.company` (Revision aus der Sync-Antwort) vom übernommenen Stand abweicht, und wartet, solange in den
+  Einstellungen Ungespeichertes steht.
+- *Nie* berührt: Stand der eigenen Tickets (Status, Notizen, Fortschritt), eigene Zugänge, eigene Reiter und
+  Pipelines.
+- *Prompts der KI* (Bereich `prompts`, Admins geben die frei, die sie unter Einstellungen → KI → Prompts geändert haben):
+  Sie stehen nicht in `config.json`, sondern in `ai.json`. `company.js` holt sie mit `loadPrompts` (nur die, die vom
+  HUB-Standard abweichen) und nimmt sie mit in `mySettings`. `settingsFrom` behält sie nur im Bereich `prompts`:
+  Eine Id aus `a–z` und `-` (höchstens 40 Zeichen), dazu ein nicht leerer Text mit höchstens 20 000 Zeichen (wie
+  `AiPrompts.MaxLength`); alles andere fällt weg. `joinSettings` und `updateSettings` liefern nie `prompts`, sie
+  gehören nicht zu den Änderungen für `saveConfig`. Gelesen werden sie im Host aus `company.json`
+  (`AiPrompts.FromCompany`). Es gilt die eigene Fassung, sonst die der Firma, sonst der Standard des HUB
+  (`AiPrompts.Text`); „Standard des HUB einsetzen“ in den Einstellungen nimmt den mitgelieferten Text (`hub`). Nach
+  Beitritt, Zurücksetzen und Veröffentlichen ruft `company.js` `sync.companyPrompts` (`AiPrompts.UseCompany`): Eigene
+  Fassungen, wo die Firma eine vorgibt (oder die gleich der der Firma sind), fallen weg. `sync.backupConfig` legt davor
+  auch eine Kopie von `ai.json` nach `backup\ai-vor-firma-*.json`. Was die KI tun darf, hängt nicht an den Prompts:
+  Die Liste der erlaubten Aktionen (`TicketAi.ParseActions`) gilt immer.
+- „Auf Firmenstandard zurücksetzen“ (`resetToCompany`) macht eigene Reiter und Pipelines rückgängig, mit Kopie.
+- Hat das Team zum ersten Mal ein Profil, während man schon verbunden ist, zeigt der Assistent es zuerst
+  (`adoptCompany`), bevor es gilt. Verlangt die Firma später ein Pflichtfeld oder eine neue Adresse, fragt der
+  Assistent nur das nach.
+
+**Sicherheit:**
+
+- Tokens werden nie geteilt. Ein gespeicherter Token geht nie an eine andere Adresse (`keepTokenHome`): Nennt die
+  Firma einen anderen Server, bleibt die alte Adresse stehen, bis für die neue ein Token eingetragen ist
+  (`addressWithoutToken`).
+- Automationen sind Code: Was von der Firma kommt, kommt ausgeschaltet an, und wieder ausgeschaltet, wenn sich der
+  Code ändert (`guardAutomations`). Der Name allein zählt dabei nicht.
+- Das Profil ist mit dem Team-Schlüssel verschlüsselt wie alles andere; nur Admins dürfen es schreiben.
+
+**Wer das Ticket führt (`ownerOf`, [team-view.js](windows/Dayboard/ui/js/team-view.js)):** Wem ein Ticket in Jira
+zugewiesen ist, der bestimmt Status und Fortschritt. Dafür steht im Profil jedes Mitglieds `jira` (der
+`assigneeKey`); `ownerOf(issue)` liefert das andere Mitglied, dem das Ticket gehört, sonst `''`. In allen Listen und
+im Ticket zeigt der HUB dann dessen Stand schreibgeschützt (`personStatus`), eigene Notizen bleiben möglich.
+Auch Aktionen des AI Chats ändern Status und Schritte solcher Tickets nicht (`applyHubAction` in hub-actions.js).
+`notOthers` nimmt sie von allem aus, was den eigenen Stand führt: automatischer Status, Pipelines, Automationen,
+Prüfung der Eintritte.
+
+**Testen:** `node --test "windows/tests/*.mjs"` für die Zusammenführungsregeln, `npm test` in `server/` für Server und
+Einladungen. Von Hand: einen lokalen Server starten (`DATA_DIR` auf einen leeren Ordner, Setup-Code aus der
+Ausgabe), den HUB mit einem leeren `HUB_DATA_DIR` starten und als Erster beitreten, dann ein zweites leeres
+Datenverzeichnis mit einer Einladung. Immer mit Testdaten, nie mit echten Zugängen (der Debug-HUB mit echtem Token
+schreibt sonst in echtes Jira).
+
+### Wissensdatenbank und eigenes Profil
+
+Seite „Wissensdatenbank“ in den Einstellungen ([settings-knowledge.js](windows/Dayboard/ui/js/settings-knowledge.js)),
+Host in [TicketVault.cs](windows/Dayboard/Core/TicketVault.cs), Abgleich in
+[NoteSync.cs](windows/Dayboard/Core/NoteSync.cs), eigene Einstellungen in
+[my-profile.js](windows/Dayboard/ui/js/my-profile.js). Bis 3.19 war der Vault immer an und fand sich selbst; seit 3.20.0
+ist er eine bewusste Entscheidung. Was das Modell damit tun kann, steht unter „Werkzeug AI Chat“.
+
+**Felder in `config.json`** (die ersten vier gehören zum „Speichern“ der Einstellungen, `knowledgeSettings()`):
+
+| Feld | Bedeutung |
+| --- | --- |
+| `ticketVault` | Wissensdatenbank an. Fehlt der Eintrag, ist sie aus (`TicketVault.Enabled`). Aus heisst: nicht lesen und nicht schreiben, die Dateien bleiben liegen. |
+| `ticketVaultPath` | Ordner. Leer: der eigene Ordner des HUB (`ticket-ai\vault`). Umgebungsvariablen werden aufgelöst. Gehört nie ins Profil. |
+| `ticketVaultFolders` | Oberste Ordner, die die KI lesen darf, `""` steht für Notizen ohne Ordner. `null` oder fehlend: alle, auch neue. |
+| `ticketVaultSync` | Gehört die Wissensdatenbank zum privaten Profil? `null`: noch nicht entschieden, dann geht nichts hinauf (`TicketVault.SyncAllowed`, Zustand `ask`). `true`: ja. `false`: nur dieser PC. Die KI kann das Feld nicht ändern (`LockedPaths` in TicketAiTools.cs, ebenso `ticketVault`, `ticketVaultPath`, `ticketVaultFolders`). |
+| `profileNotes` | Weiterer PC: Das Profil enthält Notizen, hier ist die Wissensdatenbank aus. Der Assistent fragt nach dem Ordner, danach `false`. |
+
+**Wer sie schon nutzte** (`TicketVault.MigrateSettings`, einmalig beim Start, solange `ticketVaultSync` fehlt): Hat die
+Person `ticketVault` nicht ausgeschaltet und einen Ordner gewählt, bleibt die Wissensdatenbank an. Ohne gewählten
+Ordner gilt der Obsidian-Vault in Dokumente (mit `.obsidian`), falls es ihn gibt, sonst der Ordner des HUB; dort bleibt sie
+an, wenn darin schon ein Ordner `AI` liegt. Der Pfad steht dann in `ticketVaultPath`. In allen anderen Fällen ist sie aus.
+`ticketVaultSync` wird immer `null`: Nach dem Beitritt, oder beim nächsten Start, wenn der PC schon verbunden ist, zeigt der
+Assistent (`notesStep`, [setup-wizard.js](windows/Dayboard/ui/js/setup-wizard.js)), welche Ordner er mit wie vielen Notizen
+gefunden hat (`ticketai.vaultFolders`), dazu den Ordner AI und die Zahl der gelösten Tickets. Die Person kann Ordner abwählen
+und bestätigt einmal (`ticketVaultSync: true`, bei Abwahl mit `ticketVaultFolders`) oder lässt alles auf diesem PC
+(`false`). Vorher geht nichts hinauf, die Dateien bleiben immer liegen. Danach steht der Schalter „Ins Profil übernehmen“ in
+den Einstellungen.
+
+**Erlaubte Ordner.** In einem gewählten Ordner legt der HUB nur `AI` an (`EnsureCreated`); der eigene Ordner des HUB
+bekommt zusätzlich `.obsidian`, `Work` und `Wissen`. Die Einstellungen zeigen die obersten Ordner zum Ankreuzen. Durchgesetzt
+wird es im Host an einer Stelle, `TicketVault.MayRead`, und alle Lesewege gehen darüber: `Scan` (Index für die Suche, damit
+auch für Treffer im Chat), `List` (`read vault` mit Ordner), `ReadNote` (eine Notiz ganz). Ein nicht erlaubter Ordner fehlt in
+Listen, auch sein Name, und ein gezielter Zugriff scheitert mit „… ist für die KI nicht freigegeben“. Die Oberfläche prüft das nicht
+noch einmal. `AI` gehört der KI und ist immer erlaubt. `AI\README.md` nennt die erlaubten Ordner (`TicketVault.ListFolders`),
+nur zur Information: Die Regel steht in den Einstellungen, und weil die KI im Ordner AI schreibt, dürfte sie sich sonst selbst
+mehr erlauben. Eine Änderung in der README bewirkt nichts.
+
+**Das private Profil** (`NoteSync`, läuft nach jedem Abgleich von `TeamSync` mit). Eine Person, ein Schlüssel, alle PCs gleich:
+
+- *Was:* die Wissensdatenbank (`TicketVault.SharedNotes`: alle `*.md` im Ordner `AI` und in den erlaubten Ordnern, ohne die
+  README, die jeder PC selbst führt), die gelösten Tickets mit den eigenen Antworten (`TicketMemory.Solved`, in
+  `dayboard\ticket-memory.json`, auf dem Server als Eintrag `solved:<Ticket>`) und die eigenen Einstellungen (Eintrag
+  `settings`, siehe unten). Nicht hinauf geht, was jeder PC selbst aufbaut: der lokale Suchindex und die Kopie von Confluence.
+  Notizen, die nach dem Verpacken über 256 KiB haben, und Dateien über 600 000 Byte bleiben auf diesem PC (`skipped`).
+- *Schlüssel:* Jede Person hat einen eigenen 32-Byte-Schlüssel (`Access.Own` in `sync.json`, mit DPAPI), unabhängig vom
+  Team-Schlüssel. Die ID eines Eintrags ist ein HMAC des Pfads mit diesem Schlüssel, der Server sieht also keine Namen.
+- *Fingerabdruck:* Damit alle PCs denselben Schlüssel haben, liegt auf dem Server ein Fingerabdruck davon (mit dem
+  Team-Schlüssel verschlüsselt, Eintrag `notes-key`). Wer zuerst kommt, legt ihn an. Passt er nicht zum eigenen Schlüssel,
+  gleicht dieser PC nichts ab (`state: key`).
+- *Einladung für einen weiteren PC:* `TeamSync.Invite("device")` packt hinter den Team-Schlüssel den eigenen in die `box`;
+  `Join` liest 64 statt 32 Byte. Mitglieder bekommen nie den eigenen Schlüssel. Ein PC, der schon mit 3.19.0 verbunden war,
+  hat ihn zunächst nicht: Der erste, der abgleicht, legt ihn an, die übrigen treten über „Weiteren PC verbinden“ neu bei.
+- *Verpacken:* Pfad und Text als JSON, mit Brotli komprimiert, dann mit AES-256-GCM verschlüsselt, Zusatzdaten
+  `Benutzer/ID`. So lässt sich kein Eintrag auf eine andere ID oder ein anderes Profil schieben.
+- *Auf einem anderen PC:* Die Notizen kommen unter denselben Pfaden an. Schreiben tut nur der Abgleich, die KI kann in den
+  eigenen Ordnern der Person nie schreiben (`TicketVault.UpdateAi` ist nur für `NoteSync`). Gelöste Tickets werden
+  zusammengeführt (`TicketMemory.Put`, gibt es das Ticket schon, gilt der ausführlichere Eintrag) und nie gelöscht.
+- *Zusammenführen:* `note-sync.json` hält je Eintrag Revision und Prüfsumme des zuletzt gemeinsamen Texts. Hat nur eine
+  Seite geändert, gilt deren Text. Haben es beide, bleiben die Zeilen von beiden: bei Notizen `Union`, bei Verläufen
+  `TicketArchive.Merge`. Das leere Gedächtnis eines neuen PCs wird einfach ersetzt.
+- *Löschen:* Wurde eine Notiz auf einem PC gelöscht, geht sie auf den anderen in `.trash` im Vault (den Papierkorb von
+  Obsidian). Hat der andere PC sie inzwischen geändert, bleibt sie und geht wieder hinauf.
+- *Nicht mehr erlaubt:* Gibt man einen Ordner nicht mehr frei (`TicketVault.Scope` ändert sich), ersetzt der HUB seine
+  Einträge auf dem Server durch leere. Die Dateien bleiben auf allen PCs. Erlaubt ein anderer eigener PC den Ordner noch, legt
+  er die Einträge wieder hin; der Ordner ist dann dort weiter im Profil.
+- *Schutz vor verlorenen Ordnern:* Fehlen fast alle Notizen lokal (alle, oder mehr als 3 und mehr als die Hälfte; oder alle ausser
+  dem frisch angelegten Gedächtnis), hält der HUB das für einen verlorenen oder geleerten Ordner. Er verwirft den Stand und
+  holt die Notizen vom Server, statt überall zu löschen. Fehlt `ticket-memory.json` ganz, kommen die gelösten Tickets ebenso
+  zurück. Ein anderer Ordner oder ein anderes Profil beginnt von vorn.
+- *Zustand:* `NoteSync.Run` wirft nie. Die Einstellungen zeigen `team.notes`: `ok`, `ask` (noch nicht bestätigt), `off`, `key`,
+  `old` (Server zu alt), `error`, dazu `count`, `solved`, `skipped`. Nach einem Fehler wartet der HUB eine Minute.
+  `NoteSync.Forget` löscht `note-sync.json` und `my-profile.json` beim Trennen.
+
+**Eigene Einstellungen im Profil** (`my-profile.js`, `personalFrom`, `joinPersonal`, `updatePersonal` in company-merge.js,
+Host `sync.mine`, `sync.mineSave`, `sync.mineApplied`, `sync.mineRemember`; Eintrag `settings`, `NoteSync.GetSettings`/`PutSettings`):
+
+- *Was dazugehört:* die Bereiche der Firma (Jira und Confluence nur mit Adresse, Stati, Pipelines, Reiter, Prompts, Darstellung)
+  und `userName`, `profileFields`, `calendar` (ohne `icsUrl` und `source`), `aiEndpoints`, `hubLayout`, `refreshMinutes`,
+  dazu `notes: true`, wenn `ticketVault` und `ticketVaultSync` beide `true` sind. Nie: Tokens, der Link zum Kalender und seine Quelle,
+  Browser, Autostart, Fensterpositionen, `ticketVaultPath`. Die Sprache gilt nur bei einer neuen Installation.
+- *Hinauf:* Nach dem Beitritt geht hinauf, was auf dem PC steht (`exchange`), solange es noch kein Profil gibt. Danach alle 3
+  Sekunden: Hat sich hier etwas geändert, wird es gespeichert, wenn die Revision noch stimmt (`mineSave`). War ein anderer PC
+  schneller, wird zusammengeführt (`merge`).
+- *Weiterer PC:* Er bekommt das Profil statt der Firmenvorgaben (`takeMine`, `joinPersonal`): Es gilt das Profil, eigene Reiter und
+  Pipelines, die es nicht kennt, bleiben dahinter stehen, vorher eine Kopie nach `backup\`. Automationen kommen ausgeschaltet an.
+- *Später:* Drei Stände wie beim Firmenprofil (`updatePersonal`): Unverändertes zieht nach, selbst Geändertes bleibt. Prompts gehen
+  eigens (`AiPrompts.Set`): Wurde ein eigener Prompt auf einem PC entfernt und hier nicht geändert, fällt er auch hier weg.
+- Eine Adresse, für die hier ein Token zu einer anderen gehört, übernimmt der PC nicht (`held`); im Profil bleibt die andere stehen.
+
+**Warum ein eigener Endpunkt `/v1/notes`?** Einträge unter `/v1/sync` gehen an das ganze Team. Das private Profil soll nur an die
+PCs der Person: `POST /v1/notes` (gleiche Form wie `/v1/sync`: `since` und `changes` mit `id`, `base`, `data`) liest und schreibt nur
+Zeilen des aufrufenden Mitglieds, in einer eigenen Tabelle mit eigenen Revisionen und Grenzen (`LIMITS.note`, 256 · 1024 Zeichen je
+Eintrag). `POST /v1/notes/get` `{ ids }` (höchstens 50) liefert einzelne eigene Einträge, etwa die Einstellungen, bevor dieser PC
+alles geladen hat. Die Sync-Antwort nennt mit `notes` die höchste Revision, daran sieht der HUB, ob es etwas Neues gibt; fehlt sie,
+ist der Server zu alt (`old`). Mehr dazu in [server/README.md](server/README.md).
+
+Tests für die Zusammenführungsregeln (Firma und eigenes Profil): `windows/tests/company-merge.test.mjs`.
 
 ### Pipeline-Parameter
 
@@ -700,22 +930,21 @@ geladen. Anhänge (PDF, Word) und Embeddings sind noch nicht dabei.
 Zugang unter Einstellungen → Verbindungen, Token mit DPAPI verschlüsselt in `config.json`
 (Abschnitt `confluence`). Chats liegen in `ticket-ai\chats` im Datenordner.
 
-**Eigener Vault** ([TicketVault.cs](windows/Dayboard/Core/TicketVault.cs)): Der HUB legt
-`ticket-ai\vault` im Datenordner samt `.obsidian` an, damit Obsidian den Ordner als Vault
-öffnen kann. Schalter `ticketVault` in `config.json` (Einstellungen → Verbindungen,
-Standard an; fehlt der Schlüssel, gilt an). Gelesen werden nur `*.md` ausserhalb von
-Punkt-Ordnern, ohne Verknüpfungen, je Datei bis 2 MB. Kopfdaten und Einbettungen fallen
-weg, `[[Links]]` werden zu Text. Die Notizen kommen als `Space = „Obsidian“` in denselben
-BM25-Index wie Confluence; `Knowledge.RefreshVault` liest bei jeder Suche und jedem
-`State()` neu, wenn sich Dateien oder der Schalter geändert haben. Ausschalten und
-`ticketai.forget` lassen die Dateien liegen. Der HUB importiert nichts aus anderen Vaults.
+**Wissensdatenbank** ([TicketVault.cs](windows/Dayboard/Core/TicketVault.cs)): Ein Ordner mit
+Markdown-Notizen, zum Beispiel ein Obsidian-Vault. Sie ist ausgeschaltet, bis man sie unter Einstellungen →
+Wissensdatenbank einschaltet (`ticketVault`, ohne Eintrag aus). Ohne gewählten Ordner nimmt der HUB `ticket-ai\vault`
+im Datenordner samt `.obsidian`, `Work` und `Wissen`. Genaueres steht im nächsten Abschnitt. Gelesen werden nur
+`*.md` ausserhalb von Punkt-Ordnern, ohne Verknüpfungen, je Datei bis 2 MB. Kopfdaten und Einbettungen fallen weg,
+`[[Links]]` werden zu Text. Die Notizen kommen als `Space = „Obsidian“` in denselben BM25-Index wie Confluence;
+`Knowledge.RefreshVault` liest bei jeder Suche und jedem `State()` neu, wenn sich Dateien, der Schalter oder die
+erlaubten Ordner geändert haben. Ausschalten und `ticketai.forget` lassen die Dateien liegen. Der HUB importiert nichts
+aus anderen Vaults.
 
-Der Vault hat zwei Teile. Deine Ordner (`Work`, `Wissen` und alles andere) liest die KI nur.
-Der Ordner `AI` gehört ihr: Dort schreibt, ändert und löscht sie ohne Bestätigung, über die
-Aktionen `vault_write` und `vault_delete` (`TicketAi.CheckVault`, `RunVault`). Jeder
-Schreibweg führt über `TicketVault.Resolve`: Pfade ausserhalb von `AI`, mit `..`, mit
-Punkt-Ordnern oder über Verknüpfungen scheitern. Lesen kann sie den ganzen Vault mit
-`read vault` (Ordner auflisten oder eine Notiz ganz).
+Der Vault hat zwei Teile. Deine Ordner liest die KI nur, und nur die freigegebenen. Der Ordner `AI` gehört ihr: Dort
+schreibt, ändert und löscht sie ohne Bestätigung, über die Aktionen `vault_write` und `vault_delete`
+(`TicketAi.CheckVault`, `RunVault`). Jeder Schreibweg führt über `TicketVault.Resolve`: Pfade ausserhalb von `AI`,
+mit `..`, mit Punkt-Ordnern oder über Verknüpfungen scheitern. Lesen kann sie mit `read vault` (Ordner auflisten oder
+eine Notiz ganz), soweit es freigegeben ist.
 
 - `AI\memory.md`: Gedächtnis. Steht in jedem Chat im Kontext (`TicketVault.Memory`) und
   geht auch in „Antwort generieren“. `/merken` schreibt von Hand hinein.
@@ -730,7 +959,7 @@ Punkt-Ordnern oder über Verknüpfungen scheitern. Lesen kann sie den ganzen Vau
 
 Im Chat stammen höchstens vier Treffer aus `AI\tickets` (`TicketAi.Docs`), damit die
 Verläufe die Dokumentation nicht verdrängen. „Antwort generieren“ (`LocalAi.Reply`) nimmt
-Gedächtnis und passende Verläufe, deine eigenen Notizen aus dem Vault aber weiterhin nicht.
+Gedächtnis und passende Verläufe, deine eigenen Notizen aus der Wissensdatenbank aber weiterhin nicht.
 
 **Bilder, Befehle, Warteschlange** ([chat-input.js](windows/Dayboard/ui/js/chat-input.js)):
 Beide Chats hängen Bilder als Daten-URLs an eine Nachricht (verkleinert auf 1568 Pixel,
@@ -819,8 +1048,12 @@ alles, was fehlt oder für den Client aus ist. Clients: `ticket` (AI Chat) und `
 | `tickets.onboardingTableWrite` | Person, bestätigter Plan | `{ ok, plan }` – trägt nur leere Zellen ein, nach Vergleich am Original, siehe `Core/OnboardingTableWriter.cs` |
 | `tickets.phoneCheck` | Rufnummern (Array) | `{ ok, taken }` – welche davon im AD schon vergeben sind; nur lesend |
 | `ticketai.chatList` / `.chatGet` / `.chatSave` / `.chatDelete` | – / id / Chat / id | Chats im Ordner `ticket-ai\chats` |
-| `ticketai.knowledge` / `.sync` / `.syncCancel` / `.forget` | – | Stand des Wissens samt Vault; `forget` löscht Confluence-Kopie und Zugang, nie den Vault |
-| `ticketai.vaultOpen` | – | Ordner des Vaults im Explorer öffnen |
+| `ticketai.knowledge` / `.sync` / `.syncCancel` / `.forget` | – | Stand des Wissens samt Wissensdatenbank; `forget` löscht Confluence-Kopie und Zugang, nie die Wissensdatenbank |
+| `ticketai.vaultFolders` | Ordner (leer = der gespeicherte) | `{ ok, folders: [{ name, notes }], ai, loose, solved }` – oberste Ordner zum Ankreuzen, mit Zahl der Notizen (`ai` im Ordner AI, `loose` ohne Ordner, `solved` gelöste Tickets) |
+| `ticketai.vaultOpen` | `'ai'` oder leer | Ordner `AI` oder die ganze Wissensdatenbank im Explorer öffnen; ausgeschaltet gibt es einen Fehler |
+| `sync.mine` / `sync.mineSave` | – / Revision, Einstellungen | `{ rev, settings }` aus dem privaten Profil / `{ saved, rev }`, gespeichert nur, wenn die Revision noch stimmt |
+| `sync.mineApplied` / `sync.mineRemember` | – / `{ rev, settings, held }` | zuletzt gemeinsamer Stand der eigenen Einstellungen (`my-profile.json`) |
+| `sync.companyPrompts` | alle? | eigene Prompts, die die Firma ersetzt, fallen weg; mit `true` alle eigenen (`AiPrompts.UseCompany`) |
 | `ticketai.test` | Adresse, Token | `{ ok, name | error }` |
 | `notifications.get` / `.markRead` / `.clear` | – / id / – | Array |
 | `ticket.open` | url, key | öffnet je nach `openTicketsInBrowser` |
