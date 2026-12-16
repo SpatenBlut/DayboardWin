@@ -123,6 +123,9 @@ public sealed partial class JiraClient
             // Nur für „von mir gemeldet?“ (Benachrichtigungen) – die Oberfläche zeigt sie nicht.
             ["reporterName"] = NullIfEmpty(f.Str("reporter", "name")),
             ["reporterKey"] = NullIfEmpty(UserKey(f?["reporter"])),
+            // Wer das Ticket angelegt hat (im Service Desk oft ein Agent im Namen des Kunden).
+            ["creatorName"] = NullIfEmpty(f.Str("creator", "name")),
+            ["creatorKey"] = NullIfEmpty(UserKey(f?["creator"])),
             ["updated"] = NullIfEmpty(f.Str("updated")),
             ["created"] = NullIfEmpty(f.Str("created")),
             ["due"] = NullIfEmpty(f.Str("duedate")),
@@ -158,7 +161,7 @@ public sealed partial class JiraClient
         if (keys.Count == 0) return;
 
         var jql = $"key in ({string.Join(",", keys)})";
-        const string fields = "priority,assignee,reporter,duedate,issuetype,status,updated,created";
+        const string fields = "priority,assignee,reporter,creator,duedate,issuetype,status,updated,created";
         var url = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults={keys.Count}&fields={fields}";
 
         try
@@ -178,6 +181,8 @@ public sealed partial class JiraClient
                 Fill(issue, "reporter", f.Str("reporter", "displayName"));
                 Fill(issue, "reporterName", f.Str("reporter", "name"));
                 Fill(issue, "reporterKey", UserKey(f["reporter"]));
+                Fill(issue, "creatorName", f.Str("creator", "name"));
+                Fill(issue, "creatorKey", UserKey(f["creator"]));
                 Fill(issue, "due", f.Str("duedate"));
                 Fill(issue, "type", f.Str("issuetype", "name"));
                 Fill(issue, "status", f.Str("status", "name"));
@@ -232,7 +237,7 @@ public sealed partial class JiraClient
             return DropClosed(issues);
         }
 
-        const string fields = "summary,status,priority,issuetype,assignee,reporter,updated,duedate,created";
+        const string fields = "summary,status,priority,issuetype,assignee,reporter,creator,updated,duedate,created";
         var searchUrl = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(_jira.Str("jql"))}&maxResults={limit}&fields={fields}";
         var result = await GetJson(searchUrl);
         return DropClosed((result["issues"] as JsonArray ?? new JsonArray()).Where(i => i is not null).Select(i => MapIssue(i!)).ToList());

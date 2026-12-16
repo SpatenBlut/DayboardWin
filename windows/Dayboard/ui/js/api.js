@@ -78,7 +78,10 @@ export const api = {
   fetchWeekly: () => call('jira.weekly'),
   testJira: (url, token) => call('jira.test', url, token),
   testCalendar: (source, url) => call('calendar.test', source, url),
-  ticketsList: (mode, query) => call('tickets.list', mode, query || ''),
+  ticketsList: (mode, query, keys) => call('tickets.list', mode, query || '', keys || []),
+  // Eintritte (Core/Onboarding.cs), beides nur lesend: Stand der Konten im AD samt Home-Freigabe, und wem Nummern gehören.
+  onboardingCheck: (accounts, server) => call('tickets.onboardingCheck', accounts, server || ''),
+  phoneCheck: (numbers) => call('tickets.phoneCheck', numbers),
   ticketDetail: (key) => call('tickets.detail', key),
   ticketApprovals: (keys) => call('tickets.approvals', keys),
   ticketImage: (url) => call('tickets.image', url),

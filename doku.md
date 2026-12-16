@@ -297,7 +297,18 @@ Nach jedem Jira-Abruf werden die Benachrichtigungen aktualisiert.
   immer im Vordergrund, ohne Fokus, 8 s, „+ n weitere“). Klick → Ereignis
   `notification.open` `{ id, key }`, die Oberfläche markiert gelesen und öffnet das Ticket.
 - Der **erste** Abgleich legt nur die Ausgangslage fest (keine Meldungsflut).
+- Eigenes wird nie gemeldet: eigene Kommentare (Autor, dazu die IDs der vom HUB gesendeten in `own`) und
+  Tickets, die man selbst gemeldet oder angelegt hat.
 - Höchstens 100 Meldungen; `MarkRead(id)` (leer = alle), `Clear()`.
+
+#### Onboarding ([Onboarding.cs](windows/Dayboard/Core/Onboarding.cs))
+
+- Eintritte (Pipeline `kind: "onboarding"`): `Check` liest für die Kürzel der Tickets das AD
+  (Konto, Name, aktiv oder nicht, Passwort gesetzt, Rufnummer und „Andere…“) und die
+  Home-Freigabe `kürzel$` auf dem Fileserver; `PhoneNumbers` sagt, welche Rufnummern im AD schon
+  vergeben sind. AD und Server sind unabhängig voneinander: Fällt eines aus, kommt das andere trotzdem.
+- **Nur lesend.** Es gibt keine Funktion, die im AD oder auf dem Server etwas ändert. Kürzel werden
+  vorher auf ein festes Muster geprüft, weil der Text aus dem Ticket stammt.
 
 #### Calendar und Outlook ([Calendar.cs](windows/Dayboard/Core/Calendar.cs))
 
@@ -379,7 +390,9 @@ ui/
     state.js          gemeinsamer Zustand, Ticket-Einträge und Notizen, Todos, dataChanged/onData
     hub.js            Reiter, Kacheln (TOOLS), Ansichten (VIEWS)
     tickets.js        openTicket, prioClass, statusChip – von Werkzeug und Desktop benutzt
-    tickets-tool.js   Werkzeug „Tickets“: Liste, Detail, Kommentare
+    tickets-tool.js   Werkzeug „Tickets“: Liste, Detail, Kommentare, Ansicht „Eintritte“
+    onboarding-data.js  Eintritte ohne Oberfläche: Angaben aus dem Ticket, Monatsgruppen, Excel-Zeile, PowerShell-Befehle, Abgleich mit dem AD-Stand
+    ticket-onboarding.js  Eintritte: „Automatisch prüfen“, Helfer an den Schritten, Freie-Nummer-Suche
     ticket-notes.js   Notizen-Abschnitt im Ticket
     ticket-status-menu.js  Status-Menü mit „Meine Notiz“
     ticket-auto-status.js  Status automatisch aus Jira-Kommentaren; räumt erledigte Tickets ab (clearResolved)
@@ -482,6 +495,19 @@ Titelleiste („… NICHT gespeichert“).
 - Spalten blenden sich je nach Breite der Liste aus (`@container` in der CSS).
 - Neue Werkzeuge nach demselben Muster: Eintrag in `TOOLS`, `.<id>-only`-Markup,
   eigenes JS-Modul mit `onView`, eigenes Host-Modul mit Präfix.
+- Reiter **Eintritte** (neben Queue, Alle offenen, Erledigt): offene Tickets der Pipeline
+  „Eintritt“ nach Startmonat gruppiert, der nächste Monat zuoberst. Monate, in denen alle
+  schon gestartet sind, kommen danach, Tickets ohne Datum ganz zuletzt. Nennen Titel und Antrag
+  verschiedene Daten, gilt der Titel, und die Prüfung warnt. Angezeigt werden Vorgesetzte,
+  Gerät, Kontoname, Startdatum und der Stand der Checkliste.
+- **„✦ Automatisch prüfen“** ([ticket-onboarding.js](windows/Dayboard/ui/js/ticket-onboarding.js))
+  läuft von selbst, wenn der Reiter oder das Ticket geöffnet wird, höchstens alle 10 Minuten je
+  Ticket. Erledigtes hakt es ab; was von Hand gesetzt ist, bleibt unverändert. Gehört der Kontoname
+  im AD einer anderen Person, warnt es und hakt nichts ab. Die Prüfung ändert nichts.
+- Helfer an den Schritten: Excel-Zeile kopieren (öffnet die Tabelle), „Freie Nummer suchen“
+  (eingefügte Nummern gegen das AD), PowerShell-Befehle zum Kopieren für Rufnummer im AD sowie
+  Home-Ordner und Freigabe. Der HUB führt keinen Befehl aus; Passwort und Rollen bleiben von Hand.
+  Einstellungen → Pipeline → Eintritt: `tableUrl`, `homeServer`, `homeFolder`.
 
 ### Sprache der Oberfläche (Deutsch / Englisch)
 
@@ -665,6 +691,8 @@ alles, was fehlt oder für den Client aus ist. Clients: `ticket` (AI Chat) und `
 | `ticketai.tasks` | `{ issues, meetings }` | `{ ok, tasks: [{ text, ticket }] }` – Liste für „Deine Aufgaben“; lässt Tickets aus, bei denen der eigene Status „warten“ sagt oder man ohne Notiz und Fälligkeit zuletzt geschrieben hat, liest die neuesten Kommentare von höchstens 30 der übrigen; in die Todos schreibt die UI |
 | `ai.prompts` / `ai.promptSet` | – / id, Text (leer = Standard) | `{ ok, prompts }` – Standard-Prompts und eigene Fassungen aus `ai.json` |
 | `tickets.resolved` | Schlüssel | `{ ok, keys }` – welche davon in Jira erledigt sind; so räumt `ticket-auto-status.js` Status, Notizen und KI-Aufgaben erledigter Tickets ab |
+| `tickets.onboardingCheck` | Kürzel (Array), Server (leer = eigener Home-Server) | `{ ok, accounts, adError, homeError, server, domain }` – nur lesend, siehe `Core/Onboarding.cs` |
+| `tickets.phoneCheck` | Rufnummern (Array) | `{ ok, taken }` – welche davon im AD schon vergeben sind; nur lesend |
 | `ticketai.chatList` / `.chatGet` / `.chatSave` / `.chatDelete` | – / id / Chat / id | Chats im Ordner `ticket-ai\chats` |
 | `ticketai.knowledge` / `.sync` / `.syncCancel` / `.forget` | – | Stand des Wissens samt Vault; `forget` löscht Confluence-Kopie und Zugang, nie den Vault |
 | `ticketai.vaultOpen` | – | Ordner des Vaults im Explorer öffnen |
@@ -924,6 +952,12 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
 }
 ```
 
+Pipeline `kind: "onboarding"` (Name „Eintritt“, sieben Schritte) hat zusätzlich `tableUrl` (Link
+der Excel-Tabelle), `homeServer` (Fileserver; leer = Server des eigenen Home-Laufwerks) und
+`homeFolder` (Standard `E:\Homes`). `onboardingAdded: true` steht auf Top-Ebene und sorgt dafür,
+dass die Pipeline einmal bei bestehenden Installationen mit Notebook-Pipeline angelegt wird.
+`onboardingTableUrl` (Top-Ebene, freiwillig) ist dabei die Vorgabe für `tableUrl`.
+
 ### ticket-status.json
 
 ```json
@@ -946,6 +980,9 @@ bleibt als Abschrift der neuesten stehen, damit ältere Stände und die
 macOS-Fassung die Datei weiter lesen können. Farben und Vorlagen für Notizen gibt es
 seit 3.12.9 nicht mehr; alte `color`, `noteColor` und `noteTemplates` fallen beim Laden weg. `aiSummary` ist die Zusammenfassung im
 Ticket. Beim ersten Laden wird eine alte `note` zum ersten Eintrag.
+
+`onboardingPhone` (nur Eintritte) ist die Rufnummer, die beim Schritt „Telefonnummer zugewiesen“
+gewählt wurde. Die Freie-Nummer-Suche nimmt sie als belegt, bis sie im AD steht.
 
 `read` merkt sich den zuletzt gesehenen Kommentar (seine ID, oder `opened` bei einem Ticket ohne
 Kommentar). `isUnread` in `state.js` entscheidet damit über den leuchtenden Punkt: Er zeigt einen
@@ -1004,5 +1041,7 @@ verwerfen.
   `EnrichFromSearch`. Fällt diese Suche aus, fehlt nur die Dringlichkeit.
 - Erledigte Tickets werden über `statusCategory == "done"` ausgeblendet –
   Tickets „Geschlossen“ ohne `resolution` tauchen sonst in Queue 222 auf.
+- In JQL schliesst `statusCategory != Done` auch Stati **ohne** Kategorie aus (bei uns z. B.
+  „Waiting for support“). Darum filtert die Liste der Eintritte Erledigtes erst in der Oberfläche.
 - Alle Diagnose steht in `debug.log` im Datenordner (Zeilen `START`,
   `jira ok (…)`, `… FEHLER`, `update: …`).

@@ -2,7 +2,7 @@
 
 import { api, on } from './api.js'
 import { checkNotebooksWithAi } from './ticket-checklist.js'
-import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel, migratePipelines, saveConfig, configSaved, dataChanged, markPipelines } from './state.js'
+import { state, normalizeTicketStatus, ensureDefaults, migrateStatusModel, migratePipelines, migrateOnboarding, saveConfig, configSaved, dataChanged, markPipelines } from './state.js'
 import { $, el, fmtTime, icon, ICONS } from './util.js'
 import { flushPendingNote } from './ticket-status-menu.js'
 import { applyAutoStatus, clearResolved } from './ticket-auto-status.js'
@@ -304,6 +304,7 @@ async function init () {
     api.log(`pipelines eingerichtet: ${state.config.pipelines.map((p) => p.name).join(', ') || 'keine'}`)
     await saveConfig()
   }
+  if (migrateOnboarding(state.config)) await saveConfig()
   state.ticketStatus = normalizeTicketStatus(rawStatus)
 
   initKeepTyping()

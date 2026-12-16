@@ -18,10 +18,11 @@ public sealed partial class JiraClient
 
     /// <summary>
     /// mode: „queue“ (wie im Dayboard), „open“ (alle offenen im Projekt),
-    /// „done“ (deine, in den letzten 14 Tagen erledigt), „search“ (Text oder Nummer).
+    /// „done“ (deine, in den letzten 14 Tagen erledigt), „search“ (Text oder Nummer),
+    /// „onboarding“ (offene Eintritte; query: die Wörter aus der Pipeline, keys: von Hand dazugenommene).
     /// Neueste zuerst. Total: wie viele es insgesamt gibt (geladen werden höchstens 200).
     /// </summary>
-    public async Task<(List<JsonObject> Items, int Total)> ListTickets(string mode, string query)
+    public async Task<(List<JsonObject> Items, int Total)> ListTickets(string mode, string query, IReadOnlyList<string>? keys = null)
     {
         if (_baseUrl.Length == 0 || _token.Length == 0) throw new Exception(L.T("Jira nicht verbunden – Token unter Einstellungen → Verbindungen"));
         if (mode == "queue")
@@ -35,10 +36,13 @@ public sealed partial class JiraClient
         {
             "done" => $"{project} AND assignee = currentUser() AND resolved >= -14d ORDER BY resolved DESC",
             "search" => SearchJql(project, query),
+            "onboarding" => OnboardingJql(project, query, keys ?? []),
             _ => $"{project} AND resolution = Unresolved ORDER BY created DESC"
         };
         // Mit den Kommentaren: Der neueste davon entscheidet über den Ungelesen-Punkt – wie in der Queue.
         var url = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults=200&fields={ListFields},comment";
+        // Ein inzwischen gelöschtes Ticket unter keys darf nicht die ganze Liste scheitern lassen.
+        if (mode == "onboarding") url += ",description&validateQuery=warn";
         var result = await GetJson(url);
         var raw = (result["issues"] as JsonArray ?? new JsonArray()).Where(i => i is not null).Select(i => i!).ToList();
         var items = raw
@@ -54,7 +58,48 @@ public sealed partial class JiraClient
             var comments = raw.ToDictionary(i => i.Str("key"), i => i.At("fields", "comment", "comments") as JsonArray ?? new JsonArray());
             AttachLastComments(items, comments, me);
         }
+        if (mode == "onboarding") await AttachOnboardingDetails(items, raw);
         return (items, Math.Max(items.Count, result.Int(items.Count, "total")));
+    }
+
+    /// <summary>
+    /// Offene Tickets, in deren Titel eines der Wörter vorkommt. Jira sucht nur nach Wortanfängen;
+    /// ob der Titel wirklich damit beginnt („Bestellung … – Eintritt …“ ist keiner), prüft die Oberfläche.
+    /// </summary>
+    private static string OnboardingJql(string project, string words, IReadOnlyList<string> keys)
+    {
+        var terms = words.Split([',', ';', '\n'])
+            .Select(w => Regex.Match(w, @"[\p{L}\p{N}]+").Value)
+            .Where(w => w.Length > 1).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(w => $"summary ~ \"{w}*\"").ToList();
+        if (keys.Where(IsIssueKey).Distinct().Take(100).ToList() is { Count: > 0 } extra) terms.Add($"key in ({string.Join(",", extra)})");
+        if (terms.Count == 0) throw new Exception(L.T("Der Eintritts-Pipeline fehlen die Wörter für den Titel – unter Einstellungen → Pipeline"));
+        // Ohne „statusCategory != Done“: Das liesse auch Stati ohne Kategorie weg (z. B. „Waiting for support“).
+        return $"{project} AND resolution = Unresolved AND ({string.Join(" OR ", terms)}) ORDER BY created DESC";
+    }
+
+    /// <summary>Antragsfelder je Ticket, solange es sich nicht geändert hat: Schlüssel → (updated, Felder).</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Updated, JsonArray Fields)> OnboardingFields = new();
+
+    /// <summary>Beschreibung und Antragsfelder dazu: Dort stehen Kürzel, Startdatum und Gerät. Höchstens 6 Abrufe gleichzeitig.</summary>
+    private async Task AttachOnboardingDetails(List<JsonObject> items, List<JsonNode> raw)
+    {
+        using var gate = new SemaphoreSlim(6);
+        await Task.WhenAll(items.Select(async (item, i) =>
+        {
+            var key = item.Str("key");
+            var updated = item.Str("updated");
+            item["description"] = JiraText.Clean(raw[i].Str("fields", "description"));
+            if (!OnboardingFields.TryGetValue(key, out var known) || known.Updated != updated)
+            {
+                await gate.WaitAsync();
+                try { known = (updated, await RequestFields(key)); }
+                finally { gate.Release(); }
+                // Leer heisst auch „gerade nicht lesbar“ – dann beim nächsten Mal noch einmal fragen.
+                if (known.Fields.Count > 0) OnboardingFields[key] = known;
+            }
+            item["fields"] = known.Fields.DeepClone();
+        }));
     }
 
     /// <summary>
@@ -501,11 +546,13 @@ public sealed partial class JiraClient
         {
             Log.Line($"tickets: Erwähnungen in {key} nicht aufgelöst ({err.Message}) – Text geht unverändert");
         }
-        await PostJson($"{_baseUrl}/rest/servicedeskapi/request/{key}/comment", new JsonObject
+        var sent = await PostJson($"{_baseUrl}/rest/servicedeskapi/request/{key}/comment", new JsonObject
         {
             ["body"] = text,
             ["public"] = isPublic
         });
+        // Selbst gesendet: nie in der Glocke melden, auch wenn der Autor-Abgleich einmal nicht greift.
+        Notifications.RememberOwn(sent.Str("id"));
         Log.Line($"tickets: Kommentar zu {key} gesendet ({(isPublic ? "öffentlich" : "intern")}, {text.Length} Zeichen, {JiraText.Mentions(text).Count()} Erwähnung(en))");
     }
 

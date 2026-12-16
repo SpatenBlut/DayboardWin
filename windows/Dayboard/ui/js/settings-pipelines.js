@@ -96,6 +96,11 @@ export function renderPipelineEditor (draft) {
       badge.title = t('Bisherige Notebook-Checkliste: erkennt Freigabe, Bestellung und Lieferung selbst, die KI findet weitere Anträge, Bestell-Mail beim Schritt „bestellt“')
       head.appendChild(badge)
     }
+    if (p.kind === 'onboarding') {
+      const badge = el('span', 'role-badge', 'auto')
+      badge.title = t('Eintritte: eigene Ansicht nach Monat unter „Tickets“; der HUB sieht im AD und auf dem Fileserver nach, was erledigt ist')
+      head.appendChild(badge)
+    }
     const gear = smallButton(GEAR, t('Automationen dieser Pipeline'), (e) => {
       e.stopPropagation()
       openAutomations(p, rerender)
@@ -143,7 +148,7 @@ function pipelineBody (p, changed) {
   const nameField = el('label', 'field')
   nameField.append(el('span', 'field-label', 'Name'), name)
   const matchField = el('label', 'field')
-  matchField.append(el('span', 'field-label', t('Titel enthält (Komma trennt, leer = nur von Hand)')), match)
+  matchField.append(el('span', 'field-label', p.kind === 'onboarding' ? t('Titel beginnt mit (Komma trennt)') : t('Titel enthält (Komma trennt, leer = nur von Hand)')), match)
   grid.append(nameField, matchField)
 
   const steps = el('div', 'edit-list pipe-steps')
@@ -176,8 +181,22 @@ function pipelineBody (p, changed) {
     changed()
     steps.querySelector('.edit-row:last-child input')?.focus()
   })
-  body.append(grid, el('div', 'look-label pipe-steps-label', t('Schritte')), steps, add)
+  body.append(grid, ...(p.kind === 'onboarding' ? [onboardingFields(p)] : []), el('div', 'look-label pipe-steps-label', t('Schritte')), steps, add)
   return body
+}
+
+/** Nur bei Eintritten: wo die Tabelle liegt und wo die Home-Ordner sind. */
+function onboardingFields (p) {
+  const grid = el('div', 'pipe-fields')
+  const add = (label, key, placeholder) => {
+    const field = el('label', 'field')
+    field.append(el('span', 'field-label', label), textInput(p[key] || '', placeholder, `pipe-${key}`, (v) => { p[key] = v }))
+    grid.appendChild(field)
+  }
+  add(t('Link der Excel-Tabelle'), 'tableUrl', 'https://…')
+  add(t('Fileserver der Home-Ordner (leer = wie mein eigenes Home-Laufwerk)'), 'homeServer', t('z. B. server-01'))
+  add(t('Ordner auf dem Fileserver'), 'homeFolder', 'E:\\Homes')
+  return grid
 }
 
 /* ------------------------------------------------------- automationen */
@@ -482,6 +501,7 @@ export function cleanPipelines (draft) {
       ...p,
       name: (p.name || '').trim(),
       match: (p.match || '').trim(),
+      ...(p.kind === 'onboarding' ? { tableUrl: (p.tableUrl || '').trim(), homeServer: (p.homeServer || '').trim(), homeFolder: (p.homeFolder || '').trim() } : {}),
       steps: (p.steps || []).map((s) => ({ ...s, label: (s.label || '').trim() })).filter((s) => s.label),
       automations: (p.automations || [])
         .map(({ describe: _d, ...a }) => ({ ...a, name: (a.name || '').trim() || 'Automation' }))

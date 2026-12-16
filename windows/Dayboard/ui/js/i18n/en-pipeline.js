@@ -199,5 +199,11 @@ export default {
   'Meine Notiz': 'My note',
   'Notiz … (alle Notizen stehen im Ticket)': 'Note … (all notes are in the ticket)',
   'Notiz zu {key}': 'Note for {key}',
-  'Enter schliesst · Shift+Enter neue Zeile': 'Enter closes · Shift+Enter new line'
+  'Enter schliesst · Shift+Enter neue Zeile': 'Enter closes · Shift+Enter new line',
+  'Eintritte: eigene Ansicht nach Monat unter „Tickets“; der HUB sieht im AD und auf dem Fileserver nach, was erledigt ist': 'Onboarding: own view by month under “Tickets”; the HUB checks AD and the file server for what is done',
+  'Titel beginnt mit (Komma trennt)': 'Title starts with (separate with commas)',
+  'Link der Excel-Tabelle': 'Link to the Excel table',
+  'Fileserver der Home-Ordner (leer = wie mein eigenes Home-Laufwerk)': 'File server for home folders (empty = same as my own home drive)',
+  'z. B. server-01': 'e.g. server-01',
+  'Ordner auf dem Fileserver': 'Folder on the file server'
 }

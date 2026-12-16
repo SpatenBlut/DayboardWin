@@ -3,9 +3,11 @@
 // (kind notebook, von vor den eigenen Pipelines) erkennt der HUB die ersten
 // Schritte selbst aus dem Ticket (Freigabe, Kommentare); was ich von Hand setze,
 // gilt immer vor dem Erkannten. Gespeichert nur lokal (ticket-status.json, checklist).
+// Eintritte (kind onboarding) haben dazu den Knopf „Automatisch prüfen“ (ticket-onboarding.js).
 
 import { api } from './api.js'
-import { state, entryOf, setEntry, saveTicketStatus, dataChanged, checklistSummary, isNotebookRequest, markPipelines, pipelineOf, notebookPipeline, isPipelineManual, checkStep, stepsDone } from './state.js'
+import { state, entryOf, setEntry, saveTicketStatus, dataChanged, checklistSummary, isNotebookRequest, markPipelines, pipelineOf, notebookPipeline, isPipelineManual, checkStep, mergeDetected } from './state.js'
+import { onboardingTools } from './ticket-onboarding.js'
 import { el, fmtShortDate } from './util.js'
 import { t } from './i18n.js'
 
@@ -49,26 +51,8 @@ function detect (t) {
   return found
 }
 
-/**
- * Erkanntes ins Ticket übernehmen. Von Hand Gesetztes (by: 'me') bleibt, wie es
- * ist – auch ein bewusst wieder entferntes Häkchen. true, wenn sich etwas änderte.
- */
-export function applyDetected (t) {
-  if (pipelineOf(t.key)?.kind !== 'notebook') return false
-  const list = { ...checklistOf(t.key) }
-  const fresh = []
-  for (const [id, { why, at }] of Object.entries(detect(t))) {
-    const now = list[id]
-    if (now?.by === 'me' || (now?.done && now.why === why)) continue
-    if (!now?.done) fresh.push(id)
-    list[id] = { done: true, by: 'auto', why, at: at || now?.at || new Date().toISOString() }
-  }
-  const changed = fresh.length > 0 || JSON.stringify(list) !== JSON.stringify(checklistOf(t.key))
-  if (changed) setEntry(t.key, { checklist: list })
-  // Neu erkannte Schritte lösen ihre Automationen aus wie von Hand abgehakte.
-  if (fresh.length) stepsDone(t.key, fresh)
-  return changed
-}
+/** Beim Öffnen eines Notebook-Antrags: Erkanntes übernehmen. true, wenn sich etwas änderte. */
+export const applyDetected = (t) => pipelineOf(t.key)?.kind === 'notebook' && mergeDetected(t.key, detect(t))
 
 /* ------------------------------------------------- ki liest das ticket */
 
@@ -170,6 +154,8 @@ async function orderMail (issue, button) {
 export function checklistSection (issue, changed = () => {}) {
   const section = el('section', 'tt-section tt-checklist')
   const key = issue.key
+  // Eintritte: Knopf, Hinweise und Helfer je Schritt; prüft beim Öffnen selbst.
+  const tools = pipelineOf(key)?.kind === 'onboarding' ? onboardingTools(issue, () => { paint(); changed() }) : null
 
   const paint = () => {
     const pipeline = pipelineOf(key)
@@ -179,7 +165,8 @@ export function checklistSection (issue, changed = () => {}) {
     const done = steps.filter((s) => list[s.id]?.done).length
     const head = el('div', 'tt-notes-head')
     head.append(el('h3', null, `${pipeline?.name || t('Checkliste')} (${done}/${steps.length})`),
-      el('span', 'tt-notes-info', notebook ? t('Bis „angekommen“ erkennt der HUB einiges selbst – von Hand Gesetztes gilt immer') : t('Pipeline – Schritte unter Einstellungen → Pipeline')))
+      el('span', 'tt-notes-info', notebook ? t('Bis „angekommen“ erkennt der HUB einiges selbst – von Hand Gesetztes gilt immer') : tools ? tools.info() : t('Pipeline – Schritte unter Einstellungen → Pipeline')))
+    if (tools) head.appendChild(tools.button())
     const bar = el('div', 'tt-check-progress')
     const fill = el('span')
     fill.style.width = `${steps.length ? Math.round(done / steps.length * 100) : 0}%`
@@ -215,9 +202,11 @@ export function checklistSection (issue, changed = () => {}) {
         row.appendChild(mail)
       }
       rows.appendChild(row)
+      if (tools) tools.decorate(step.id, row, !!item?.done)
     }
-    section.replaceChildren(head, bar, rows)
+    section.replaceChildren(head, bar, ...(tools ? [tools.notes()] : []), rows)
   }
   paint()
+  tools?.start()
   return section
 }

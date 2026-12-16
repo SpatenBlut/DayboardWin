@@ -8,6 +8,16 @@ import { t, language, locale } from './i18n.js'
 
 const PATCHNOTES = [
   {
+    version: '3.17.0',
+    date: '16.12.2026',
+    items: [
+      ['Eintritte nach Monat', 'Im Werkzeug „Tickets“ gibt es neben der Queue den Reiter „Eintritte“: alle offenen Eintritte, gruppiert nach Startmonat, der nächste Monat zuoberst. Wer schon gestartet ist und noch ein offenes Ticket hat, steht weiter unten. Gerät, Kürzel, Startdatum und der Stand der Checkliste stehen direkt in der Liste.'],
+      ['Checkliste mit automatischer Prüfung', 'Eintritts-Tickets haben statt Notizen die Pipeline „Eintritt“ mit sieben Schritten. „✦ Automatisch prüfen“ sieht im Active Directory nach, ob die Rufnummer in beiden Feldern steht und das Passwort neu gesetzt wurde, und auf dem Fileserver, ob es die Home-Freigabe gibt – und hakt Erledigtes ab. Das passiert auch von selbst beim Öffnen. Gehört das Kürzel im AD jemand anderem, warnt der HUB und hakt nichts ab. Er liest nur, geändert wird nichts; was du von Hand setzt, gilt immer.'],
+      ['Helfer an den Schritten', 'Excel-Zeile kopieren, freie Nummer suchen (Nummern aus der Tabelle einfügen, der HUB streicht die im AD vergebenen) und fertige PowerShell-Befehle für die Rufnummer im AD und den Home-Ordner. Wie bei der Bestell-Mail bereitet der HUB nur vor – ausführen tust du. Den Link der Excel-Tabelle trägst du einmal unter Einstellungen → Pipeline → Eintritt ein.'],
+      ['Die Glocke meldet Eigenes nicht mehr', 'Kommentare, die du selbst geschrieben hast, und Tickets, die du selbst gemeldet oder angelegt hast, erscheinen nicht mehr als Benachrichtigung. Schon vorhandene solche Meldungen räumt der HUB weg.']
+    ]
+  },
+  {
     version: '3.16.2',
     date: '08.12.2026',
     items: [

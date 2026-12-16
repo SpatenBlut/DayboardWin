@@ -6,13 +6,15 @@
 // der Ticket-KI; gesendet wird nur, was hier jemand von Hand abschickt.
 
 import { api } from './api.js'
-import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged, markPipelines, hasChecklist, setPipeline, pipelines, pipelineOf } from './state.js'
+import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged, markPipelines, hasChecklist, setPipeline, pipelines, pipelineOf, onboardingPipeline, titleMatches } from './state.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
 import { onView, currentView, currentTab, showView, openSettings } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { isPopoverOpen, openPopover, menuItem } from './popover.js'
 import { initSegmented } from './segmented.js'
 import { checklistSummary } from './ticket-checklist.js'
+import { checkOnboardings, onboardingWarnings } from './ticket-onboarding.js'
+import { parseOnboarding, monthGroups, fmtStart } from './onboarding-data.js'
 import { openInTicketAi } from './ticket-ai.js'
 import { createTicketPane, fmtDateTime, APPROVAL_TEXT, makeSplitter } from './ticket-detail.js'
 import { moved, setTicketHooks } from './nav.js'
@@ -20,6 +22,8 @@ import { t } from './i18n.js'
 
 const MODES = [
   { id: 'queue', label: t('Queue'), hint: t('Deine Queue – dieselben Tickets wie auf dem Desktop') },
+  // Nur mit der Eintritts-Pipeline (renderModes).
+  { id: 'onboarding', label: t('Eintritte'), hint: t('Offene Eintritte nach Monat, der nächste zuoberst') },
   { id: 'open', label: t('Alle offenen'), hint: t('Alle offenen Tickets im Projekt') },
   { id: 'done', label: t('Erledigt'), hint: t('Deine Tickets, in den letzten 14 Tagen erledigt') }
 ]
@@ -46,6 +50,9 @@ const COLUMNS = [
   { id: 'updated', label: t('Aktivität'), sort: (i) => Date.parse(i.updated || '') || 0 }
 ]
 
+/** In der Ansicht „Eintritte“ zeigen diese Spalten, was dort zählt – gleiche Stellen, damit dieselben Breiten gelten. */
+const ONBOARDING_LABELS = { reporter: t('Vorgesetzt'), assignee: t('Gerät'), note: t('Checkliste'), priority: t('Kürzel'), created: t('Eintritt') }
+
 const APPROVAL_RANK = { pending: 0, declined: 1, approved: 2 }
 
 const PRIO_RANK = { blocker: 0, highest: 0, critical: 1, high: 2, medium: 3, normal: 3, low: 4, lowest: 5, minor: 5, trivial: 6 }
@@ -70,6 +77,17 @@ let pane = null
 
 /* ------------------------------------------------------------- laden */
 
+/** Eintritte: die Wörter aus der Pipeline, dazu Tickets, die ich per Rechtsklick hineingestellt habe. */
+function listRequest () {
+  if (view.query) return ['search', view.query]
+  if (view.mode !== 'onboarding') return [view.mode]
+  const pipeline = onboardingPipeline()
+  const byHand = Object.keys(state.ticketStatus).filter((key) => entryOf(key).pipelineBy === 'me' && pipelineOf(key)?.id === pipeline?.id)
+  return ['onboarding', pipeline?.match || '', byHand]
+}
+
+const isOnboardingView = () => view.mode === 'onboarding' && !view.query && !!onboardingPipeline()
+
 async function load ({ quiet = false } = {}) {
   if (!state.config?.jira?.token) {
     view.items = []
@@ -77,14 +95,21 @@ async function load ({ quiet = false } = {}) {
     render()
     return
   }
+  // Pipeline in den Einstellungen entfernt: Die Ansicht gibt es dann nicht mehr.
+  if (view.mode === 'onboarding' && !onboardingPipeline()) view.mode = 'queue'
   view.loading = true
   if (!quiet) renderList()
+  const request = listRequest()
   try {
-    const res = await api.ticketsList(view.query ? 'search' : view.mode, view.query)
+    const res = await api.ticketsList(...request)
+    // Inzwischen eine andere Ansicht gewählt: deren Abruf läuft schon, diese Antwort gehört nicht dorthin.
+    if (request[0] !== listRequest()[0]) return
     if (res.ok) {
-      view.items = res.items
       markPipelines(res.items)
-      view.total = res.total || res.items.length
+      view.items = isOnboardingView()
+        ? res.items.filter((i) => i.statusCategory !== 'done' && (titleMatches(onboardingPipeline(), i) || pipelineOf(i.key)?.kind === 'onboarding'))
+        : res.items
+      view.total = isOnboardingView() ? view.items.length : res.total || res.items.length
       view.error = ''
       view.loadedAt = Date.now()
     } else {
@@ -96,6 +121,8 @@ async function load ({ quiet = false } = {}) {
   view.loading = false
   render()
   loadApprovals()
+  // Eintritte gleich alle im AD nachsehen, damit die Liste zeigt, wie weit jeder ist.
+  if (isOnboardingView()) checkOnboardings(view.items).then((added) => { if (isOnboardingView()) added ? render() : renderList() })
 }
 
 /**
@@ -259,7 +286,10 @@ function currentSort () {
   return known ? { col: saved.col, dir: saved.dir < 0 ? -1 : 1 } : { col: 'created', dir: -1 }
 }
 
+const onboardingGroups = () => monthGroups(view.items.filter(matchesFilter).map((issue) => ({ issue, info: parseOnboarding(issue) })))
+
 function sortedItems () {
+  if (isOnboardingView()) return onboardingGroups().flatMap((g) => g.items.map((x) => x.issue))
   const sort = currentSort()
   const col = COLUMNS.find((c) => c.id === sort.col)
   return view.items
@@ -279,8 +309,10 @@ function noteCell (issue) {
   const cell = el('span', 'tt-note')
   if (hasChecklist(issue.key)) {
     const text = `☑ ${checklistSummary(issue.key)}`
+    const warnings = onboardingWarnings(issue.key)
+    if (warnings) cell.appendChild(el('span', 'tt-note-warn', '⚠'))
     cell.appendChild(el('span', null, text))
-    cell.title = `${pipelineOf(issue.key)?.name || t('Pipeline')}: ${text}`
+    cell.title = `${pipelineOf(issue.key)?.name || t('Pipeline')}: ${text}${warnings ? `\n\n${warnings}` : ''}`
     return cell
   }
   const notes = notesOf(issue.key)
@@ -298,7 +330,8 @@ function noteCell (issue) {
   return cell
 }
 
-function row (issue) {
+/** info: Angaben zum Eintritt – nur in der Ansicht „Eintritte“. */
+function row (issue, info = null) {
   const node = el('div', 'tt-row')
   node.setAttribute('role', 'row')
   node.dataset.key = issue.key
@@ -314,14 +347,16 @@ function row (issue) {
   key.append(el('span', 'tt-unread-dot'), el('span', null, issue.key))
   const title = el('span', 'tt-title')
   title.append(el('span', 'tt-summary', issue.summary))
-  if (issue.type) title.appendChild(el('span', 'tt-type', issue.type))
+  const kind = info ? info.role : issue.type
+  if (kind) title.appendChild(el('span', 'tt-type', kind))
   title.title = issue.summary
 
   const own = el('span', 'tt-own')
   own.appendChild(statusChip(issue, render))
 
   const prio = el('span', 'tt-prio')
-  if (issue.priority) prio.appendChild(el('span', `prio ${prioClass(issue.priority)}`, issue.priority))
+  if (info) prio.textContent = info.account
+  else if (issue.priority) prio.appendChild(el('span', `prio ${prioClass(issue.priority)}`, issue.priority))
 
   const updated = el('span', 'tt-updated', issue.updated ? relativeTime(new Date(issue.updated)) : '')
   if (issue.updated) updated.title = `${fmtShortDate(new Date(issue.updated))} ${fmtTime(new Date(issue.updated))}`
@@ -329,15 +364,16 @@ function row (issue) {
   node.append(
     key,
     title,
-    el('span', 'tt-reporter', issue.reporter || ''),
-    el('span', 'tt-assignee', issue.assignee || '–'),
+    el('span', 'tt-reporter', (info ? info.manager : issue.reporter) || ''),
+    el('span', 'tt-assignee', (info ? info.device : issue.assignee) || '–'),
     el('span', 'tt-status', issue.status || ''),
     approvalCell(issue),
     own,
     noteCell(issue),
     prio,
-    el('span', 'tt-created', shortDate(issue.created)),
+    el('span', 'tt-created', info ? fmtStart(info.start).slice(0, 6) : shortDate(issue.created)),
     updated)
+  if (info?.device) node.children[3].title = info.device
   node.addEventListener('click', () => (pane.key === issue.key ? closeDetail() : loadDetail(issue.key)))
   node.addEventListener('dblclick', () => openTicket(issue))
   node.addEventListener('contextmenu', (e) => {
@@ -371,10 +407,11 @@ function header () {
   const head = el('div', 'tt-row tt-head')
   head.setAttribute('role', 'row')
   const sort = currentSort()
+  const byMonth = isOnboardingView() // feste Reihenfolge, also nichts zum Sortieren
   for (const col of COLUMNS) {
-    const cell = el(col.sort ? 'button' : 'span', `tt-th tt-col-${col.id}`)
-    cell.append(el('span', null, col.label))
-    if (col.sort) {
+    const cell = el(col.sort && !byMonth ? 'button' : 'span', `tt-th tt-col-${col.id}`)
+    cell.append(el('span', null, (byMonth && ONBOARDING_LABELS[col.id]) || col.label))
+    if (col.sort && !byMonth) {
       cell.type = 'button'
       cell.title = t('Sortieren')
       if (sort.col === col.id) {
@@ -396,6 +433,13 @@ function header () {
   return head
 }
 
+/** Überschrift einer Monatsgruppe in „Eintritte“. */
+function monthHead (group) {
+  const head = el('div', `tt-month${group.past ? ' past' : ''}`)
+  head.append(el('strong', null, group.label), el('span', 'tt-muted', group.hint))
+  return head
+}
+
 function renderList () {
   const list = $('tt-list')
   list.classList.toggle('is-queue', view.mode === 'queue' && !view.query)
@@ -414,20 +458,22 @@ function renderList () {
     return
   }
   if (!items.length) {
-    list.replaceChildren(header(), el('div', 'tt-empty', view.items.length ? t('Kein Ticket passt zum Filter.') : t('Keine Tickets.')))
+    list.replaceChildren(header(), el('div', 'tt-empty', view.items.length ? t('Kein Ticket passt zum Filter.') : isOnboardingView() ? t('Keine offenen Eintritte.') : t('Keine Tickets.')))
     return
   }
   // Kopf fest, nur die Zeilen scrollen (.tt-rows) – Scrollstand bleibt beim Neuzeichnen.
   const scroll = list.querySelector('.tt-rows')?.scrollTop || 0
   const rows = el('div', 'tt-rows')
   rows.setAttribute('role', 'rowgroup')
-  rows.append(...items.map(row))
+  if (isOnboardingView()) for (const group of onboardingGroups()) rows.append(monthHead(group), ...group.items.map((x) => row(x.issue, x.info)))
+  else rows.append(...items.map((issue) => row(issue)))
   list.replaceChildren(header(), rows)
   rows.scrollTop = scroll
 }
 
 function renderModes () {
   for (const btn of document.querySelectorAll('.tt-modes button')) {
+    if (btn.dataset.mode === 'onboarding') btn.hidden = !onboardingPipeline()
     const active = !view.query && btn.dataset.mode === view.mode
     btn.classList.toggle('active', active)
     btn.setAttribute('aria-selected', String(active))
@@ -516,6 +562,7 @@ export function initTicketsTool () {
     modes.appendChild(btn)
   }
 
+  renderModes()
   initSegmented(modes)
 
   const search = $('tt-search')

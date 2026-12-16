@@ -112,5 +112,13 @@ internal static partial class L
         // TicketArchive.cs
         d["Ungültige Ticketnummer: {0}"] = "Invalid ticket number: {0}";
         d["Die Antwort ist leer."] = "The answer is empty.";
+
+        // Onboarding.cs, JiraTickets.cs
+        d["keine Antwort – VPN verbunden?"] = "no response – VPN connected?";
+        d["Active Directory nicht erreichbar: {0}"] = "Active Directory not reachable: {0}";
+        d["das AD lieferte keine einzige Nummer"] = "AD returned no number at all";
+        d["Fileserver unbekannt – unter Einstellungen → Pipeline eintragen"] = "File server unknown – enter it under Settings → Pipeline";
+        d["{0} nicht erreichbar (Fehler {1})"] = "{0} not reachable (error {1})";
+        d["Der Eintritts-Pipeline fehlen die Wörter für den Titel – unter Einstellungen → Pipeline"] = "The onboarding pipeline has no words for the title – set them under Settings → Pipeline";
     }
 }

@@ -253,6 +253,13 @@ button.tt-th:hover,
 .tt-own > .own-status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tt-note { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .tt-note > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.tt-note-warn { flex: none; color: var(--amber); }
+/* „Eintritte“: Überschrift je Monat */
+.tt-month { display: flex; align-items: baseline; gap: 10px; padding: 14px 10px 6px; font-size: 12px; }
+.tt-month:first-child { padding-top: 8px; }
+.tt-month strong { font-size: 13.5px; font-weight: 650; color: var(--text); }
+.tt-month.past strong { color: var(--muted); }
+.tt-month + .tt-row { box-shadow: none; }
 .tt-note.ai { color: var(--text); }
 .tt-ai-mark { color: #c79bff; }
 .tt-created,
@@ -367,6 +374,22 @@ button.tt-th:hover,
 .tt-check-auto { font-size: 10.5px; color: #c79bff; cursor: help; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, #c79bff 14%, transparent); }
 .tt-check-when { font-size: 11px; }
 .tt-check-mail { margin-left: auto; font-size: 11.5px; }
+/* Eintritte (ticket-onboarding.js): was die Prüfung meldet, Helfer am Schritt, Suche nach einer freien Nummer */
+.tt-onb-notes { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 8px; }
+.tt-onb-notes:empty { display: none; }
+.tt-onb-note { margin: 0; padding: 5px 10px; border-left: 3px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--panel-2) 70%, transparent); color: var(--muted); font-size: 12px; line-height: 1.45; }
+.tt-onb-note.warn { border-left-color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); color: var(--text); }
+.tt-onb-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 12px; margin-left: auto; }
+.tt-onb-chosen { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; user-select: text; }
+.tt-onb-phone { margin: 2px 8px 8px 38px; display: flex; flex-direction: column; gap: 6px; }
+.tt-onb-phone textarea { width: 100%; box-sizing: border-box; resize: none; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
+.tt-onb-phone textarea:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.tt-onb-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.tt-onb-result:empty { display: none; }
+.tt-onb-result p { flex-basis: 100%; margin: 0; font-size: 11.5px; line-height: 1.45; }
+.tt-onb-problem { color: var(--red); }
+.tt-onb-number { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.tt-onb-number:hover { border-color: var(--accent); }
 .tt-note-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .tt-note-list:empty { display: none; }
 .tt-note-item { padding: 7px 10px; border-radius: 9px; border-left: 3px solid var(--line); background: color-mix(in srgb, var(--panel-2) 70%, transparent); }

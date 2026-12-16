@@ -11,6 +11,7 @@ namespace Dayboard.Core;
 public static partial class Notifications
 {
     private const int MaxItems = 100;
+    private const int MaxOwn = 200;
 
     [GeneratedRegex(@"\{[^}]*\}")] private static partial Regex Markup();
     [GeneratedRegex(@"\[~?([^\]|]*)[^\]]*\]")] private static partial Regex Link();
@@ -38,6 +39,18 @@ public static partial class Notifications
         }
         Store.Write(Store.NotificationsFile, state);
         return (JsonArray)state["items"]!.DeepClone();
+    }
+
+    /// <summary>Vom HUB selbst gesendeter Kommentar: diese ID nie melden (zweite Absicherung neben dem Autor-Abgleich).</summary>
+    public static void RememberOwn(string? commentId)
+    {
+        if (string.IsNullOrEmpty(commentId)) return;
+        var state = Load();
+        if (state["own"] is not JsonArray own) state["own"] = own = new JsonArray();
+        if (own.Any(x => x.Str() == commentId)) return;
+        own.Add(commentId);
+        while (own.Count > MaxOwn) own.RemoveAt(0);
+        Store.Write(Store.NotificationsFile, state);
     }
 
     public static JsonArray Clear()
@@ -75,20 +88,27 @@ public static partial class Notifications
             added.Insert(0, (JsonObject)n.DeepClone());
         }
 
-        bool ReportedByMe(JsonObject issue) =>
-            (issue.Str("reporterName") is { Length: > 0 } name && name == me.Name) ||
-            (issue.Str("reporterKey") is { Length: > 0 } reporterKey && reporterKey == me.Key);
+        var own = (state["own"] as JsonArray ?? new JsonArray()).Select(x => x.Str()).ToHashSet();
+        bool Mine(JsonNode? comment) => JiraClient.IsMine(comment, me) || own.Contains(comment.Str("id"));
+        bool Is(JsonObject issue, string role) =>
+            (issue.Str($"{role}Name") is { Length: > 0 } name && name == me.Name) ||
+            (issue.Str($"{role}Key") is { Length: > 0 } userKey && userKey == me.Key);
+        JsonNode? Newest(JsonArray list) => list.Where(x => long.TryParse(x.Str("id"), out _)).MaxBy(x => long.Parse(x.Str("id")));
+        // Kein „neues Ticket“, wenn ich es gemeldet oder angelegt habe oder zuletzt selbst geschrieben habe.
+        bool MyTicket(JsonObject issue, JsonArray list) => Is(issue, "reporter") || Is(issue, "creator") || (Newest(list) is { } n && Mine(n));
 
+        var byKey = new Dictionary<string, (JsonObject Issue, JsonArray Comments)>();
         foreach (var issue in issues)
         {
             var key = issue.Str("key");
             var list = comments.TryGetValue(key, out var c) ? c : new JsonArray();
+            byKey[key] = (issue, list);
             var maxId = list.Select(x => long.TryParse(x.Str("id"), out var v) ? v : 0).DefaultIfEmpty(0).Max();
             var known = seen[key] as JsonObject;
 
             if (known is null)
             {
-                if (!ReportedByMe(issue)) Add(new JsonObject { ["type"] = "ticket", ["key"] = key, ["summary"] = issue.Str("summary"), ["text"] = issue.Str("summary") });
+                if (!MyTicket(issue, list)) Add(new JsonObject { ["type"] = "ticket", ["key"] = key, ["summary"] = issue.Str("summary"), ["text"] = issue.Str("summary") });
             }
             else
             {
@@ -96,12 +116,13 @@ public static partial class Notifications
                 var fresh = list.Where(x => long.TryParse(x.Str("id"), out var v) && v > last).ToList();
                 foreach (var comment in fresh)
                 {
-                    if (JiraClient.IsMine(comment, me)) continue;
+                    if (Mine(comment)) continue;
                     var text = PlainText(comment.Str("body"));
                     Add(new JsonObject
                     {
                         ["type"] = "comment",
                         ["key"] = key,
+                        ["commentId"] = comment.Str("id"),
                         ["summary"] = issue.Str("summary"),
                         ["author"] = comment.Str("author", "displayName"),
                         ["text"] = text.Length > 160 ? text[..160] : text
@@ -109,6 +130,20 @@ public static partial class Notifications
                 }
             }
             seen[key] = new JsonObject { ["lastComment"] = Math.Max(maxId, known?.Int(0, "lastComment") ?? 0) };
+        }
+
+        // Schon gemerkte Meldungen, die sich als eigene herausstellen (ältere Versionen, eigenes Ticket), wieder entfernen.
+        for (var i = items.Count - 1; i >= 0; i--)
+        {
+            if (items[i] is not JsonObject n || !byKey.TryGetValue(n.Str("key"), out var hit)) continue;
+            var drop = n.Str("type") switch
+            {
+                // Nur „von mir angelegt“: eine spätere eigene Antwort macht die Meldung nicht nachträglich falsch.
+                "ticket" => Is(hit.Issue, "reporter") || Is(hit.Issue, "creator"),
+                "comment" => n.Str("commentId") is { Length: > 0 } id && hit.Comments.FirstOrDefault(x => x.Str("id") == id) is { } cm && Mine(cm),
+                _ => false
+            };
+            if (drop) items.RemoveAt(i);
         }
 
         state["initialized"] = true;

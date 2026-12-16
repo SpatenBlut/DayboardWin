@@ -135,6 +135,9 @@ export function normalizeTicketStatus (raw) {
  * [{ id, label }], kind? }]. match: Wörter im Titel, durch Komma getrennt.
  * kind 'notebook' ist die frühere feste Notebook-Checkliste – nur sie erkennt
  * Schritte aus dem Ticket, lässt die KI Anträge suchen und hat die Bestell-Mail.
+ * kind 'onboarding' sind die Eintritte: eigene Ansicht nach Monat in „Tickets“, der HUB sieht im AD
+ * und auf dem Fileserver nach, was schon erledigt ist (ticket-onboarding.js). Nur dort: tableUrl
+ * (Link der Excel-Tabelle), homeServer (leer = der meines eigenen Home-Laufwerks), homeFolder.
  *
  * Im Ticket (ticket-status.json): pipeline = ID, checklist = { schrittId: { done, by, why, at } },
  * pipelineOff = von Hand ausgeschaltet. Einträge von vor den Pipelines haben
@@ -154,9 +157,21 @@ export const NOTEBOOK_STEPS = [
 
 const NOTEBOOK_PIPELINE_ID = 'notebook'
 
+/** Schritte der Eintritts-Pipeline – an den IDs hängt, was der HUB selbst erkennt (onboarding-data.js). */
+export const ONBOARDING_STEPS = [
+  { id: 'excel', label: 'In Excel-Tabelle eingetragen' },
+  { id: 'phone', label: 'Telefonnummer zugewiesen' },
+  { id: 'adPhone', label: 'Nummer im AD eingetragen' },
+  { id: 'password', label: 'Passwort zurückgesetzt' },
+  { id: 'home', label: 'Home-Ordner erstellt und freigegeben' },
+  { id: 'excelShare', label: 'P share in Excel auf Ja' },
+  { id: 'roles', label: 'Benutzerrollen zugewiesen' }
+]
+
 export const pipelines = () => (Array.isArray(state.config?.pipelines) ? state.config.pipelines : [])
 export const pipelineDef = (id) => pipelines().find((p) => p.id === id) || null
 export const notebookPipeline = () => pipelines().find((p) => p.kind === 'notebook') || null
+export const onboardingPipeline = () => pipelines().find((p) => p.kind === 'onboarding') || null
 
 /** Von Hand ausgeschaltet: Titel und KI zählen nicht mehr. */
 export const isPipelineOff = (entry) => entry.pipelineOff === true || entry.notebook === false
@@ -192,12 +207,19 @@ const squash = (text) => String(text || '').replace(/\s+/g, ' ').trim().toLocale
 /** Wörter aus „match“: durch Komma, Strichpunkt oder Zeilen getrennt. */
 const matchTerms = (p) => String(p.match || '').split(/[,;\n]/).map(squash).filter(Boolean)
 
-/** Erste Pipeline, deren Wörter im Titel stehen. */
-export function pipelineForTitle (issue) {
+/**
+ * Passt der Titel zu dieser Pipeline? Bei Eintritten muss er mit dem Wort beginnen: „Bestellung
+ * Laptop – … – Eintritt 01.02.“ gehört zu einem Eintritt, ist aber selbst keiner.
+ */
+export function titleMatches (p, issue) {
   const title = squash(issue?.summary)
-  if (!title) return null
-  return pipelines().find((p) => matchTerms(p).some((t) => title.includes(t))) || null
+  if (!title) return false
+  if (p.kind !== 'onboarding') return matchTerms(p).some((term) => title.includes(term))
+  return matchTerms(p).some((term) => title.startsWith(term) && !/^\p{L}/u.test(title.slice(term.length)))
 }
+
+/** Erste Pipeline, deren Wörter im Titel stehen. */
+export const pipelineForTitle = (issue) => pipelines().find((p) => titleMatches(p, issue)) || null
 
 /** Notebook-Antrag schon am Titel erkennbar – dann braucht es die KI nicht. */
 export const isNotebookRequest = (issue) => {
@@ -247,6 +269,29 @@ export function stepsDone (key, ids) {
 }
 
 /**
+ * Vom HUB Erkanntes ins Ticket übernehmen: found = { schrittId: { why, at } }. Von Hand
+ * Gesetztes (by: 'me') bleibt, wie es ist – auch ein bewusst wieder entferntes Häkchen – und
+ * Schritte, die es in der Pipeline nicht mehr gibt, zählen nicht. true, wenn sich etwas änderte.
+ */
+export function mergeDetected (key, found) {
+  const before = entryOf(key).checklist || {}
+  const steps = new Set((pipelineOf(key)?.steps || []).map((s) => s.id))
+  const list = { ...before }
+  const fresh = []
+  for (const [id, { why, at }] of Object.entries(found)) {
+    const now = list[id]
+    if (!steps.has(id) || now?.by === 'me' || (now?.done && now.why === why)) continue
+    if (!now?.done) fresh.push(id)
+    list[id] = { done: true, by: 'auto', why, at: at || now?.at || new Date().toISOString() }
+  }
+  const changed = fresh.length > 0 || JSON.stringify(list) !== JSON.stringify(before)
+  if (changed) setEntry(key, { checklist: list })
+  // Neu erkannte Schritte lösen ihre Automationen aus wie von Hand abgehakte.
+  if (fresh.length) stepsDone(key, fresh)
+  return changed
+}
+
+/**
  * Tickets bekommen ihre Pipeline, sobald sie auftauchen – und keine Notizen:
  * Was schon dastand, fällt weg, neue nimmt der HUB nicht an.
  */
@@ -264,6 +309,8 @@ export function markPipelines (issues) {
     } else {
       const found = pipelineForTitle(issue) || (entry.notebookAi === 'yes' ? notebookPipeline() : null)
       if (!found) continue
+      // Die Eintritts-Pipeline kam mit einem Update dazu: Wer dort schon Notizen hat, behält sie (umstellen per Rechtsklick).
+      if (found.kind === 'onboarding' && entry.notes?.length) continue
       state.ticketStatus[issue.key] = { ...entry, pipeline: found.id, checklist: {}, notes: [] }
       entered.push(issue)
     }
@@ -303,6 +350,21 @@ export function migratePipelines (cfg, existing) {
   cfg.pipelines = existing
     ? [{ id: NOTEBOOK_PIPELINE_ID, kind: 'notebook', name: 'Notebook-Antrag', match: 'new notebook request', steps: NOTEBOOK_STEPS.map((s) => ({ ...s })) }]
     : []
+  return true
+}
+
+/**
+ * Einmalig: die Eintritts-Pipeline für alle, die schon die Notebook-Pipeline haben. Sie kommt ans
+ * Ende – eine eigene mit demselben Wort behält den Vortritt. Wer sie entfernt, bekommt sie nicht
+ * wieder (onboardingAdded). Steht der Link der Tabelle schon in der Config (onboardingTableUrl, von
+ * Hand eingetragen), kommt er gleich mit. true, wenn gespeichert werden muss.
+ */
+export function migrateOnboarding (cfg) {
+  if (!cfg || cfg.onboardingAdded || !Array.isArray(cfg.pipelines)) return false
+  cfg.onboardingAdded = true
+  if (cfg.pipelines.some((p) => p.kind === 'notebook') && !cfg.pipelines.some((p) => p.kind === 'onboarding')) {
+    cfg.pipelines.push({ id: 'onboarding', kind: 'onboarding', name: 'Eintritt', match: 'Eintritt', steps: ONBOARDING_STEPS.map((s) => ({ ...s })), automations: [], tableUrl: cfg.onboardingTableUrl || '', homeServer: '', homeFolder: 'E:\\Homes' })
+  }
   return true
 }
 

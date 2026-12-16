@@ -23,7 +23,8 @@ internal static class TicketsModule
             {
                 case "tickets.list":
                 {
-                    var (items, total) = await jira.ListTickets(Arg(0), Arg(1));
+                    var keys = Bridge.ArgArray(args, 2).Select(k => k.Str()).ToList();
+                    var (items, total) = await jira.ListTickets(Arg(0), Arg(1), keys);
                     return new JsonObject { ["ok"] = true, ["total"] = total, ["items"] = new JsonArray(items.Select(i => (JsonNode)i).ToArray()) };
                 }
                 case "tickets.detail":
@@ -43,6 +44,19 @@ internal static class TicketsModule
                 {
                     var keys = ((args.Count > 0 ? args[0] as JsonArray : null) ?? new JsonArray()).Select(k => k.Str()).ToList();
                     return new JsonObject { ["ok"] = true, ["keys"] = (await jira.ResolvedAmong(keys)).ToJsonArray() };
+                }
+                // Eintritte: Konto, Rufnummer, Passwort und Home-Freigabe nachsehen – nur lesend (Core/Onboarding.cs).
+                case "tickets.onboardingCheck":
+                {
+                    var check = await Onboarding.Check(Bridge.ArgArray(args, 0).Select(a => a.Str()), Arg(1));
+                    check["ok"] = true;
+                    return check;
+                }
+                case "tickets.phoneCheck":
+                {
+                    var check = await Onboarding.PhoneNumbers(Bridge.ArgArray(args, 0).Select(n => n.Str()));
+                    check["ok"] = true;
+                    return check;
                 }
                 case "tickets.image":
                     return new JsonObject { ["ok"] = true, ["dataUrl"] = await jira.ImageDataUrl(Arg(0)) };
