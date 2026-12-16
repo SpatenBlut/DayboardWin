@@ -3,6 +3,7 @@
 
 import { api } from './api.js'
 import { $ } from './util.js'
+import { sitesOf } from './pipeline-params.js'
 import { t } from './i18n.js'
 
 export const state = {
@@ -132,12 +133,13 @@ export function normalizeTicketStatus (raw) {
  * Pipelines: feste Schritte statt Notizen für eine Art Ticket (z. B. ein
  * Notebook-Antrag vom Lifecycle bis zur Rückgabe des alten Geräts). Angelegt
  * in Einstellungen → Pipeline: config.pipelines = [{ id, name, match, steps:
- * [{ id, label }], kind? }]. match: Wörter im Titel, durch Komma getrennt.
+ * [{ id, label, where? }], params, kind? }]. match: Wörter im Titel, durch Komma getrennt.
+ * params: was der HUB über die eigene Firma wissen muss (pipeline-params.js). where am Schritt: 'onsite'
+ * nur an Standorten mit Arbeit vor Ort, 'remote' nur an den anderen; ohne gilt er überall.
  * kind 'notebook' ist die frühere feste Notebook-Checkliste – nur sie erkennt
  * Schritte aus dem Ticket, lässt die KI Anträge suchen und hat die Bestell-Mail.
  * kind 'onboarding' sind die Eintritte: eigene Ansicht nach Monat in „Tickets“, der HUB sieht im AD
- * und auf dem Fileserver nach, was schon erledigt ist (ticket-onboarding.js). Nur dort: tableUrl
- * (Link der Excel-Tabelle), homeServer (leer = der meines eigenen Home-Laufwerks).
+ * auf dem Fileserver und in der Excel-Tabelle nach, was schon erledigt ist (ticket-onboarding.js).
  *
  * Im Ticket (ticket-status.json): pipeline = ID, checklist = { schrittId: { done, by, why, at } },
  * pipelineOff = von Hand ausgeschaltet. Einträge von vor den Pipelines haben
@@ -148,7 +150,7 @@ export function normalizeTicketStatus (raw) {
 export const NOTEBOOK_STEPS = [
   { id: 'lifecycle', label: 'Notebook aus dem Lifecycle' },
   { id: 'approved', label: 'Genehmigt' },
-  { id: 'ordered', label: 'Bei Thomas bestellt' },
+  { id: 'ordered', label: 'Notebook bestellt' },
   { id: 'arrived', label: 'Notebook angekommen' },
   { id: 'setup', label: 'Notebook aufgesetzt' },
   { id: 'pickedUp', label: 'Abgeholt' },
@@ -160,11 +162,12 @@ const NOTEBOOK_PIPELINE_ID = 'notebook'
 /** Schritte der Eintritts-Pipeline – an den IDs hängt, was der HUB selbst erkennt (onboarding-data.js). */
 export const ONBOARDING_STEPS = [
   { id: 'excel', label: 'In Excel-Tabelle eingetragen' },
+  { id: 'order', label: 'Notebook bestellt', where: 'remote' },
   { id: 'phone', label: 'Telefonnummer zugewiesen' },
   { id: 'adPhone', label: 'Nummer im AD eingetragen' },
   { id: 'password', label: 'Passwort zurückgesetzt' },
   { id: 'home', label: 'Home-Ordner erstellt und freigegeben' },
-  { id: 'excelShare', label: 'P share in Excel auf Ja' },
+  { id: 'excelShare', label: 'Home-Ordner in der Tabelle auf Ja' },
   { id: 'roles', label: 'Benutzerrollen zugewiesen' }
 ]
 
@@ -182,7 +185,17 @@ export const isPipelineManual = (entry) => isPipelineOff(entry) || entry.pipelin
 /** Pipeline eines Eintrags – null, wenn keine oder sie in den Einstellungen entfernt wurde. */
 function pipelineOfEntry (entry) {
   if (!entry?.checklist) return null
-  return pipelineDef(entry.pipeline || NOTEBOOK_PIPELINE_ID)
+  return forSite(pipelineDef(entry.pipeline || NOTEBOOK_PIPELINE_ID), entry)
+}
+
+/**
+ * Pipeline mit den Schritten, die am Standort dieses Tickets gelten. entry.onboardingRemote: dort ist nichts
+ * vor Ort zu tun (ticket-onboarding.js); fehlt es, ist der Standort noch unklar und alle Schritte bleiben stehen.
+ */
+function forSite (pipeline, entry) {
+  if (!pipeline?.steps?.some((s) => s.where)) return pipeline
+  const remote = sitesOf(pipeline).some((s) => s.remote) ? entry.onboardingRemote : false
+  return remote === undefined ? pipeline : { ...pipeline, steps: pipeline.steps.filter((s) => !s.where || (s.where === 'remote') === remote) }
 }
 
 export const pipelineOf = (key) => pipelineOfEntry(entryOf(key))
@@ -341,6 +354,23 @@ export function setPipeline (key, id) {
 }
 
 /**
+ * Vorlagen unter „Pipeline hinzufügen“: Pipelines, bei denen der HUB mithilft. Je eine pro Art. Die
+ * Parameter sind angelegt, aber leer – ausfüllen oder entfernen.
+ */
+export const PIPELINE_TEMPLATES = [
+  {
+    kind: 'onboarding',
+    label: t('Eintritte'),
+    create: () => ({ name: t('Eintritte'), match: 'Eintritt, Onboarding', steps: ONBOARDING_STEPS, params: ['table', 'ad', 'homeServer', 'sites', 'order'] })
+  },
+  {
+    kind: 'notebook',
+    label: t('Notebook-Anträge'),
+    create: () => ({ name: t('Notebook-Antrag'), match: 'new notebook request, notebook-antrag', steps: NOTEBOOK_STEPS, params: ['order'] })
+  }
+]
+
+/**
  * Einmalig: Pipelines in die Config. Wer den HUB schon benutzt hat (existing),
  * behält die bisherige Notebook-Checkliste als Pipeline; neue Installationen
  * beginnen ohne und legen ihre eigenen an. true, wenn gespeichert werden muss.
@@ -356,14 +386,14 @@ export function migratePipelines (cfg, existing) {
 /**
  * Einmalig: die Eintritts-Pipeline für alle, die schon die Notebook-Pipeline haben. Sie kommt ans
  * Ende – eine eigene mit demselben Wort behält den Vortritt. Wer sie entfernt, bekommt sie nicht
- * wieder (onboardingAdded). Steht der Link der Tabelle schon in der Config (onboardingTableUrl, von
- * Hand eingetragen), kommt er gleich mit. true, wenn gespeichert werden muss.
+ * wieder (onboardingAdded), kann sie aber unter „Pipeline hinzufügen“ neu anlegen. Die Parameter
+ * ergänzt danach migrateParams. true, wenn gespeichert werden muss.
  */
 export function migrateOnboarding (cfg) {
   if (!cfg || cfg.onboardingAdded || !Array.isArray(cfg.pipelines)) return false
   cfg.onboardingAdded = true
   if (cfg.pipelines.some((p) => p.kind === 'notebook') && !cfg.pipelines.some((p) => p.kind === 'onboarding')) {
-    cfg.pipelines.push({ id: 'onboarding', kind: 'onboarding', name: 'Eintritt', match: 'Eintritt', steps: ONBOARDING_STEPS.map((s) => ({ ...s })), automations: [], tableUrl: cfg.onboardingTableUrl || '', homeServer: '' })
+    cfg.pipelines.push({ id: 'onboarding', kind: 'onboarding', name: 'Eintritt', match: 'Eintritt', steps: ONBOARDING_STEPS.map((s) => ({ ...s })), automations: [] })
   }
   return true
 }

@@ -16,22 +16,21 @@ import { api } from './api.js'
 import { t } from './i18n.js'
 import { $, el, icon } from './util.js'
 import { onView, currentView, showView } from './hub.js'
+import { tabler } from './icons.js'
 import { openPopover, menuItem, menuHead } from './popover.js'
 import { activateTicketAiEmbedded, showTicketAiFull } from './ticket-ai.js'
 import { activateTicketsEmbedded, ticketSortColumns, ticketSort, setTicketSort } from './tickets-tool.js'
 
 const REVEAL = 'desktop-tool-reveal'
 
-const svg = (paths) => `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
-
 /* ---------------------------------------------------------------- icons */
 
-const TICKET_AI_ICON = svg('<path d="M7 2l1.3 3.6L12 7 8.3 8.3 7 12 5.7 8.3 2 7l3.7-1.4z"/><path d="M12.2 10.4l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/>')
-const TICKETS_TOOL_ICON = svg('<rect x="2" y="2.5" width="12" height="11" rx="1.8"/><path d="M2 6h12M2 9.6h12M5.8 6v7.5"/>')
+const TICKET_AI_ICON = tabler('sparkles', 14)
+const TICKETS_TOOL_ICON = tabler('table', 14)
 
-const EXPAND_ICON = svg('<path d="M9.5 2.5h4v4M13.5 2.5L9.2 6.8M6.5 13.5h-4v-4M2.5 13.5l4.3-4.3"/>')
-const CHATS_ICON = svg('<path d="M2.5 4h11M2.5 8h11M2.5 12h7"/>')
-const SORT_ICON = svg('<path d="M4.5 2.5v11M2.3 11.3l2.2 2.2 2.2-2.2M9.5 4h4.2M9.5 7.6h3.2M9.5 11.2h2"/>')
+const EXPAND_ICON = tabler('maximize', 14)
+const CHATS_ICON = tabler('message-circle', 14)
+const SORT_ICON = tabler('sort-descending', 14)
 
 /* ----------------------------------------------------------- werkzeuge */
 

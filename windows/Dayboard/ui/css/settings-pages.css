@@ -428,3 +428,36 @@
 .pipe-body > .auto-text { margin-top: 10px; }
 .pipe-body > .auto-ask { margin-top: 8px; }
 .pipe-body > .auto-ask-info { display: block; margin-top: 6px; }
+/* Parameter einer Pipeline (settings-params.js) */
+.pipe-params { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.pipe-params > .add-btn { align-self: flex-start; }
+.pipe-param { padding: 6px 8px; border-radius: 10px; background: color-mix(in srgb, var(--panel-3) 38%, transparent); }
+.param-head { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.param-icon { flex: 0 0 16px; color: var(--muted); }
+.param-label { flex: 0 0 190px; font-size: 12.5px; font-weight: 600; }
+.pipe-param input[type="text"], .param-gap { min-width: 0; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
+.pipe-param input[type="text"]:focus, .param-gap:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.param-head .param-value { flex: 1; }
+.param-head .param-name { flex: 0 0 190px; font-weight: 600; }
+.param-head .edit-btn { margin-left: auto; }
+.param-hint { font-size: 11.5px; line-height: 1.45; color: var(--faint); }
+.param-hint.below { margin: 3px 0 0 24px; }
+.param-hint.problem { color: var(--red); }
+.param-extra { display: flex; flex-direction: column; align-items: stretch; gap: 5px; margin: 6px 0 2px 24px; }
+.param-extra > .add-btn { align-self: flex-start; }
+.param-line { display: flex; align-items: center; gap: 10px; }
+.param-line .btn { flex: 0 0 auto; padding: 4px 11px; font-size: 12px; }
+.param-greeting { width: 180px; }
+.param-columns { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 260px); gap: 5px 10px; align-items: center; margin-top: 3px; }
+.param-columns[hidden] { display: none; }
+.param-columns .select.field { margin: 0; }
+.param-columns .select-btn { width: 100%; padding-top: 4px; padding-bottom: 4px; font-size: 12.5px; }
+.param-column { font-size: 12px; color: var(--muted); }
+.param-column.missing { color: var(--amber); }
+.param-gap { width: 64px; }
+.param-site { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr) 52px 24px; gap: 8px; align-items: center; }
+.param-site.head { font-size: 11px; color: var(--faint); }
+.pipe-step-where { flex: 0 0 auto; padding: 1px 8px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--faint); font: inherit; font-size: 11px; cursor: pointer; }
+.pipe-step-where:hover { border-color: var(--line); color: var(--muted); }
+.pipe-step-where.set { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pipe-step-auto { display: inline-flex; align-items: center; gap: 3px; }

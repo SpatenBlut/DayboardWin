@@ -384,6 +384,21 @@ button.tt-th:hover,
 .tt-onb-notes:empty { display: none; }
 .tt-onb-note { margin: 0; padding: 5px 10px; border-left: 3px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--panel-2) 70%, transparent); color: var(--muted); font-size: 12px; line-height: 1.45; }
 .tt-onb-note.warn { border-left-color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); color: var(--text); }
+.tt-onb-site { display: flex; align-items: center; gap: 7px; }
+.tt-onb-site svg { flex: 0 0 auto; }
+.tt-onb-site strong { color: var(--text); font-weight: 600; }
+.tt-onb-site .link-btn { margin-left: auto; flex: 0 0 auto; }
+/* Was in der Excel-Tabelle fehlt, und die Vorschau vor dem Eintragen */
+.tt-onb-table { margin: 0 8px 8px 38px; padding: 8px 11px; border-radius: 9px; background: color-mix(in srgb, var(--panel-2) 70%, transparent); font-size: 12px; }
+.tt-onb-table p { margin: 0 0 5px; color: var(--muted); }
+.tt-onb-table .tt-onb-problem { margin: 6px 0 0; color: var(--red); }
+.tt-onb-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; margin: 0; }
+.tt-onb-fields dt { color: var(--muted); }
+.tt-onb-fields dd { margin: 0; font-weight: 600; user-select: text; overflow-wrap: anywhere; }
+.tt-onb-fields dd.open { font-weight: 400; color: var(--amber); }
+.tt-onb-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.tt-onb-fill:empty { display: none; }
+.tt-onb-fill .btn { padding: 4px 11px; font-size: 12px; }
 .tt-onb-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 12px; margin-left: auto; }
 .tt-onb-chosen { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; user-select: text; }
 .tt-onb-phone { margin: 2px 8px 8px 38px; display: flex; flex-direction: column; gap: 6px; }

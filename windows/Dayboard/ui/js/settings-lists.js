@@ -27,7 +27,7 @@ export function renderStatusEditor (draft) {
       box.appendChild(row)
       return
     }
-    row.appendChild(textInput(s.label, t('Kürzel'), 'short', (v) => { s.label = v }))
+    row.appendChild(textInput(s.label, t('Kurzname'), 'short', (v) => { s.label = v }))
     row.appendChild(textInput(s.menu, t('Beschreibung im Menü'), 'grow', (v) => { s.menu = v }))
     if (ROLE_HINTS[s.role]) {
       const badge = el('span', 'role-badge', 'auto')

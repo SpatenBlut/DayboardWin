@@ -286,7 +286,7 @@ export default {
   'Erledigt – wartet nur noch aufs Schliessen in Jira': 'Done – only waiting to be closed in Jira',
   'Kein Status': 'No status',
   'Standard – Tickets ohne eigenen Status': 'Default – tickets without their own status',
-  'Kürzel': 'Short label',
+  'Kurzname': 'Short label',
   'Beschreibung im Menü': 'Description in the menu',
   'Status entfernen': 'Remove status',
   '{n} Ticket hat den Status „{status}“.\nEs behält seinen Kommentar und zeigt „?“, bis du einen anderen Status wählst.\n\nTrotzdem entfernen?': '{n} ticket has the status “{status}”.\nIt keeps its comment and shows “?” until you choose another status.\n\nRemove anyway?',

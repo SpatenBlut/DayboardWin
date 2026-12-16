@@ -11,6 +11,7 @@ import { state, ensureDefaults, saveConfig, markPipelines, saveTicketStatus, dat
 import { $, el, icon, clamp, validColor } from './util.js'
 import { hint, card, field, input, select, switchRow, addButton } from './settings-parts.js'
 import { renderStatusEditor } from './settings-lists.js'
+import { tabler } from './icons.js'
 import { buildPipelinePage, renderPipelineEditor, cleanPipelines } from './settings-pipelines.js'
 import { renderTabEditor, newTab, cleanTabs } from './settings-tabs.js'
 import { renderAppearance } from './settings-appearance.js'
@@ -34,21 +35,19 @@ export function refreshSteps (current = refreshMinutes()) {
   return REFRESH_STEPS.includes(current) ? REFRESH_STEPS : [...REFRESH_STEPS, current].sort((a, b) => a - b)
 }
 
-const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
-
 // group: Überschrift in der Seitenleiste – erst der HUB, dann je Werkzeug.
 const PAGES = [
-  { id: 'appearance', group: 'HUB', label: t('Darstellung'), desc: t('Farben und Stil der Oberfläche – wirkt sofort.'), icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 0 0 12.4z" fill="currentColor" stroke="none"/>') },
-  { id: 'connections', group: 'HUB', label: t('Verbindungen'), desc: t('Zugänge und Tokens für Jira, Confluence, Claude und Websuche.'), icon: svg('<rect x="2.6" y="7" width="10.8" height="7" rx="1.8"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/><circle cx="8" cy="10.5" r=".9" fill="currentColor" stroke="none"/>') },
-  { id: 'sync', group: 'HUB', label: t('Aktualisierung'), desc: t('Wie oft der HUB Tickets, Termine und Benachrichtigungen neu holt.'), icon: svg('<path d="M13.4 6.4A5.6 5.6 0 0 0 3.2 5.1"/><path d="M2.6 2.4v3h3"/><path d="M2.6 9.6a5.6 5.6 0 0 0 10.2 1.3"/><path d="M13.4 13.6v-3h-3"/>') },
-  { id: 'ai', group: 'HUB', label: t('KI'), desc: t('Welches Modell antwortet, wie es läuft und mit welchen Anweisungen. Zugänge stehen unter Verbindungen.'), icon: svg('<path d="M8 1.8l1.5 4.7L14.2 8l-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z"/>') },
-  { id: 'endpoints', group: 'HUB', label: t('KI-Endpunkte'), desc: t('Was AI Chat und Automationen im HUB dürfen – einzeln ausschalten oder eigene Endpunkte hinzufügen.'), icon: svg('<path d="M5.5 4.2L2 8l3.5 3.8M10.5 4.2L14 8l-3.5 3.8"/><path d="M9 2.8L7 13.2"/>') },
-  { id: 'system', group: 'HUB', label: 'System', desc: t('Dein Name, Start mit Windows, Updates und wie Tickets geöffnet werden.'), icon: svg('<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.8"/><path d="M5.6 13.8h4.8M8 11v2.8"/>') },
-  { id: 'info', group: 'HUB', label: 'Info', desc: t('Version, Updates und wo deine Daten liegen.'), icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
-  { id: 'status', group: t('Tickets & Kalender'), label: t('Ticket-Status'), desc: t('Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.'), icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
-  { id: 'pipeline', group: t('Tickets & Kalender'), label: 'Pipeline', desc: t('Eigene Ticket-Pipelines: feste Schritte statt Notizen für eine Art Ticket.'), icon: svg('<circle cx="3.2" cy="4" r="1.6"/><circle cx="3.2" cy="12" r="1.6"/><path d="M3.2 5.6v4.8"/><path d="M6.6 4h7M6.6 8h5M6.6 12h7"/>') },
-  { id: 'jira', group: t('Tickets & Kalender'), label: 'Tickets', desc: t('Welche Jira-Tickets der HUB als deine Queue zeigt, und deine eigenen Reiter.'), icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
-  { id: 'calendar', group: t('Tickets & Kalender'), label: t('Kalender'), desc: t('Woher die Meetings kommen und welche Tage angezeigt werden.'), icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') }
+  { id: 'appearance', group: 'HUB', label: t('Darstellung'), desc: t('Farben und Stil der Oberfläche – wirkt sofort.'), icon: tabler('palette') },
+  { id: 'connections', group: 'HUB', label: t('Verbindungen'), desc: t('Zugänge und Tokens für Jira, Confluence, Claude und Websuche.'), icon: tabler('plug-connected') },
+  { id: 'sync', group: 'HUB', label: t('Aktualisierung'), desc: t('Wie oft der HUB Tickets, Termine und Benachrichtigungen neu holt.'), icon: tabler('refresh') },
+  { id: 'ai', group: 'HUB', label: t('KI'), desc: t('Welches Modell antwortet, wie es läuft und mit welchen Anweisungen. Zugänge stehen unter Verbindungen.'), icon: tabler('sparkles') },
+  { id: 'endpoints', group: 'HUB', label: t('KI-Endpunkte'), desc: t('Was AI Chat und Automationen im HUB dürfen – einzeln ausschalten oder eigene Endpunkte hinzufügen.'), icon: tabler('code') },
+  { id: 'system', group: 'HUB', label: 'System', desc: t('Dein Name, Start mit Windows, Updates und wie Tickets geöffnet werden.'), icon: tabler('device-desktop') },
+  { id: 'info', group: 'HUB', label: 'Info', desc: t('Version, Updates und wo deine Daten liegen.'), icon: tabler('info-circle') },
+  { id: 'status', group: t('Tickets & Kalender'), label: t('Ticket-Status'), desc: t('Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.'), icon: tabler('tag') },
+  { id: 'pipeline', group: t('Tickets & Kalender'), label: 'Pipeline', desc: t('Eigene Ticket-Pipelines: feste Schritte statt Notizen für eine Art Ticket.'), icon: tabler('list-check') },
+  { id: 'jira', group: t('Tickets & Kalender'), label: 'Tickets', desc: t('Welche Jira-Tickets der HUB als deine Queue zeigt, und deine eigenen Reiter.'), icon: tabler('ticket') },
+  { id: 'calendar', group: t('Tickets & Kalender'), label: t('Kalender'), desc: t('Woher die Meetings kommen und welche Tage angezeigt werden.'), icon: tabler('calendar') }
 ]
 
 let statusDraft = []

@@ -2,13 +2,14 @@
 // entfernen, hinzufügen und in der Grösse ändern. Hier liegen die Knöpfe auf den
 // Kacheln und das Ziehen; ein- und ausschalten tut hub.js.
 
+import { tabler } from './icons.js'
 import { el, icon } from './util.js'
 import { t } from './i18n.js'
 import { openPopover, closePopover, isPopoverOpen, menuItem, menuHead } from './popover.js'
 import { SIZES, fieldOn, setField, changeTile } from './hub-layout.js'
 
 const CLOSE_ICON = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
-const TUNE_ICON = '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4.5h6M12 4.5h1.5M2.5 11.5H4M7.5 11.5h6"/><circle cx="10.2" cy="4.5" r="1.7"/><circle cx="5.8" cy="11.5" r="1.7"/></svg>'
+const TUNE_ICON = tabler('adjustments-horizontal', 13)
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 let lastPress = 0

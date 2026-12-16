@@ -48,10 +48,27 @@ internal static class TicketsModule
                 // Eintritte: Konto, Rufnummer, Passwort und Home-Freigabe nachsehen – nur lesend (Core/Onboarding.cs).
                 case "tickets.onboardingCheck":
                 {
-                    var check = await Onboarding.Check(Bridge.ArgArray(args, 0).Select(a => a.Str()), Arg(1));
+                    var check = await Onboarding.Check(Bridge.ArgArray(args, 0).Select(a => a.Str()), Bridge.ArgObject(args, 1));
                     check["ok"] = true;
                     return check;
                 }
+                // Excel-Tabelle der Eintritte: lesen (Kopie), Vorschau (Kopie) und – nach dem Klick – Lücken einer Zeile füllen.
+                case "tickets.onboardingTable":
+                {
+                    var table = await OnboardingTable.Read();
+                    table["ok"] = true;
+                    return table;
+                }
+                case "tickets.onboardingTableColumns":
+                {
+                    var columns = await OnboardingTable.Columns(Bridge.ArgObject(args, 0));
+                    columns["ok"] = true;
+                    return columns;
+                }
+                case "tickets.onboardingTablePreview":
+                    return new JsonObject { ["ok"] = true, ["plan"] = await OnboardingTableWriter.Preview(Bridge.ArgObject(args, 0)) };
+                case "tickets.onboardingTableWrite":
+                    return new JsonObject { ["ok"] = true, ["plan"] = await OnboardingTableWriter.Write(Bridge.ArgObject(args, 0), Bridge.ArgObject(args, 1)) };
                 case "tickets.phoneCheck":
                 {
                     var check = await Onboarding.PhoneNumbers(Bridge.ArgArray(args, 0).Select(n => n.Str()));

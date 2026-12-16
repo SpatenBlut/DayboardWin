@@ -80,7 +80,12 @@ export const api = {
   testCalendar: (source, url) => call('calendar.test', source, url),
   ticketsList: (mode, query, keys) => call('tickets.list', mode, query || '', keys || []),
   // Eintritte (Core/Onboarding.cs), beides nur lesend: Stand der Konten im AD samt Home-Freigabe, und wem Nummern gehören.
-  onboardingCheck: (accounts, server) => call('tickets.onboardingCheck', accounts, server || ''),
+  onboardingCheck: (accounts, what) => call('tickets.onboardingCheck', accounts, what),
+  // Excel-Tabelle der Eintritte: lesen und Vorschau an einer Kopie; schreiben nur das Bestätigte, nur in leere Zellen (Core/OnboardingTableWriter.cs).
+  onboardingTable: () => call('tickets.onboardingTable'),
+  onboardingTableColumns: (param) => call('tickets.onboardingTableColumns', param),
+  onboardingTablePreview: (person) => call('tickets.onboardingTablePreview', person),
+  onboardingTableWrite: (person, plan) => call('tickets.onboardingTableWrite', person, plan),
   phoneCheck: (numbers) => call('tickets.phoneCheck', numbers),
   ticketDetail: (key) => call('tickets.detail', key),
   ticketApprovals: (keys) => call('tickets.approvals', keys),

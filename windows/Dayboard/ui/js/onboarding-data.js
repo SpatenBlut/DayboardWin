@@ -1,6 +1,6 @@
 // Eintritte, der rechnende Teil (ohne Oberfläche und ohne Host): Angaben aus dem Ticket lesen,
-// nach Monat gruppieren, aus dem Stand im AD die erledigten Schritte ableiten und die Texte
-// für Excel bauen. Anzeige: ticket-onboarding.js.
+// nach Monat gruppieren und aus dem Stand im AD die erledigten Schritte ableiten. Die Excel-Tabelle:
+// onboarding-table.js, Anzeige: ticket-onboarding.js.
 //
 // Das AD wird nur gelesen. Hier entstehen auch keine Befehle, die dort etwas ändern würden – die
 // Sperre „AdNurLesen“ in Dayboard.csproj bricht sonst den Build ab.
@@ -20,7 +20,8 @@ const LABELS = {
   account: /^(k(ü|ue)rzel|.*\baccount\s*name)$/i,
   manager: /^(vg|vorgesetzte[rn]?|manager)$/i,
   role: /^(rolle|funktion|position|job\s*title)$/i,
-  org: /^(organisation|abteilung|standort|department)$/i,
+  org: /^(organisation|abteilung|department)$/i,
+  site: /^(standort|arbeitsort|location|office)$/i,
   device: /^(ger(ä|ae)t|laptop|notebook(\s*type)?)$/i
 }
 
@@ -57,12 +58,12 @@ const cleanAccount = (text) => {
 }
 
 /**
- * { first, last, name, start, account, manager, role, org, device } aus Formular, Beschreibung und
+ * { first, last, name, start, account, manager, role, org, site, device } aus Formular, Beschreibung und
  * Titel; Fehlendes ist ''. Nennen Titel und Formular verschiedene Daten, gilt der Titel (den sieht
  * jeder), und das andere steht in otherStart.
  */
 export function parseOnboarding (issue) {
-  const info = { first: '', last: '', start: '', otherStart: '', account: '', manager: '', role: '', org: '', device: '' }
+  const info = { first: '', last: '', start: '', otherStart: '', account: '', manager: '', role: '', org: '', site: '', device: '' }
   const take = (label, value) => {
     const id = Object.keys(LABELS).find((k) => LABELS[k].test(tidy(label)))
     if (id && !info[id]) info[id] = tidy(value)
@@ -152,6 +153,9 @@ export function samePerson (info, account) {
   return shares(ticket, last) && (!first.length || shares(ticket, first))
 }
 
+/** Wie samePerson, aber ein gemeinsamer Teil genügt – für Zeilen, in denen Vor- oder Nachname vertippt ist. */
+export const personMatches = (info, account) => shares(nameParts(info.name), [...nameParts(account.first), ...nameParts(account.last)])
+
 const PHONE = /\+?\(?\d[\d\s()/.'’-]{6,}\d/
 
 /** „0041 44 …“ und „+41 (44) …“ als „+4144…“. '' wenn die Landesvorwahl fehlt oder es keine Nummer ist. */
@@ -194,6 +198,8 @@ export function detectOnboarding (info, check) {
   }
   if (check?.adError) warn(t('Active Directory nicht erreichbar: {error}', { error: check.adError }))
   if (check?.homeError) warn(t('Home-Freigabe nicht geprüft: {error}', { error: check.homeError }))
+  const homeDone = () => { if (account?.home) found.home = { why: t('Freigabe {share} gibt es', { share: `\\\\${check.server}\\${info.account}$` }) } }
+  if (check?.ad === false) homeDone() // ohne Parameter „Active Directory“: nur die Freigabe
   if (!account || account.found == null) return result
   if (!account.found) {
     warn(t('Konto „{account}“ gibt es im AD noch nicht.', { account: info.account }))
@@ -226,17 +232,6 @@ export function detectOnboarding (info, check) {
   if (set - Date.parse(account.created || '') > RESET_AFTER_MS) found.password = { why: t('Passwort im AD nach dem Anlegen neu gesetzt'), at: account.passwordSet }
   else if (account.mustChange) warn(t('„Benutzer muss Kennwort bei der nächsten Anmeldung ändern“ ist noch angehakt.'))
 
-  if (account.home) found.home = { why: t('Freigabe {share} gibt es', { share: `\\\\${check.server}\\${info.account}$` }) }
+  homeDone()
   return result
 }
-
-/* --------------------------------------------------------- excel-zeile */
-
-/** Eine Zelle: ohne Tabulator und Umbruch. Beginnt sie mit = + - @ oder ", rechnet Excel damit oder liest sie falsch – der Text stammt aus dem Ticket, also entschärfen. */
-const cell = (value) => {
-  const text = String(value || '').replace(/[\s\p{Cc}]+/gu, ' ').trim()
-  return /^[=+\-@"]/.test(text) ? `'${text}` : text
-}
-
-/** Zeile für die Excel-Tabelle, Spalten wie in der Anleitung: Vorname, Nachname, Start, Kürzel, VG, Rolle, Organisation, Gerät. */
-export const excelRow = (info) => [info.first || info.name, info.last, fmtStart(info.start), info.account.toUpperCase(), info.manager, info.role, info.org, info.device].map(cell).join('\t')

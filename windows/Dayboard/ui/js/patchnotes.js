@@ -8,6 +8,18 @@ import { t, language, locale } from './i18n.js'
 
 const PATCHNOTES = [
   {
+    version: '3.18.0',
+    date: '16.12.2026',
+    items: [
+      ['Pipelines haben Parameter', 'Unter Einstellungen → Pipeline gibst du einer Pipeline Parameter und nimmst sie wieder weg: Excel-Tabelle, Standorte, Fileserver, wer Geräte bestellt, oder eigene mit Name und Wert für deine Automationen. Ohne Parameter ist die Funktion dahinter aus. Was bisher eingetragen war, ist übernommen.'],
+      ['Eintritte: was fehlt in der Tabelle?', 'Beim Schritt „In Excel-Tabelle eingetragen“ steht, ob die Person schon drin ist und welche Angaben noch fehlen. Ist die Zeile vollständig, hakt der HUB den Schritt ab. Auch anders geschriebene Namen und abweichende Daten meldet er. Was du selbst abhakst, gilt immer.'],
+      ['Lücken füllen', 'Auf Wunsch trägt der HUB die fehlenden Angaben ein. Zuerst siehst du, welche Zelle welchen Wert bekommt, geschrieben wird erst nach deinem Klick. Das Skript füllt nur leere Zellen; überschreiben, verschieben oder löschen kann es nichts. Spalten mit Passwörtern liest es nie.'],
+      ['Standort von selbst', 'Den Standort nimmt der HUB aus dem Ticket oder von den Vorgesetzten im AD; ändern kannst du ihn mit einem Klick. Schritte lassen sich auf Standorte mit oder ohne Arbeit vor Ort beschränken.'],
+      ['Vorlagen für Pipelines', '„Pipeline hinzufügen“ bietet neben einer leeren auch die Vorlagen „Eintritte“ und „Notebook-Anträge“.'],
+      ['Neue Symbole', 'Die selbst gezeichneten Symbole sind durch ein einheitliches Paket ersetzt (Tabler Icons). Das Zahnrad sieht jetzt auch aus wie eines.']
+    ]
+  },
+  {
     version: '3.17.1',
     date: '16.12.2026',
     items: [

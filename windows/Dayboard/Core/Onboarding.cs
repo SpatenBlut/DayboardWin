@@ -25,30 +25,39 @@ internal static partial class Onboarding
 
     /// <summary>
     /// Stand der Konten: { accounts: { kürzel: { found, name, first, last, enabled, created, passwordSet,
-    /// mustChange, phone, others, home } }, adError, homeError, server }. AD und Fileserver sind
-    /// unabhängig: Fällt eines aus, kommt das andere trotzdem. home ist null, wenn es nicht zu prüfen war.
+    /// mustChange, phone, others, home } }, managers: { name: { first, last, sites } }, adError, homeError,
+    /// server }. what sagt, was zu prüfen ist (aus den Parametern der Pipeline): { ad, homes, server, managers:
+    /// [namen wie im Ticket], sites: [{ name, group }] } – server leer = der meines Home-Laufwerks, group die
+    /// AD-Gruppe eines Standorts. AD und Fileserver sind unabhängig: Fällt eines aus, kommt das andere trotzdem.
+    /// home ist null, wenn es nicht zu prüfen war.
     /// </summary>
-    public static async Task<JsonObject> Check(IEnumerable<string> accounts, string server)
+    public static async Task<JsonObject> Check(IEnumerable<string> accounts, JsonObject what)
     {
+        var (ad, home) = (what.Bool(false, "ad"), what.Bool(false, "homes"));
         var wanted = accounts.Select(a => a.Trim().ToLowerInvariant()).Where(IsAccount).Distinct().Take(200).ToList();
-        var homes = server.Trim().TrimStart('\\');
-        if (homes.Length == 0) homes = OwnHomeServer();
+        var homes = what.Str("server").Trim().TrimStart('\\');
+        if (home && homes.Length == 0) homes = OwnHomeServer();
 
-        var directory = Guard(() => ReadAccounts(wanted));
-        var shares = Guard(() => ReadShares(homes, wanted));
+        var names = (what["managers"] as JsonArray ?? []).Select(m => m.Str().Trim()).Where(m => m.Length is > 2 and < 80).Distinct().Take(100).ToList();
+        var sites = (what["sites"] as JsonArray ?? []).Select(s => (Name: s.Str("name").Trim(), Group: s.Str("group").Trim())).Where(s => s.Name.Length > 0 && s.Group.Length > 0).ToList();
+        var directory = Guard(() => ad ? ReadAccounts(wanted) : []);
+        var bosses = Guard(() => ad ? ReadManagers(names, sites) : []);
+        var shares = Guard(() => home ? ReadShares(homes, wanted) : []);
         var (users, adError) = await directory;
         var (found, homeError) = await shares;
+        var (people, _) = await bosses; // scheitert es, steht der Grund schon in adError
 
         var result = new JsonObject();
         foreach (var account in wanted)
         {
-            var entry = users?.GetValueOrDefault(account) ?? new JsonObject { ["found"] = users is null ? null : false };
+            var entry = users?.GetValueOrDefault(account) ?? new JsonObject { ["found"] = users is null || !ad ? null : false };
             entry["home"] = found is not null && found.TryGetValue(account, out var exists) ? exists : null;
             result[account] = entry;
         }
         return new JsonObject
         {
             ["accounts"] = result,
+            ["managers"] = people ?? new JsonObject(),
             ["adError"] = adError,
             ["homeError"] = homeError,
             ["server"] = homes
@@ -110,6 +119,45 @@ internal static partial class Onboarding
             };
         }
         return users;
+    }
+
+    /// <summary>Name einer Gruppe aus ihrer vollen Adresse: „CN=firma-Bern,OU=…“ → „firma-Bern“.</summary>
+    [GeneratedRegex(@"^CN=((?:\\.|[^,\\])+)", RegexOptions.IgnoreCase)]
+    private static partial Regex CommonName();
+
+    private static string GroupName(string address) => CommonName().Match(address).Groups[1].Value.Replace("\\", "");
+
+    private static string Escape(string text) => string.Concat(text.Select(c => c is '*' or '(' or ')' or '\\' or '/' or '\0' ? $"\\{(int)c:x2}" : c.ToString()));
+
+    /// <summary>Vorgesetzte nach Namen: Im Ticket steht „Vorname Nachname“ oder „Nachname Vorname“, im AD das zweite.</summary>
+    private static JsonObject ReadManagers(IReadOnlyList<string> names, List<(string Name, string Group)> sites)
+    {
+        var result = new JsonObject();
+        if (names.Count == 0) return result;
+        // Alle Drehungen der Wörter: „Jan van Berg“ → „van Berg Jan“, „Berg Jan van“.
+        static IEnumerable<string> Turns(string name)
+        {
+            var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return Enumerable.Range(0, words.Length).Select(i => string.Join(' ', words[i..].Concat(words[..i])));
+        }
+        var filter = $"(&(objectCategory=person)(objectClass=user)(|{string.Concat(names.SelectMany(Turns).Distinct().Select(n => $"(displayName={Escape(n)})"))}))";
+        using var searcher = Searcher(filter, "displayName", "givenName", "sn", "memberOf");
+        using var hits = searcher.FindAll();
+        var people = hits.Cast<SearchResult>().Select(h => h.Properties).ToList();
+        foreach (var name in names)
+        {
+            var turns = Turns(name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var match = people.Where(p => turns.Contains(Text(p, "displayName"))).ToList();
+            if (match.Count != 1) continue; // nicht gefunden oder nicht eindeutig: lieber keine Angabe
+            var groups = match[0]["memberOf"].Cast<object>().Select(g => GroupName(g.ToString() ?? "")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            result[name] = new JsonObject
+            {
+                ["first"] = Text(match[0], "givenName"),
+                ["last"] = Text(match[0], "sn"),
+                ["sites"] = sites.Where(s => groups.Contains(s.Group)).Select(s => s.Name).Distinct().ToJsonArray()
+            };
+        }
+        return result;
     }
 
     private static string Digits(string text) => new(text.Where(char.IsAsciiDigit).ToArray());

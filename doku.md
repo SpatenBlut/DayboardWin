@@ -125,11 +125,18 @@ windows/
       ConfigService.cs   config.json mit Standardwerten, JSON-Helfer
       JiraClient.cs      Jira-REST (Service-Desk-Queue oder JQL)
       Notifications.cs   neue Tickets / neue Kommentare erkennen
+      Onboarding.cs      Eintritte: AD und Home-Freigabe lesen (nur lesend)
+      ExcelSession.cs    eigene, unsichtbare Excel-Instanz für einen kurzen Vorgang
+      OnboardingTable.cs  Excel-Tabelle der Eintritte lesen (schreibgeschützte Kopie)
+      OnboardingTableWriter.cs  festes Skript: leere Zellen einer Zeile füllen
       Calendar.cs        Zeitraum, Outlook-COM, ICS-Abruf
       IcsParser.cs       eigener ICS-Parser
       SystemServices.cs  Autostart, Browser öffnen, Symbol-Cache der Shell auffrischen
       Updater.cs         Velopack-Updates aus GitHub
     ui/                  Oberfläche (HTML/CSS/JS, ES-Module, kein Build-Schritt)
+  icons/
+    tabler/              Icon-Paket Tabler Icons (MIT-Lizenz, ganzes Paket, wird nicht ausgeliefert)
+    use.mjs              kopiert die benutzten Icons nach ui/js/icons.js
   release.ps1            bauen, verpacken, auf GitHub veröffentlichen
   Neues Release.cmd      Doppelklick-Wrapper für release.ps1 -Upload
 ```
@@ -310,8 +317,37 @@ Nach jedem Jira-Abruf werden die Benachrichtigungen aktualisiert.
 - **Nur lesend.** Es gibt keine Funktion, die im AD oder auf dem Server etwas ändert. Kürzel werden
   vorher auf ein festes Muster geprüft, weil der Text aus dem Ticket stammt.
 - **Build-Sperre:** Das MSBuild-Ziel `AdNurLesen` in `Dayboard.csproj` bricht jeden Build ab, wenn
-  C#- oder UI-Code etwas enthält, das ins AD, auf Fileserver-Freigaben oder in die Excel-Tabelle
-  schreiben könnte. Pläne dafür stehen in [Ideas/ToolIdeas.cs](windows/Dayboard/Ideas/ToolIdeas.cs) (`OnboardingInAd`).
+  C#- oder UI-Code etwas enthält, das ins AD oder auf Fileserver-Freigaben schreiben könnte. Excel
+  ist nur in `ExcelSession.cs`, `OnboardingTable.cs` und `OnboardingTableWriter.cs` erlaubt (Muster
+  `ExcelPattern`), und auch dort darf nichts stehen, was löschen, überschreiben oder verschieben
+  könnte (`ExcelDeletePattern`: `.Delete`, `.Clear*`, `.Insert`, `.Cut`, `.Copy`, `.Paste*`, `.Sort`,
+  `.SaveAs*`, `.Formula*` …). Pläne für Schreiben ins AD stehen in
+  [Ideas/ToolIdeas.cs](windows/Dayboard/Ideas/ToolIdeas.cs) (`OnboardingInAd`).
+
+#### Excel-Tabelle der Eintritte
+
+Der Parameter „Excel-Tabelle“ der Pipeline (Link oder Pfad, Spalten, Abstand) schaltet alles ein; ohne ihn ist
+nichts davon da.
+
+- **ExcelSession** ([ExcelSession.cs](windows/Dayboard/Core/ExcelSession.cs)): eine eigene, unsichtbare
+  Excel-Instanz je Vorgang (`ExcelSession.Run`), auf einem eigenen **STA-Thread**, einer nach dem anderen,
+  mit Zeitlimit (75 s; danach wird nur der selbst gestartete Prozess beendet, gespeichert wird nichts).
+  Makros laufen nie (`AutomationSecurity`), offene Excel-Fenster des Benutzers bleiben unberührt. Die
+  Anmeldung bei SharePoint bringt das installierte Excel mit, der HUB sieht kein Passwort. SharePoint weist
+  einzelne Abrufe kurz ab (etwa jeden fünften bis achten); das Öffnen wird darum bis zu dreimal versucht.
+- **Lesen** ([OnboardingTable.cs](windows/Dayboard/Core/OnboardingTable.cs)): lädt immer eine
+  **schreibgeschützte Kopie**. Findet Blatt, Kopfzeile und Spalten an den Überschriften (`Fields`: bekannte
+  Namen je Angabe; von Hand zugeordnete aus dem Parameter gehen vor, `-` = gibt es nicht). Fehlen Pflichtspalten
+  (Eintrittsdatum, Vor- und Nachname, Kürzel), gibt es einen Fehler. Überschriften, die nach Passwort
+  klingen (`Secret`), lassen sich nicht zuordnen und werden nie gelesen. Zurück gehen nur Zeilen der letzten
+  400 Tage.
+- **Schreiben** ([OnboardingTableWriter.cs](windows/Dayboard/Core/OnboardingTableWriter.cs)): ein festes Skript,
+  keine KI. Es füllt nur **leere Zellen bekannter Spalten** in einer vorhandenen Zeile oder in einer neuen Zeile
+  am Ende des Monatsabschnitts; es fügt nie ein, löscht, verschiebt, sortiert oder überschreibt etwas.
+  Ablauf: `Preview` rechnet an einer Kopie, welche Zelle welchen Wert bekäme. Nach dem Klick rechnet `Write` am
+  **Original** neu; kommt nicht genau dasselbe heraus, Abbruch. Danach schreiben, alles nachlesen und mit dem
+  Plan vergleichen; stimmt etwas nicht, wird ohne Speichern geschlossen. Unklares (mehrere Zeilen, unbekannter
+  Standort, anderes Kürzel für dieselbe Person) bleibt leer und wird dem Menschen gemeldet.
 
 #### Calendar und Outlook ([Calendar.cs](windows/Dayboard/Core/Calendar.cs))
 
@@ -396,8 +432,13 @@ ui/
     tickets-tool.js   Werkzeug „Tickets“: Liste, Detail, Kommentare, Ansicht „Eintritte“
     ticket-tabs.js    Reiter oben im Werkzeug: feste (Queue, Eintritte, Alle offenen) und eigene (config.json „ticketTabs“)
     settings-tabs.js  Einstellungen → Tickets: eigene Reiter anlegen, testen, sortieren
-    onboarding-data.js  Eintritte ohne Oberfläche: Angaben aus dem Ticket, Monatsgruppen, Excel-Zeile, Abgleich mit dem AD-Stand
-    ticket-onboarding.js  Eintritte: „Automatisch prüfen“, Helfer an den Schritten, Freie-Nummer-Suche
+    onboarding-data.js  Eintritte ohne Oberfläche: Angaben aus dem Ticket, Monatsgruppen, Abgleich mit dem AD-Stand
+    onboarding-table.js  Eintritte und Excel-Tabelle, nur Logik: Standort, was in der Tabelle fehlt, Warnungen
+    ticket-onboarding.js  Eintritte: „Automatisch prüfen“, Tabelle prüfen und Lücken füllen, Freie-Nummer-Suche
+    order-mail.js     Knopf „Bestell-Mail“ (Entwurf im Mailprogramm), Empfänger aus dem Parameter „Wer Geräte bestellt“
+    pipeline-params.js  Parameter einer Pipeline: Typen (PARAM_TYPES), Zugriff, cleanParams, migrateParams
+    settings-params.js  Einstellungen → Pipeline: Parameter bearbeiten (Spalten zuordnen, Standorte)
+    icons.js          erzeugt von windows/icons/use.mjs, nicht von Hand ändern
     ticket-notes.js   Notizen-Abschnitt im Ticket
     ticket-status-menu.js  Status-Menü mit „Meine Notiz“
     ticket-auto-status.js  Status automatisch aus Jira-Kommentaren; räumt erledigte Tickets ab (clearResolved)
@@ -472,6 +513,10 @@ Titelleiste („… NICHT gespeichert“).
   Refresh-Timer neu gestartet und alles neu geladen; geänderte Stati
   erscheinen sofort, ohne auf Jira zu warten.
   Die Seite *Info* zeigt Version, „Nach Updates suchen“ und den Datenordner.
+- **Icons** ([icons.js](windows/Dayboard/ui/js/icons.js)): `tabler(name, size)` liefert ein SVG. Die Datei wird
+  von `windows/icons/use.mjs` erzeugt, nicht von Hand. Das ganze Paket Tabler Icons (MIT-Lizenz) liegt in
+  `windows/icons/tabler` und wird nicht ausgeliefert. Neues Icon: Name in `USED` in `use.mjs` eintragen,
+  dann `node windows/icons/use.mjs`.
 - **popover.js**: höchstens ein Popover gleichzeitig; positioniert sich unter
   dem Anker oder am Mauspunkt und klappt am Fensterrand um; schliesst bei
   Klick daneben oder `Esc`; `onClose`-Callback.
@@ -511,14 +556,52 @@ Titelleiste („… NICHT gespeichert“).
   schon gestartet sind, kommen danach, Tickets ohne Datum ganz zuletzt. Nennen Titel und Antrag
   verschiedene Daten, gilt der Titel, und die Prüfung warnt. Angezeigt werden Vorgesetzte,
   Gerät, Kontoname, Startdatum und der Stand der Checkliste.
+- **Standort** (`siteOf` in [onboarding-table.js](windows/Dayboard/ui/js/onboarding-table.js)): Es zählt der
+  Reihe nach: von Hand gewählt (`onboardingSite`), schon in der Tabelle, im Ticket genannt, Standort der
+  Vorgesetzten im AD. Was sich nicht eindeutig ergibt, bleibt offen („Standort unklar“, Knopf „Wählen“). Ist
+  der Standort „nur remote“, fallen Schritte mit `where: 'onsite'` weg und die mit `'remote'` kommen dazu
+  (`forSite` in `state.js`).
+- **Tabelle prüfen:** Beim Schritt „In Excel-Tabelle eingetragen“ zeigt der HUB, ob die Person in der Tabelle
+  steht und welche Angaben fehlen (mit Grund, z. B. „steht nicht im Ticket“). Eine vollständige Zeile hakt
+  den Schritt ab; abweichende Daten oder anders geschriebene Namen kommen als Warnung. „Lücken füllen“ /
+  „Neue Zeile eintragen“ zeigt zuerst die Vorschau, geschrieben wird erst nach „Eintragen“ (siehe
+  „Excel-Tabelle der Eintritte“).
+- **Bestell-Mail** ([order-mail.js](windows/Dayboard/ui/js/order-mail.js)): öffnet nur einen Entwurf im
+  Mailprogramm; Empfänger ist die Person aus dem Parameter „Wer Geräte bestellt“ (`order`).
 - **„✦ Automatisch prüfen“** ([ticket-onboarding.js](windows/Dayboard/ui/js/ticket-onboarding.js))
   läuft von selbst, wenn der Reiter oder das Ticket geöffnet wird, höchstens alle 10 Minuten je
   Ticket. Erledigtes hakt es ab; was von Hand gesetzt ist, bleibt unverändert. Gehört der Kontoname
   im AD einer anderen Person, warnt es und hakt nichts ab. Die Prüfung ändert nichts.
-- Helfer an den Schritten: Excel-Zeile kopieren und Tabelle öffnen, „Freie Nummer suchen“
-  (eingefügte Nummern gegen das AD), „Nummer kopieren“ für die gewählte Rufnummer. Eintragen im AD
-  macht man selbst; der HUB ändert dort nichts. Passwort und Rollen bleiben ohnehin von Hand.
-  Einstellungen → Pipeline → Eintritt: `tableUrl`, `homeServer`.
+- Helfer an den Schritten: „Freie Nummer suchen“ (eingefügte Nummern gegen das AD), „Nummer kopieren“
+  für die gewählte Rufnummer. Eintragen im AD macht man selbst; der HUB ändert dort nichts. Passwort und
+  Rollen bleiben ohnehin von Hand. Was der HUB prüft, hängt an den Parametern der Pipeline
+  (Einstellungen → Pipeline, siehe „Pipeline-Parameter“): `table`, `ad`, `homeServer`, `sites`, `order`.
+
+### Pipeline-Parameter
+
+Was der HUB über die eigene Firma wissen muss, steht nicht im Code, sondern in `config.pipelines[].params`:
+Jede Pipeline hat eine Liste von Parametern `{ id, type, … }`. **Fehlt ein Parameter, ist die Funktion
+dahinter aus** (ohne `table` keine Excel-Prüfung, ohne `ad` kein AD, ohne `order` kein Bestell-Knopf).
+Definiert in [pipeline-params.js](windows/Dayboard/ui/js/pipeline-params.js) (`PARAM_TYPES`), bearbeitet in
+[settings-params.js](windows/Dayboard/ui/js/settings-params.js).
+
+| type | Felder | Wirkung |
+| --- | --- | --- |
+| `table` | `value` (Link oder Pfad), `columns` (Angabe → Überschrift), `gap` (leere Zeilen zwischen zwei Monaten, 0–20, Standard 2) | Excel-Tabelle der Eintritte |
+| `ad` | – | Active Directory lesen (Konto, Rufnummer, Passwort-Datum, Vorgesetzte) |
+| `homeServer` | `value` (leer = Server des eigenen Home-Laufwerks) | Fileserver für die Home-Freigabe |
+| `sites` | `rows`: `[{ name, group, remote }]` | Standorte; `group` = Gruppe im AD, `remote` = dort nichts vor Ort |
+| `order` | `value` (Name wie in Jira oder Mail-Adresse), `greeting` | wer Geräte bestellt: Empfänger der Bestell-Mail, seine Kommentare zählen als „bestellt“ und „angekommen“ |
+| `custom` | `label`, `value` | eigener Parameter; in Automationen als `pipeline.params['Name']` |
+
+`cleanParams` räumt vor dem Speichern auf (Leerzeichen, leere Zeilen; ein eigener Parameter ohne Namen fällt weg).
+Welche Typen eine Pipeline anbietet, bestimmt `kinds` (`onboarding`, `notebook`). `migrateParams` (beim Start in
+`main.js`) stellt alte Konfigurationen einmal um: `tableUrl`, `homeServer`, `onboardingTableUrl` und die Person für
+Bestellungen aus dem Schritt „Bei … bestellt“ werden zu Parametern.
+
+Schritte können `where` haben: `'onsite'` (nur bei Arbeit vor Ort) oder `'remote'` (nur an Standorten ohne). Vorlagen
+unter „Pipeline hinzufügen“ stehen in `PIPELINE_TEMPLATES` ([state.js](windows/Dayboard/ui/js/state.js)): Eintritte und
+Notebook-Anträge, mit angelegten, aber leeren Parametern.
 
 ### Sprache der Oberfläche (Deutsch / Englisch)
 
@@ -703,6 +786,10 @@ alles, was fehlt oder für den Client aus ist. Clients: `ticket` (AI Chat) und `
 | `ai.prompts` / `ai.promptSet` | – / id, Text (leer = Standard) | `{ ok, prompts }` – Standard-Prompts und eigene Fassungen aus `ai.json` |
 | `tickets.resolved` | Schlüssel | `{ ok, keys }` – welche davon in Jira erledigt sind; so räumt `ticket-auto-status.js` Status, Notizen und KI-Aufgaben erledigter Tickets ab |
 | `tickets.onboardingCheck` | Kürzel (Array), Server (leer = eigener Home-Server) | `{ ok, accounts, adError, homeError, server }` – nur lesend, siehe `Core/Onboarding.cs` |
+| `tickets.onboardingTable` | – | `{ ok, … }` – Zeilen der Excel-Tabelle (schreibgeschützte Kopie), siehe `Core/OnboardingTable.cs` |
+| `tickets.onboardingTableColumns` | Parameter `table` (Entwurf) | `{ ok, … }` – liest nur die Überschriften, für „Spalten zuordnen“ |
+| `tickets.onboardingTablePreview` | Person | `{ ok, plan }` – was an einer Kopie eingetragen würde |
+| `tickets.onboardingTableWrite` | Person, bestätigter Plan | `{ ok, plan }` – trägt nur leere Zellen ein, nach Vergleich am Original, siehe `Core/OnboardingTableWriter.cs` |
 | `tickets.phoneCheck` | Rufnummern (Array) | `{ ok, taken }` – welche davon im AD schon vergeben sind; nur lesend |
 | `ticketai.chatList` / `.chatGet` / `.chatSave` / `.chatDelete` | – / id / Chat / id | Chats im Ordner `ticket-ai\chats` |
 | `ticketai.knowledge` / `.sync` / `.syncCancel` / `.forget` | – | Stand des Wissens samt Vault; `forget` löscht Confluence-Kopie und Zugang, nie den Vault |
@@ -949,7 +1036,8 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
   ],
   "pipelines": [
     { "id": "notebook", "kind": "notebook", "name": "Notebook-Antrag", "match": "new notebook request",
-      "steps": [{ "id": "ordered", "label": "Bei Thomas bestellt" }],
+      "steps": [{ "id": "ordered", "label": "Notebook bestellt", "where": "remote" }],
+      "params": [{ "id": "order", "type": "order", "value": "Muster Max", "greeting": "Hallo Max" }],
       "automations": [
         { "id": "a-…", "name": "Lieferung prüfen", "enabled": true, "trigger": "step", "step": "ordered",
           "mode": "code", "code": "await hub.todo(`${ticket.key}: Lieferung prüfen`)" }
@@ -968,11 +1056,13 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
 }
 ```
 
-Pipeline `kind: "onboarding"` (Name „Eintritt“, sieben Schritte) hat zusätzlich `tableUrl` (Link
-der Excel-Tabelle), `homeServer` (Fileserver; leer = Server des eigenen Home-Laufwerks).
+Pipeline `kind: "onboarding"` (Name „Eintritt“, acht Schritte) hat Parameter für Excel-Tabelle, AD, Fileserver
+und Standorte, siehe „Pipeline-Parameter“; `params` und `where` an Schritten gibt es bei jeder Pipeline.
+Die alten Felder `tableUrl` und `homeServer` an der Pipeline gibt es nicht mehr, `migrateParams` macht sie einmal
+zu Parametern.
 `onboardingAdded: true` steht auf Top-Ebene und sorgt dafür, dass die Pipeline einmal bei
 bestehenden Installationen mit Notebook-Pipeline angelegt wird.
-`onboardingTableUrl` (Top-Ebene, freiwillig) ist dabei die Vorgabe für `tableUrl`.
+`onboardingTableUrl` (Top-Ebene, alt) wird bei der Umstellung zum Parameter `table` und geleert.
 
 ### ticket-status.json
 
@@ -999,6 +1089,10 @@ Ticket. Beim ersten Laden wird eine alte `note` zum ersten Eintrag.
 
 `onboardingPhone` (nur Eintritte) ist die Rufnummer, die beim Schritt „Telefonnummer zugewiesen“
 gewählt wurde. Die Freie-Nummer-Suche nimmt sie als belegt, bis sie im AD steht.
+
+`onboardingSite` (nur Eintritte) ist der von Hand gewählte Standort (Name wie im Parameter `sites`), er geht jeder
+Ableitung vor. `onboardingRemote` (`true`/`false`) wird daraus abgeleitet: dort ist nichts vor Ort zu tun; fehlt es,
+ist der Standort noch unklar und alle Schritte bleiben stehen.
 
 `read` merkt sich den zuletzt gesehenen Kommentar (seine ID, oder `opened` bei einem Ticket ohne
 Kommentar). `isUnread` in `state.js` entscheidet damit über den leuchtenden Punkt: Er zeigt einen
@@ -1033,6 +1127,8 @@ umgewandelt.
 | Neue Host-Funktion für die UI | `Bridge.Dispatch` + `api.js` | – |
 | Farben/Design | `ui/css/base.css` (`:root`), Themes in `themes.css` | `Theme.swift` |
 | Neues Werkzeug | `index.html` (`.<id>-only`), `TOOLS` in `hub.js`, eigenes Modul | `BoardView.swift`, `Models.swift` (BoardLayout) |
+| Neuer Pipeline-Parameter | `PARAM_TYPES` in `pipeline-params.js` (+ `cleanParams`), Eingabe in `settings-params.js` | – |
+| Neues Icon | Name in `windows/icons/use.mjs`, dann `node windows/icons/use.mjs` | – |
 | Kalender-Logik | `Calendar.cs` / `IcsParser.cs` | `CalendarService.swift` / `IcsParser.swift` |
 
 Bei Änderungen an Dateiformaten immer **beide Fassungen** im Blick behalten,

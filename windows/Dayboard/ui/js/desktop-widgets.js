@@ -4,6 +4,7 @@
 // dieselben Daten wie das Werkzeug „Tickets“ – Änderungen hier sind dort
 // sofort sichtbar und umgekehrt.
 
+import { tabler } from './icons.js'
 import { api } from './api.js'
 import { t, tn, locale } from './i18n.js'
 import { state, entryOf, saveTodos, newTodo, onData, isUnread, ownStatuses, hasChecklist, checklistSummary } from './state.js'
@@ -13,8 +14,6 @@ import { statusChip, prioClass } from './tickets.js'
 import { showTicketInTool } from './tickets-tool.js'
 import { tasksPanel, todoCheck } from './tasks.js'
 import { TOOL_WIDGETS } from './desktop-tools.js'
-
-const svg = (paths) => `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
 
 /* ============================================================ kalender */
 
@@ -272,8 +271,8 @@ function savePref (key, value) {
 const lower = (text) => (text || '').toLocaleLowerCase('de-CH')
 const timeOf = (value) => Date.parse(value || '') || 0
 
-const SORT_ICON = svg('<path d="M3 4.5h10M4.8 8h6.4M6.6 11.5h2.8"/>')
-const DIR_ICON = svg('<path d="M8 3v10M4.2 9.4L8 13l3.8-3.6"/>')
+const SORT_ICON = tabler('filter', 14)
+const DIR_ICON = tabler('arrow-down', 14)
 
 /** Knopf „Sortieren nach …“ mit Symbol, aktuellem Namen und Pfeil. Liefert { node, setLabel }. */
 function sortPill (title) {
@@ -543,7 +542,7 @@ function todosWidget (body) {
     del.type = 'button'
     del.title = t('Löschen')
     del.setAttribute('aria-label', t('Löschen'))
-    del.appendChild(icon(svg('<path d="M4 4l8 8M12 4l-8 8"/>')))
+    del.appendChild(icon(tabler('x', 14)))
     del.addEventListener('click', () => {
       state.todos = state.todos.filter((t) => t.id !== todo.id)
       changed()
@@ -680,31 +679,31 @@ export const WIDGETS = {
   calendar: {
     title: t('Kalender'),
     hint: t('Woche'),
-    icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/>'),
+    icon: tabler('calendar', 14),
     create: (body, ctx) => calendarWidget(body, ctx)
   },
   tickets: {
     title: 'Tickets',
     hint: 'Queue',
     // Queue als Eingangskorb – das Listen-/Tabellen-Symbol gehört dem grossen Tickets-Werkzeug.
-    icon: svg('<path d="M2 9.4l1.5-5A1.6 1.6 0 0 1 5 3.2h6a1.6 1.6 0 0 1 1.5 1.2L14 9.4v3.1a1.3 1.3 0 0 1-1.3 1.3H3.3A1.3 1.3 0 0 1 2 12.5z"/><path d="M2 9.4h3.3l1 1.7h3.4l1-1.7H14"/>'),
+    icon: tabler('inbox', 14),
     create: (body, ctx) => ticketsWidget(body, ctx)
   },
   todos: {
     title: t('Todos'),
-    icon: svg('<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3"/><path d="M5.2 8.2l2 2 3.8-4"/>'),
+    icon: tabler('checkbox', 14),
     create: (body, ctx) => todosWidget(body, ctx)
   },
   tasks: {
     title: t('Deine Aufgaben'),
     hint: t('KI und eigene'),
-    icon: svg('<path d="M2.6 4.4l1.3 1.3 2.2-2.6M2.6 10.4l1.3 1.3 2.2-2.6M8.6 4.8h5M8.6 10.8h5"/>'),
+    icon: tabler('checklist', 14),
     create: (body) => tasksPanel(body)
   },
   meetings: {
     title: t('Termine'),
     hint: t('als Liste'),
-    icon: svg('<circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2.4 1.6"/>'),
+    icon: tabler('clock', 14),
     create: (body, ctx) => meetingsWidget(body, ctx)
   },
   // Eingebettete Werkzeuge (AI Chat, Tickets-Werkzeug) aus desktop-tools.js

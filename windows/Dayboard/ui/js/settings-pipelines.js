@@ -7,18 +7,22 @@
 // „Speichern“ (settings.js).
 
 import { api } from './api.js'
-import { state, pipelineOf } from './state.js'
+import { state, pipelineOf, PIPELINE_TEMPLATES } from './state.js'
 import { $, el, icon, ICONS } from './util.js'
 import { card, hint, editRow, textInput, smallButton, addButton, select } from './settings-parts.js'
 import { TRIGGERS, triggerText, testAutomation, runLog, onRunLog } from './pipeline-automations.js'
 import { checkCode } from './hub-script.js'
 import { endpointCatalog } from './endpoints.js'
+import { tabler } from './icons.js'
+import { paramSection, newParam } from './settings-params.js'
+import { cleanParams, sitesOf } from './pipeline-params.js'
+import { openPopover, menuItem } from './popover.js'
 import { initSegmented } from './segmented.js'
 import { t, tn, locale } from './i18n.js'
 
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
 
-const GEAR = '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.8M8 12.6v1.8M1.6 8h1.8M12.6 8h1.8M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M3.5 12.5l1.3-1.3M11.2 4.8l1.3-1.3"/></svg>'
+const GEAR = tabler('settings', 15)
 const CHEVRON = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.8L6.7 5 3.5 8.2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 
 /** Leere Pipeline mit einem ersten Schritt. */
@@ -31,6 +35,13 @@ function ticketsIn (id) {
   return Object.values(state.ticketStatus).filter((e) => e?.checklist && (e.pipeline || 'notebook') === id).length
 }
 
+/** Vorlage als Entwurf. An der Art als ID hängen Tickets, die schon früher darin standen. */
+function fromTemplate (template, draft) {
+  const { name, match, steps, params } = template.create()
+  const free = !draft.some((p) => p.id === template.kind)
+  return { id: free ? template.kind : newId('p'), kind: template.kind, name, match, steps: steps.map((s) => ({ ...s, label: t(s.label) })), params: params.map(newParam), automations: [] }
+}
+
 let openId = null // aufgeklappte Pipeline
 
 /** Seite aufbauen: Liste der Pipelines und „Pipeline hinzufügen“. */
@@ -38,19 +49,27 @@ export function buildPipelinePage (page, draft) {
   const list = el('div', 'pipe-list')
   list.id = 'pipeline-editor'
   const add = el('div', 'pipe-add')
-  add.appendChild(addButton(t('Pipeline hinzufügen'), () => {
-    const p = newPipeline()
+  const insert = (p) => {
     draft.push(p)
     openId = p.id
     renderPipelineEditor(draft)
     $('pipeline-editor').querySelector('.pipe-item.open .pipe-name')?.focus()
-  }))
+  }
+  const button = addButton(t('Pipeline hinzufügen'), () => {
+    const menu = el('div')
+    menu.appendChild(menuItem(t('Leere Pipeline'), () => insert(newPipeline())))
+    for (const template of PIPELINE_TEMPLATES) {
+      if (!draft.some((p) => p.kind === template.kind)) menu.appendChild(menuItem(t('Vorlage: {name}', { name: template.label }), () => insert(fromTemplate(template, draft))))
+    }
+    openPopover(menu, { anchor: button })
+  })
+  add.appendChild(button)
   page.append(
     list,
     add,
     hint(t('Ein Ticket bekommt die erste Pipeline, deren Wort in seinem Titel steht – oder du wählst sie per Rechtsklick in der Ticketliste.') + ' ' +
       t('Tickets mit Pipeline haben statt Notizen die Schritte zum Abhaken. Schritte umbenennen oder umsortieren behält die Häkchen.') + ' ' +
-      t('⚙ öffnet die Automationen einer Pipeline: was passieren soll, wenn ein Ticket hineinkommt, ein Schritt abgehakt wird oder ein Kommentar kommt.')))
+      t('Das Zahnrad öffnet die Automationen einer Pipeline: was passieren soll, wenn ein Ticket hineinkommt, ein Schritt abgehakt wird oder ein Kommentar kommt.')))
 }
 
 function summaryOf (p) {
@@ -98,7 +117,7 @@ export function renderPipelineEditor (draft) {
     }
     if (p.kind === 'onboarding') {
       const badge = el('span', 'role-badge', 'auto')
-      badge.title = t('Eintritte: eigene Ansicht nach Monat unter „Tickets“; der HUB sieht im AD und auf dem Fileserver nach, was erledigt ist')
+      badge.title = t('Eintritte: eigene Ansicht nach Monat unter „Tickets“; der HUB sieht selbst nach, was erledigt ist')
       head.appendChild(badge)
     }
     const gear = smallButton(GEAR, t('Automationen dieser Pipeline'), (e) => {
@@ -160,10 +179,12 @@ function pipelineBody (p, changed) {
       row.appendChild(textInput(s.label, t('Schritt'), 'grow', (v) => { s.label = v; changed() }))
       const used = (p.automations || []).filter((a) => a.trigger === 'step' && a.step === s.id).length
       if (used) {
-        const tag = el('span', 'pipe-step-auto', `⚙ ${used}`)
+        const tag = el('span', 'pipe-step-auto', String(used))
+        tag.prepend(icon(tabler('settings', 11)))
         tag.title = tn(used, '{n} Automation bei diesem Schritt', '{n} Automationen bei diesem Schritt')
         row.appendChild(tag)
       }
+      if (sitesOf(p).length || s.where) row.appendChild(whereButton(s, renderSteps))
       row.appendChild(smallButton(ICONS.x, t('Schritt entfernen'), () => {
         p.steps.splice(j, 1)
         renderSteps()
@@ -181,21 +202,29 @@ function pipelineBody (p, changed) {
     changed()
     steps.querySelector('.edit-row:last-child input')?.focus()
   })
-  body.append(grid, ...(p.kind === 'onboarding' ? [onboardingFields(p)] : []), el('div', 'look-label pipe-steps-label', t('Schritte')), steps, add)
+  body.append(grid, el('div', 'look-label pipe-steps-label', t('Parameter')), paramSection(p, renderSteps), el('div', 'look-label pipe-steps-label', t('Schritte')), steps, add)
   return body
 }
 
-/** Nur bei Eintritten: wo die Tabelle liegt und wo die Home-Ordner sind. */
-function onboardingFields (p) {
-  const grid = el('div', 'pipe-fields')
-  const add = (label, key, placeholder) => {
-    const field = el('label', 'field')
-    field.append(el('span', 'field-label', label), textInput(p[key] || '', placeholder, `pipe-${key}`, (v) => { p[key] = v }))
-    grid.appendChild(field)
-  }
-  add(t('Link der Excel-Tabelle'), 'tableUrl', 'https://…')
-  add(t('Fileserver der Home-Ordner (leer = wie mein eigenes Home-Laufwerk)'), 'homeServer', t('z. B. server-01'))
-  return grid
+/** An welchen Standorten ein Schritt gilt – nur wichtig, wenn es Standorte ohne Arbeit vor Ort gibt. */
+const WHERE = [['', t('alle Standorte')], ['onsite', t('nur vor Ort')], ['remote', t('nur remote')]]
+
+function whereButton (step, rerender) {
+  const button = el('button', `pipe-step-where${step.where ? ' set' : ''}`, WHERE.find(([id]) => id === (step.where || ''))[1])
+  button.type = 'button'
+  button.title = t('An welchen Standorten dieser Schritt gilt')
+  button.addEventListener('click', () => {
+    const menu = el('div')
+    for (const [id, label] of WHERE) {
+      menu.appendChild(menuItem(label, () => {
+        if (id) step.where = id
+        else delete step.where
+        rerender()
+      }, { mark: (step.where || '') === id ? '✓' : '' }))
+    }
+    openPopover(menu, { anchor: button, align: 'right' })
+  })
+  return button
 }
 
 /* ------------------------------------------------------- automationen */
@@ -436,7 +465,8 @@ function codePart (p, a) {
 
 function codeHelp () {
   return [
-    t('Variablen: ticket { key, summary, status, reporter, assignee, url, lastComment }, pipeline { id, name, steps }, step (der abgehakte Schritt oder null)'),
+    t('Variablen: ticket { key, summary, status, reporter, assignee, url, lastComment }, pipeline { id, name, steps, params }, step (der abgehakte Schritt oder null)'),
+    t('pipeline.params[\'Teamleitung\']       Wert eines eigenen Parameters'),
     '',
     t('await hub.note(key, text)            Notiz (nur Tickets ohne Pipeline)'),
     t('await hub.status(key, "Wartet")      eigener Status (ID oder Name)'),
@@ -500,7 +530,7 @@ export function cleanPipelines (draft) {
       ...p,
       name: (p.name || '').trim(),
       match: (p.match || '').trim(),
-      ...(p.kind === 'onboarding' ? { tableUrl: (p.tableUrl || '').trim(), homeServer: (p.homeServer || '').trim() } : {}),
+      params: cleanParams(p.params),
       steps: (p.steps || []).map((s) => ({ ...s, label: (s.label || '').trim() })).filter((s) => s.label),
       automations: (p.automations || [])
         .map(({ describe: _d, ...a }) => ({ ...a, name: (a.name || '').trim() || 'Automation' }))

@@ -8,6 +8,7 @@ import { api } from './api.js'
 import { state, pipelineOf } from './state.js'
 import { endpointOn, customEndpoints } from './endpoints.js'
 import { applyHubAction } from './hub-actions.js'
+import { customParams } from './pipeline-params.js'
 import { t } from './i18n.js'
 
 const TIMEOUT_MS = 15_000
@@ -24,7 +25,7 @@ export function ticketView (issue) {
   return pick(issue)
 }
 
-export const pipelineView = (p) => p ? { id: p.id, name: p.name, steps: (p.steps || []).map((s) => ({ id: s.id, label: s.label })) } : null
+export const pipelineView = (p) => p ? { id: p.id, name: p.name, steps: (p.steps || []).map((s) => ({ id: s.id, label: s.label })), params: customParams(p) } : null
 
 function findStatus (wanted) {
   const w = squash(wanted)

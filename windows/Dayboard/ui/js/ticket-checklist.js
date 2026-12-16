@@ -8,6 +8,7 @@
 import { api } from './api.js'
 import { state, entryOf, setEntry, saveTicketStatus, dataChanged, checklistSummary, isNotebookRequest, markPipelines, pipelineOf, notebookPipeline, isPipelineManual, checkStep, mergeDetected } from './state.js'
 import { onboardingTools } from './ticket-onboarding.js'
+import { orderMailButton, isOrderContact, namesOrderContact } from './order-mail.js'
 import { el, fmtShortDate } from './util.js'
 import { t } from './i18n.js'
 
@@ -17,13 +18,12 @@ const checklistOf = (key) => entryOf(key).checklist || {}
 
 /* ----------------------------------------------------------- erkennen */
 
-const THOMAS = /von\s*allmen/i
-
 /**
  * Was sich aus dem Ticket ablesen lässt: id → { why, at }. Nur Schritte bis
- * „angekommen“; Aufsetzen, Abholen und Rückgabe bleiben von Hand.
+ * „angekommen“; Aufsetzen, Abholen und Rückgabe bleiben von Hand. Wer bestellt und liefert, sagt
+ * der Parameter „Wer Geräte bestellt“ – ohne ihn werden Bestellung und Lieferung nicht erkannt.
  */
-function detect (t) {
+function detect (t, pipeline) {
   const found = {}
   const comments = t.comments || []
   const fromComment = (c) => ({ why: `Kommentar von ${c.author || 'unbekannt'}: ${(c.body || '').trim().slice(0, 120)}`, at: c.created })
@@ -35,24 +35,27 @@ function detect (t) {
   }
 
   const ordered = comments.find((c) =>
-    (THOMAS.test(c.author || '') && /bestellt|\bERP\s*\d+/i.test(c.body || '')) ||
-    (/bestell/i.test(c.body || '') && /thomas/i.test(c.body || '')))
+    (isOrderContact(pipeline, c.author) && /bestellt|\bERP\s*\d+/i.test(c.body || '')) ||
+    (/bestell/i.test(c.body || '') && namesOrderContact(pipeline, c.body)))
   if (ordered) found.ordered = fromComment(ordered)
 
-  const arrived = comments.find((c) => THOMAS.test(c.author || '') && /angekommen|geliefert|ist\s+da\b/i.test(c.body || ''))
+  const arrived = comments.find((c) => isOrderContact(pipeline, c.author) && /angekommen|geliefert|ist\s+da\b/i.test(c.body || ''))
   if (arrived) found.arrived = fromComment(arrived)
 
   const lifecycle = comments.find((c) => c.mine && /lifecycle/i.test(c.body || '') && /erreicht|abgelaufen|vorbei|anspruch/i.test(c.body || ''))
   if (lifecycle) found.lifecycle = fromComment(lifecycle)
   // Was schon genehmigt oder bestellt ist, hat die Lifecycle-Prüfung hinter sich.
-  else if (found.ordered) found.lifecycle = { why: 'folgt aus: bei Thomas bestellt', at: found.ordered.at }
+  else if (found.ordered) found.lifecycle = { why: 'folgt aus: bestellt', at: found.ordered.at }
   else if (found.approved) found.lifecycle = { why: 'folgt aus: genehmigt', at: found.approved.at }
 
   return found
 }
 
 /** Beim Öffnen eines Notebook-Antrags: Erkanntes übernehmen. true, wenn sich etwas änderte. */
-export const applyDetected = (t) => pipelineOf(t.key)?.kind === 'notebook' && mergeDetected(t.key, detect(t))
+export function applyDetected (issue) {
+  const pipeline = pipelineOf(issue.key)
+  return pipeline?.kind === 'notebook' && mergeDetected(issue.key, detect(issue, pipeline))
+}
 
 /* ------------------------------------------------- ki liest das ticket */
 
@@ -108,44 +111,18 @@ export async function checkNotebooksWithAi (issues) {
   }
 }
 
-/* -------------------------------------------------------------- mail */
-
-/** Bestell-Mail an Thomas als Entwurf im Mailprogramm – gesendet wird dort von Hand. */
-async function orderMail (issue, button) {
-  button.disabled = true
-  let to = (issue.participants || []).find((u) => THOMAS.test(u.display || ''))?.email || ''
-  if (!to) {
-    try {
-      const res = await api.ticketUsers(issue.key, 'von Allmen')
-      to = res.ok ? (res.users.find((u) => THOMAS.test(u.display || ''))?.email || '') : ''
-    } catch (err) {
-      api.log(`thomas suchen FEHLER: ${err.message}`)
-    }
-  }
+/** Angaben aus dem Notebook-Antrag für die Bestell-Mail. */
+function notebookOrder (issue) {
   const field = (re) => (issue.fields || []).find((f) => re.test(f.label))?.value?.trim() || ''
-  const lines = [
-    'Hoi Thomas',
-    '',
-    `Kannst du bitte für ${issue.reporter || 'den Benutzer'} ein neues Notebook bestellen?`,
-    ''
-  ]
-  const facts = [
-    ['Ticket', `${issue.key}${issue.url ? ` (${issue.url})` : ''}`],
-    ['Benutzer', issue.reporter],
-    ['Notebook', field(/notebook\s*type|modell|model/i)],
-    ['Tastatur', field(/keyboard|tastatur/i)],
-    ['Altes Gerät', [field(/device\s*no/i), field(/serial/i)].filter(Boolean).join(' / ')]
-  ].filter(([, v]) => v)
-  for (const [k, v] of facts) lines.push(`${k}: ${v}`)
-  lines.push('', 'Danke und Gruss')
-  try {
-    await api.composeMail(to, `Notebook-Bestellung ${issue.key} – ${issue.reporter || ''}`.trim(), lines.join('\n'))
-    button.textContent = to ? t('Entwurf geöffnet ✓') : t('Entwurf geöffnet – Thomas nicht gefunden, Empfänger fehlt')
-  } catch (err) {
-    button.textContent = t('Mailprogramm liess sich nicht öffnen')
-    api.log(`bestell-mail ${issue.key} FEHLER: ${err.message}`)
+  return {
+    person: issue.reporter,
+    facts: [
+      ['Benutzer', issue.reporter],
+      ['Notebook', field(/notebook\s*type|modell|model/i)],
+      ['Tastatur', field(/keyboard|tastatur/i)],
+      ['Altes Gerät', [field(/device\s*no/i), field(/serial/i)].filter(Boolean).join(' / ')]
+    ]
   }
-  button.disabled = false
 }
 
 /* ------------------------------------------------------------ anzeigen */
@@ -195,11 +172,8 @@ export function checklistSection (issue, changed = () => {}) {
       const when = item?.done && item.at ? new Date(item.at) : null
       if (when && !Number.isNaN(when.getTime())) row.appendChild(el('span', 'tt-muted tt-check-when', fmtShortDate(when)))
       if (notebook && step.id === 'ordered' && !item?.done) {
-        const mail = el('button', 'link-btn tt-check-mail', t('Bestell-Mail an Thomas'))
-        mail.type = 'button'
-        mail.title = t('Öffnet einen Entwurf im Mailprogramm (Modell, Tastatur, altes Gerät aus dem Antrag) – du sendest selbst')
-        mail.addEventListener('click', (e) => { e.preventDefault(); orderMail(issue, mail) })
-        row.appendChild(mail)
+        const mail = orderMailButton(issue, pipeline, notebookOrder(issue))
+        if (mail) row.appendChild(mail)
       }
       rows.appendChild(row)
       if (tools) tools.decorate(step.id, row, !!item?.done)

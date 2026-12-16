@@ -52,9 +52,9 @@ internal static class ToolIdeas
     }
 
     /// <summary>
-    /// TODO Eintritte: Active Directory und Excel-Tabelle – nach dem Lesen (gebaut, Core/Onboarding.cs) die nächsten
-    /// Stufen. Bis dahin gilt: Der HUB ändert weder im AD noch in der Excel-Datei etwas. Die Sperre „AdNurLesen“ in Dayboard.csproj bricht den Build
-    /// ab, sobald Code dafür auftaucht.
+    /// TODO Eintritte: Active Directory – nach dem Lesen (gebaut, Core/Onboarding.cs) die nächsten Stufen. Bis dahin
+    /// gilt: Der HUB ändert im AD nichts. Die Sperre „AdNurLesen“ in Dayboard.csproj bricht den Build ab, sobald
+    /// Code dafür auftaucht. Die Excel-Tabelle füllt ein festes Skript (Core/OnboardingTableWriter.cs).
     /// </summary>
     public static void OnboardingInAd()
     {
@@ -70,11 +70,8 @@ internal static class ToolIdeas
         //    Klick zur Bestätigung, Protokoll mit altem Wert zum Zurücksetzen. Erst mit einem Testkonto.
         //  - Dann die Sperre gezielt für genau diese eine Datei öffnen, nicht abschalten.
 
-        // Excel-Tabelle selber ändern (später, im Moment ebenfalls verboten):
-        //  - Zeile des Eintritts eintragen, gewählte Nummer als vergeben markieren, „P share“ auf Ja setzen.
-        //  - Heute: Der HUB kopiert die Zeile und öffnet die Tabelle, eingefügt wird von Hand.
-        //  - Vorher klären: Zugang (Microsoft Graph), Spalten und Blätter je Standort, gleichzeitiges Bearbeiten,
-        //    Versionsverlauf zum Zurücksetzen. Nur anfügen, nie bestehende Zeilen überschreiben.
+        // Excel-Tabelle, was noch fehlt (Zeile eintragen und Lücken füllen ist gebaut):
+        //  - Gewählte Rufnummer eintragen und im Blatt des Standorts als vergeben markieren, „Share“ auf Ja setzen.
     }
 
     /// <summary>Übergabe-Planer – Idee 4.</summary>

@@ -1,6 +1,7 @@
 // Eingabe der beiden KI-Chats über das Textfeld hinaus: Bilder an einer Nachricht,
 // Befehle mit „/“ und die Warteschlange für Nachrichten, die während einer Antwort entstehen.
 
+import { tabler } from './icons.js'
 import { el, icon } from './util.js'
 import { api } from './api.js'
 import { t, tn, locale } from './i18n.js'
@@ -10,7 +11,7 @@ import { t, tn, locale } from './i18n.js'
 const MAX_IMAGES = 6
 const MAX_SIDE = 1568
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
-const ATTACH_ICON = '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="8" r="1.4" fill="currentColor"/><path d="M3 14.5l4.2-4 3 2.8 2.6-2.3 4.2 3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>'
+const ATTACH_ICON = tabler('photo', 18)
 
 /** Bild auf höchstens 1568 Pixel verkleinern und als JPEG-Daten-URL liefern: So bleibt der Chat klein, und jedes Modell nimmt es an. */
 async function shrink (file) {
@@ -27,10 +28,10 @@ async function shrink (file) {
   return canvas.toDataURL('image/jpeg', 0.9)
 }
 
-const CLIP_ICON = '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 9.2l-5.6 5.6a3.6 3.6 0 0 1-5.1-5.1l6-6a2.4 2.4 0 0 1 3.4 3.4l-6 6a1.2 1.2 0 0 1-1.7-1.7l5.4-5.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const CLIP_ICON = tabler('paperclip', 18)
 const MAX_PATHS = 20
-const FOLDER_ICON = '<svg class="ac-path-icon" width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.8 2h6.6a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>'
-const FILE_ICON = '<svg class="ac-path-icon" width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 2.5h6l4 4v10a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z M11.5 2.5v4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>'
+const FOLDER_ICON = tabler('folder', 15, 'ac-path-icon')
+const FILE_ICON = tabler('file', 15, 'ac-path-icon')
 
 /** „12 KB“, „3,4 MB“: Grösse einer angehängten Datei. */
 const fileSize = (n) => n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString(locale(), { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1000))} KB`

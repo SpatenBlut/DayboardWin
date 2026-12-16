@@ -54,18 +54,25 @@
     <None Include="ui\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="ui" />
   </ItemGroup>
 
-  <!-- Sperre: Der HUB liest das Active Directory nur und fasst die Excel-Tabelle der Eintritte nicht an.
-       Taucht im Code oder in der Oberfläche etwas auf, das dort (oder bei Freigaben auf dem Fileserver)
-       schreiben könnte, bricht jeder Build ab – auch der fürs Release. Nur bewusst und mit Freigabe ändern, siehe Ideas/ToolIdeas.cs (OnboardingInAd). -->
+  <!-- Sperre: Der HUB liest das Active Directory nur. Die Excel-Tabelle der Eintritte öffnen nur ExcelSession.cs,
+       OnboardingTable.cs (lesen) und OnboardingTableWriter.cs (leere Zellen füllen, nach Vorschau und Klick) –
+       und auch dort darf nichts stehen, was löscht, überschreibt oder verschiebt. Taucht im Code oder in der
+       Oberfläche etwas anderes auf, das ins AD, auf Freigaben oder in Excel schreiben könnte, bricht jeder Build ab – auch der fürs Release. Nur bewusst und mit Freigabe ändern, siehe Ideas/ToolIdeas.cs (OnboardingInAd). -->
   <PropertyGroup>
-    <AdWritePattern>CommitChanges|GetDirectoryEntry|DirectoryEntry\b|AccountManagement|PrincipalContext|LdapConnection|DirectoryServices\.Protocols|(Set|New|Remove|Add|Enable|Disable|Unlock|Move|Rename|Clear|Restore)-AD[A-Z]|\bds(add|mod|rm|move)\b|Net(User|Group|LocalGroup|Share)(Add|Set|Del|Change)|(New|Set|Remove|Grant|Revoke|Block)-Smb|Excel\.Application|Interop\.Excel|ClosedXML|DocumentFormat\.OpenXml|graph\.microsoft\.com</AdWritePattern>
+    <AdWritePattern>CommitChanges|GetDirectoryEntry|DirectoryEntry\b|AccountManagement|PrincipalContext|LdapConnection|DirectoryServices\.Protocols|(Set|New|Remove|Add|Enable|Disable|Unlock|Move|Rename|Clear|Restore)-AD[A-Z]|\bds(add|mod|rm|move)\b|Net(User|Group|LocalGroup|Share)(Add|Set|Del|Change)|(New|Set|Remove|Grant|Revoke|Block)-Smb</AdWritePattern>
+    <ExcelPattern>Excel\.Application|ExcelSession\b|Interop\.Excel|ClosedXML|DocumentFormat\.OpenXml|graph\.microsoft\.com</ExcelPattern>
+    <ExcelDeletePattern>\.(Delete|Clear\w*|Insert|Cut|Copy|Paste\w*|Sort|SaveAs\w*|SaveCopyAs|RemoveDuplicates|Unlist|Merge|UnMerge|AutoFill|FillDown|Formula\w*|AutoFilter|Protect|Unprotect)\b</ExcelDeletePattern>
   </PropertyGroup>
   <Target Name="AdNurLesen" BeforeTargets="CoreCompile">
     <ItemGroup>
       <AdPruefen Include="@(Compile->'%(FullPath)');$(MSBuildProjectDirectory)\ui\**\*.js;$(MSBuildProjectDirectory)\ui\**\*.html" />
       <AdSchreibt Include="@(AdPruefen)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(FullPath)')), $(AdWritePattern)))" />
+      <ExcelErlaubt Include="$(MSBuildProjectDirectory)\Core\ExcelSession.cs;$(MSBuildProjectDirectory)\Core\OnboardingTable.cs;$(MSBuildProjectDirectory)\Core\OnboardingTableWriter.cs" />
+      <ExcelPruefen Include="@(AdPruefen)" Exclude="@(ExcelErlaubt)" />
+      <AdSchreibt Include="@(ExcelPruefen)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(FullPath)')), $(ExcelPattern)))" />
+      <AdSchreibt Include="@(ExcelErlaubt)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(FullPath)')), $(ExcelDeletePattern)))" />
     </ItemGroup>
-    <Error Condition="'@(AdSchreibt)' != ''" Text="AD-Sperre: Hier könnte etwas ins Active Directory, auf den Fileserver oder in die Excel-Tabelle schreiben: @(AdSchreibt, ', ')" />
+    <Error Condition="'@(AdSchreibt)' != ''" Text="AD-Sperre: Hier könnte etwas ins Active Directory, auf den Fileserver oder unerlaubt in die Excel-Tabelle schreiben: @(AdSchreibt, ', ')" />
   </Target>
 
   <!-- Ideensammlung für kommende Werkzeuge: liegt im Code, wird aber nicht mitkompiliert. -->

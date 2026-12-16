@@ -119,5 +119,32 @@ internal static partial class L
         d["das AD lieferte keine einzige Nummer"] = "AD returned no number at all";
         d["Fileserver unbekannt – unter Einstellungen → Pipeline eintragen"] = "File server unknown – enter it under Settings → Pipeline";
         d["{0} nicht erreichbar (Fehler {1})"] = "{0} not reachable (error {1})";
+        // Excel-Tabelle der Eintritte (OnboardingTable.cs, OnboardingTableWriter.cs)
+        d["Excel ist auf diesem PC nicht installiert."] = "Excel is not installed on this PC.";
+        d["Excel kann die Datei nicht öffnen – ist sie beschädigt oder durch ein Passwort geschützt?"] = "Excel can't open the file – is it damaged or password-protected?";
+        d["Excel kommt nicht an die Tabelle: keine Verbindung, keine Berechtigung, oder SharePoint antwortet gerade nicht."] = "Excel can't reach the table: no connection, no permission, or SharePoint isn't responding right now.";
+        d["Excel liess sich nicht starten."] = "Excel could not be started.";
+        d["Excel hat nicht rechtzeitig geantwortet. Öffne die Tabelle einmal von Hand, falls Excel eine Anmeldung braucht."] = "Excel did not respond in time. Open the table by hand once in case Excel needs you to sign in.";
+        d["Der Link der Excel-Tabelle fehlt – unter Einstellungen → Pipeline als Parameter eintragen."] = "The link to the Excel table is missing – enter it as a parameter under Settings → Pipeline.";
+        d["Diesen Link zur Tabelle versteht der HUB nicht. Öffne sie im Browser und kopiere die Adresse (mit „sourcedoc“)."] = "The HUB doesn't understand this link to the table. Open it in the browser and copy the address (with “sourcedoc”).";
+        d["Trage zuerst den Link der Tabelle ein."] = "Enter the link to the table first.";
+        d["In der Tabelle fehlen Spalten für: {0}. Ordne sie unter Einstellungen → Pipeline → Excel-Tabelle zu."] = "The table has no columns for: {0}. Assign them under Settings → Pipeline → Excel table.";
+        d["Dort ist keine Tabelle mit einer Kopfzeile. Stimmt der Link?"] = "There is no table with a header row there. Is the link correct?";
+        d["Die Datei „{0}“ gibt es nicht."] = "The file “{0}” doesn't exist.";
+        d["Die Tabelle ist gerade gesperrt – später noch einmal versuchen. Es wurde nichts geändert."] = "The table is locked right now – try again later. Nothing was changed.";
+        d["Die Tabelle hat sich seit der Vorschau geändert. Es wurde nichts eingetragen – bitte die Vorschau noch einmal ansehen."] = "The table has changed since the preview. Nothing was entered – please look at the preview again.";
+        d["Es gibt nichts einzutragen."] = "There is nothing to enter.";
+        d["Zelle {0} ist nicht leer. Es wurde nichts gespeichert."] = "Cell {0} is not empty. Nothing was saved.";
+        d["Der Wert für {0} sieht nicht richtig aus – bitte von Hand eintragen."] = "The value for {0} doesn't look right – please enter it by hand.";
+        d["Ohne Kürzel lässt sich die Zeile nicht sicher finden."] = "Without an account name the row can't be found reliably.";
+        d["Vor- oder Nachname fehlt im Ticket."] = "First or last name is missing in the ticket.";
+        d["Das Eintrittsdatum fehlt im Ticket."] = "The start date is missing in the ticket.";
+        d["Den Standort „{0}“ gibt es in der Tabelle noch nicht – bitte von Hand eintragen."] = "The location “{0}” doesn't exist in the table yet – please enter it by hand.";
+        d["Für „{0}“ gibt es mehrere Zeilen ({1}) – bitte von Hand eintragen."] = "There are several rows for “{0}” ({1}) – please enter it by hand.";
+        d["Diese Person steht schon mit einem anderen Kürzel in der Tabelle."] = "This person is already in the table with a different account name.";
+        d["Für diesen Monat gibt es noch keinen Abschnitt, und er läge zwischen zwei anderen – die erste Zeile bitte von Hand anlegen."] = "There is no section for this month yet, and it would sit between two others – please create the first row by hand.";
+        d["Nach Zeile {0} ist kein Platz mehr, ohne den Abstand zum nächsten Monat zu verlieren – bitte dort von Hand Zeilen einfügen."] = "There is no room after row {0} without losing the gap to the next month – please insert rows there by hand.";
+        d["Die Kontrolle nach dem Schreiben passte nicht. Es wurde nichts gespeichert."] = "The check after writing didn't match. Nothing was saved.";
+        d["SharePoint nennt den Ort der Tabelle nicht. Es wurde nichts geändert."] = "SharePoint doesn't give the location of the table. Nothing was changed.";
     }
 }
