@@ -137,7 +137,7 @@ export function normalizeTicketStatus (raw) {
  * Schritte aus dem Ticket, lässt die KI Anträge suchen und hat die Bestell-Mail.
  * kind 'onboarding' sind die Eintritte: eigene Ansicht nach Monat in „Tickets“, der HUB sieht im AD
  * und auf dem Fileserver nach, was schon erledigt ist (ticket-onboarding.js). Nur dort: tableUrl
- * (Link der Excel-Tabelle), homeServer (leer = der meines eigenen Home-Laufwerks), homeFolder.
+ * (Link der Excel-Tabelle), homeServer (leer = der meines eigenen Home-Laufwerks).
  *
  * Im Ticket (ticket-status.json): pipeline = ID, checklist = { schrittId: { done, by, why, at } },
  * pipelineOff = von Hand ausgeschaltet. Einträge von vor den Pipelines haben
@@ -363,7 +363,7 @@ export function migrateOnboarding (cfg) {
   if (!cfg || cfg.onboardingAdded || !Array.isArray(cfg.pipelines)) return false
   cfg.onboardingAdded = true
   if (cfg.pipelines.some((p) => p.kind === 'notebook') && !cfg.pipelines.some((p) => p.kind === 'onboarding')) {
-    cfg.pipelines.push({ id: 'onboarding', kind: 'onboarding', name: 'Eintritt', match: 'Eintritt', steps: ONBOARDING_STEPS.map((s) => ({ ...s })), automations: [], tableUrl: cfg.onboardingTableUrl || '', homeServer: '', homeFolder: 'E:\\Homes' })
+    cfg.pipelines.push({ id: 'onboarding', kind: 'onboarding', name: 'Eintritt', match: 'Eintritt', steps: ONBOARDING_STEPS.map((s) => ({ ...s })), automations: [], tableUrl: cfg.onboardingTableUrl || '', homeServer: '' })
   }
   return true
 }

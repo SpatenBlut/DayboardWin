@@ -9,15 +9,15 @@ namespace Dayboard.Core;
 /// Eintritte (Pipeline der Art „onboarding“): nachsehen, wie weit ein Konto vorbereitet ist –
 /// im Active Directory (Konto, Rufnummer, Passwort) und auf dem Fileserver (Home-Freigabe „kürzel$“).
 ///
-/// Hier wird NUR GELESEN. Es gibt absichtlich keine Funktion, die im AD oder auf dem Server etwas
-/// ändert: Solche Schritte bereitet die Oberfläche als Befehl zum Kopieren vor, ausgeführt werden
-/// sie von Hand (wie die Bestell-Mail, die nur ein Entwurf ist).
+/// Hier wird NUR GELESEN – ein Fehler beim Schreiben könnte im AD alles lahmlegen. Es gibt absichtlich
+/// keine Funktion, die im AD oder auf dem Server etwas ändert; die Sperre „AdNurLesen“ in
+/// Dayboard.csproj bricht den Build ab, sobald irgendwo Code dafür auftaucht.
 /// </summary>
 internal static partial class Onboarding
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
-    /// <summary>Nur solche Kürzel kommen in eine Abfrage oder einen Befehl – der Text stammt aus dem Ticket.</summary>
+    /// <summary>Nur solche Kürzel kommen in eine Abfrage – der Text stammt aus dem Ticket.</summary>
     public static bool IsAccount(string account) => AccountPattern().IsMatch(account);
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$")]
@@ -25,7 +25,7 @@ internal static partial class Onboarding
 
     /// <summary>
     /// Stand der Konten: { accounts: { kürzel: { found, name, first, last, enabled, created, passwordSet,
-    /// mustChange, phone, others, home } }, adError, homeError, server, domain }. AD und Fileserver sind
+    /// mustChange, phone, others, home } }, adError, homeError, server }. AD und Fileserver sind
     /// unabhängig: Fällt eines aus, kommt das andere trotzdem. home ist null, wenn es nicht zu prüfen war.
     /// </summary>
     public static async Task<JsonObject> Check(IEnumerable<string> accounts, string server)
@@ -51,8 +51,7 @@ internal static partial class Onboarding
             ["accounts"] = result,
             ["adError"] = adError,
             ["homeError"] = homeError,
-            ["server"] = homes,
-            ["domain"] = Environment.UserDomainName
+            ["server"] = homes
         };
     }
 

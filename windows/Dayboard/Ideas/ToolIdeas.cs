@@ -51,6 +51,32 @@ internal static class ToolIdeas
         //   des alten Geräts an den Rückgabe-Tracker übergeben.
     }
 
+    /// <summary>
+    /// TODO Eintritte: Active Directory und Excel-Tabelle – nach dem Lesen (gebaut, Core/Onboarding.cs) die nächsten
+    /// Stufen. Bis dahin gilt: Der HUB ändert weder im AD noch in der Excel-Datei etwas. Die Sperre „AdNurLesen“ in Dayboard.csproj bricht den Build
+    /// ab, sobald Code dafür auftaucht.
+    /// </summary>
+    public static void OnboardingInAd()
+    {
+        // Stufe 1 – öffnen (zuerst zusammen anschauen, was genau):
+        //  - Aus dem Ticket heraus das passende Fenster aufmachen, z. B. „AD-Benutzer und -Computer“ oder die
+        //    Eigenschaften dieses Kontos. Der HUB öffnet nur, geändert wird dort von Hand.
+
+        // Stufe 2 – ändern (später, im Moment verboten):
+        //  - Rufnummer in „Rufnummer“ und „Andere…“ eintragen, Passwort zurücksetzen, Home-Ordner samt Freigabe, Rollen.
+        //  - Nur fest im Code, nie durch die KI, eine Automation oder freien Text aus dem Ticket.
+        //  - Du kennst und siehst den Code vorher und gibst jeden Schritt einzeln frei.
+        //  - Vor dem Schreiben: Konto gehört der Person im Ticket, genau ein Treffer, vorher/nachher anzeigen,
+        //    Klick zur Bestätigung, Protokoll mit altem Wert zum Zurücksetzen. Erst mit einem Testkonto.
+        //  - Dann die Sperre gezielt für genau diese eine Datei öffnen, nicht abschalten.
+
+        // Excel-Tabelle selber ändern (später, im Moment ebenfalls verboten):
+        //  - Zeile des Eintritts eintragen, gewählte Nummer als vergeben markieren, „P share“ auf Ja setzen.
+        //  - Heute: Der HUB kopiert die Zeile und öffnet die Tabelle, eingefügt wird von Hand.
+        //  - Vorher klären: Zugang (Microsoft Graph), Spalten und Blätter je Standort, gleichzeitiges Bearbeiten,
+        //    Versionsverlauf zum Zurücksetzen. Nur anfügen, nie bestehende Zeilen überschreiben.
+    }
+
     /// <summary>Übergabe-Planer – Idee 4.</summary>
     public static void HandoverPlanner()
     {

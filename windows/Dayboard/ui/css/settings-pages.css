@@ -46,6 +46,14 @@
 .edit-row input[type="text"]::placeholder { color: var(--faint); }
 .edit-row .short { width: 110px; flex: 0 0 110px; }
 .edit-row .grow { flex: 1; }
+/* Eigene Reiter (settings-tabs.js): Name, Art, Suchfeld, Testen */
+.edit-row .tab-name { width: 150px; flex: 0 0 150px; }
+.edit-row .tab-show { flex: 0 0 190px; }
+.edit-row > .select.field { margin: 0; min-width: 0; }
+.edit-row > .select.field .select-btn { width: 100%; padding-top: 5px; padding-bottom: 5px; font-size: 12.5px; }
+.edit-row .tab-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 12px; }
+.edit-row .tab-test { flex: none; min-width: 62px; text-align: right; }
+.edit-row .tab-test.problem { color: var(--red); }
 
 .edit-color {
   width: 26px;

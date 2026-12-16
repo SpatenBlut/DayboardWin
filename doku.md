@@ -309,6 +309,9 @@ Nach jedem Jira-Abruf werden die Benachrichtigungen aktualisiert.
   vergeben sind. AD und Server sind unabhängig voneinander: Fällt eines aus, kommt das andere trotzdem.
 - **Nur lesend.** Es gibt keine Funktion, die im AD oder auf dem Server etwas ändert. Kürzel werden
   vorher auf ein festes Muster geprüft, weil der Text aus dem Ticket stammt.
+- **Build-Sperre:** Das MSBuild-Ziel `AdNurLesen` in `Dayboard.csproj` bricht jeden Build ab, wenn
+  C#- oder UI-Code etwas enthält, das ins AD, auf Fileserver-Freigaben oder in die Excel-Tabelle
+  schreiben könnte. Pläne dafür stehen in [Ideas/ToolIdeas.cs](windows/Dayboard/Ideas/ToolIdeas.cs) (`OnboardingInAd`).
 
 #### Calendar und Outlook ([Calendar.cs](windows/Dayboard/Core/Calendar.cs))
 
@@ -391,7 +394,9 @@ ui/
     hub.js            Reiter, Kacheln (TOOLS), Ansichten (VIEWS)
     tickets.js        openTicket, prioClass, statusChip – von Werkzeug und Desktop benutzt
     tickets-tool.js   Werkzeug „Tickets“: Liste, Detail, Kommentare, Ansicht „Eintritte“
-    onboarding-data.js  Eintritte ohne Oberfläche: Angaben aus dem Ticket, Monatsgruppen, Excel-Zeile, PowerShell-Befehle, Abgleich mit dem AD-Stand
+    ticket-tabs.js    Reiter oben im Werkzeug: feste (Queue, Eintritte, Alle offenen) und eigene (config.json „ticketTabs“)
+    settings-tabs.js  Einstellungen → Tickets: eigene Reiter anlegen, testen, sortieren
+    onboarding-data.js  Eintritte ohne Oberfläche: Angaben aus dem Ticket, Monatsgruppen, Excel-Zeile, Abgleich mit dem AD-Stand
     ticket-onboarding.js  Eintritte: „Automatisch prüfen“, Helfer an den Schritten, Freie-Nummer-Suche
     ticket-notes.js   Notizen-Abschnitt im Ticket
     ticket-status-menu.js  Status-Menü mit „Meine Notiz“
@@ -495,7 +500,13 @@ Titelleiste („… NICHT gespeichert“).
 - Spalten blenden sich je nach Breite der Liste aus (`@container` in der CSS).
 - Neue Werkzeuge nach demselben Muster: Eintrag in `TOOLS`, `.<id>-only`-Markup,
   eigenes JS-Modul mit `onView`, eigenes Host-Modul mit Präfix.
-- Reiter **Eintritte** (neben Queue, Alle offenen, Erledigt): offene Tickets der Pipeline
+- Feste Reiter: **Queue**, **Eintritte**, **Alle offenen** (den früheren Reiter „Erledigt“ gibt es nicht mehr).
+  Eigene Reiter kommen aus `config.json` → `ticketTabs` = `[{ id, name, show, value }]`; `show` ist
+  eine der Arten `mine`, `unassigned`, `reported`, `done`, `title`, `pipeline`, `jql` (siehe
+  [ticket-tabs.js](windows/Dayboard/ui/js/ticket-tabs.js)), `value` das Passende (Wörter, Pipeline-ID
+  oder JQL). Bearbeitet werden sie in [settings-tabs.js](windows/Dayboard/ui/js/settings-tabs.js)
+  (Einstellungen → Tickets). Eigene Reiter lesen nur.
+- Reiter **Eintritte** (neben Queue und Alle offenen): offene Tickets der Pipeline
   „Eintritt“ nach Startmonat gruppiert, der nächste Monat zuoberst. Monate, in denen alle
   schon gestartet sind, kommen danach, Tickets ohne Datum ganz zuletzt. Nennen Titel und Antrag
   verschiedene Daten, gilt der Titel, und die Prüfung warnt. Angezeigt werden Vorgesetzte,
@@ -504,10 +515,10 @@ Titelleiste („… NICHT gespeichert“).
   läuft von selbst, wenn der Reiter oder das Ticket geöffnet wird, höchstens alle 10 Minuten je
   Ticket. Erledigtes hakt es ab; was von Hand gesetzt ist, bleibt unverändert. Gehört der Kontoname
   im AD einer anderen Person, warnt es und hakt nichts ab. Die Prüfung ändert nichts.
-- Helfer an den Schritten: Excel-Zeile kopieren (öffnet die Tabelle), „Freie Nummer suchen“
-  (eingefügte Nummern gegen das AD), PowerShell-Befehle zum Kopieren für Rufnummer im AD sowie
-  Home-Ordner und Freigabe. Der HUB führt keinen Befehl aus; Passwort und Rollen bleiben von Hand.
-  Einstellungen → Pipeline → Eintritt: `tableUrl`, `homeServer`, `homeFolder`.
+- Helfer an den Schritten: Excel-Zeile kopieren und Tabelle öffnen, „Freie Nummer suchen“
+  (eingefügte Nummern gegen das AD), „Nummer kopieren“ für die gewählte Rufnummer. Eintragen im AD
+  macht man selbst; der HUB ändert dort nichts. Passwort und Rollen bleiben ohnehin von Hand.
+  Einstellungen → Pipeline → Eintritt: `tableUrl`, `homeServer`.
 
 ### Sprache der Oberfläche (Deutsch / Englisch)
 
@@ -678,7 +689,7 @@ alles, was fehlt oder für den Client aus ist. Clients: `ticket` (AI Chat) und `
 | `jira.weekly` | – | `{ ok, weekStart, resolvedThisWeek, resolvedLastWeek }` |
 | `calendar.range` | von, bis (ISO) | `{ ok, items | error }` – Termine eines frei gewählten Zeitraums |
 | `desktop.get` / `desktop.set` | – / Objekt | `{ windows: [...] }` / `{ok}` |
-| `tickets.list` | mode (`queue`/`open`/`done`/`search`), Suchtext | `{ ok, total, items | error }` – höchstens 200, neueste zuerst |
+| `tickets.list` | mode (`queue`/`open`/`search`/`onboarding` sowie die Arten eigener Reiter `mine`/`unassigned`/`reported`/`done`/`title`/`jql`), Suchtext, keys | `{ ok, total, items | error }` – höchstens 200, neueste zuerst |
 | `tickets.detail` | key | `{ ok, ticket | error }` – mit `description`, `comments` (`public`, `mine`), `history`, `attachments`, `participants` (`name`, `display`, `email`, `role`; Melder zuerst, für die Vorschläge nach „@“), `fields` (`label`, `value`: ausgefüllte Felder des Service-Desk-Formulars, z. B. Notebook-Modell, aus `/rest/servicedeskapi/request/{key}`; auch im Text für die Ticket-KI) |
 | `tickets.comment` | key, Text, öffentlich? | `{ ok | error }` – über die Service-Desk-API; `JiraClient.LinkMentions` macht vorher aus „@Anzeigename“ `[~benutzername]`, damit Jira die Person pingt (gilt auch für Karten des AI Chats) |
 | `tickets.mentions` | key, Text | `{ ok, text }` – nur lesend: zeigt, was `LinkMentions` beim Senden daraus machen würde |
@@ -691,7 +702,7 @@ alles, was fehlt oder für den Client aus ist. Clients: `ticket` (AI Chat) und `
 | `ticketai.tasks` | `{ issues, meetings }` | `{ ok, tasks: [{ text, ticket }] }` – Liste für „Deine Aufgaben“; lässt Tickets aus, bei denen der eigene Status „warten“ sagt oder man ohne Notiz und Fälligkeit zuletzt geschrieben hat, liest die neuesten Kommentare von höchstens 30 der übrigen; in die Todos schreibt die UI |
 | `ai.prompts` / `ai.promptSet` | – / id, Text (leer = Standard) | `{ ok, prompts }` – Standard-Prompts und eigene Fassungen aus `ai.json` |
 | `tickets.resolved` | Schlüssel | `{ ok, keys }` – welche davon in Jira erledigt sind; so räumt `ticket-auto-status.js` Status, Notizen und KI-Aufgaben erledigter Tickets ab |
-| `tickets.onboardingCheck` | Kürzel (Array), Server (leer = eigener Home-Server) | `{ ok, accounts, adError, homeError, server, domain }` – nur lesend, siehe `Core/Onboarding.cs` |
+| `tickets.onboardingCheck` | Kürzel (Array), Server (leer = eigener Home-Server) | `{ ok, accounts, adError, homeError, server }` – nur lesend, siehe `Core/Onboarding.cs` |
 | `tickets.phoneCheck` | Rufnummern (Array) | `{ ok, taken }` – welche davon im AD schon vergeben sind; nur lesend |
 | `ticketai.chatList` / `.chatGet` / `.chatSave` / `.chatDelete` | – / id / Chat / id | Chats im Ordner `ticket-ai\chats` |
 | `ticketai.knowledge` / `.sync` / `.syncCancel` / `.forget` | – | Stand des Wissens samt Vault; `forget` löscht Confluence-Kopie und Zugang, nie den Vault |
@@ -944,6 +955,11 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
           "mode": "code", "code": "await hub.todo(`${ticket.key}: Lieferung prüfen`)" }
       ] }
   ],
+  "ticketTabs": [                 // eigene Reiter im Werkzeug „Tickets“ (Einstellungen → Tickets)
+    { "id": "t-1", "name": "Ohne Bearbeiter", "show": "unassigned" },
+    { "id": "t-2", "name": "Drucker", "show": "title", "value": "drucker, scanner" },
+    { "id": "t-3", "name": "Eigene Suche", "show": "jql", "value": "project = SUP AND labels = notebook" }
+  ],
   "aiEndpoints": {                // Einstellungen → KI-Endpunkte; nur Abweichungen vom Standard
     "chatControl": true,
     "ticket": { "comment": false }, "chat": { "read.ticket": true }, "auto": {},
@@ -953,9 +969,9 @@ haften bleiben. Nicht notarisiert – Gatekeeper-Hinweis siehe
 ```
 
 Pipeline `kind: "onboarding"` (Name „Eintritt“, sieben Schritte) hat zusätzlich `tableUrl` (Link
-der Excel-Tabelle), `homeServer` (Fileserver; leer = Server des eigenen Home-Laufwerks) und
-`homeFolder` (Standard `E:\Homes`). `onboardingAdded: true` steht auf Top-Ebene und sorgt dafür,
-dass die Pipeline einmal bei bestehenden Installationen mit Notebook-Pipeline angelegt wird.
+der Excel-Tabelle), `homeServer` (Fileserver; leer = Server des eigenen Home-Laufwerks).
+`onboardingAdded: true` steht auf Top-Ebene und sorgt dafür, dass die Pipeline einmal bei
+bestehenden Installationen mit Notebook-Pipeline angelegt wird.
 `onboardingTableUrl` (Top-Ebene, freiwillig) ist dabei die Vorgabe für `tableUrl`.
 
 ### ticket-status.json

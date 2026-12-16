@@ -8,6 +8,14 @@ import { t, language, locale } from './i18n.js'
 
 const PATCHNOTES = [
   {
+    version: '3.17.1',
+    date: '16.12.2026',
+    items: [
+      ['Eigene Reiter bei „Tickets“', 'Unter Einstellungen → Tickets legst du eigene Reiter an: mir zugewiesen, ohne Bearbeiter, von mir gemeldet, von mir erledigt, Titel enthält bestimmte Wörter, eine Pipeline oder eine eigene JQL-Suche. „Testen“ zeigt gleich, wie viele Tickets es sind. Den festen Reiter „Erledigt“ gibt es nicht mehr – wer ihn möchte, legt ihn mit „Von mir erledigt“ wieder an.'],
+      ['Eintritte: nur noch lesen', 'Der HUB liest das Active Directory nur und ändert dort nichts. Die PowerShell-Befehle zum Kopieren sind wieder weg; stattdessen kopierst du die gewählte Nummer und trägst sie selbst ein. Eine Sperre im Build verhindert, dass Code zum Schreiben je versehentlich mitkommt.']
+    ]
+  },
+  {
     version: '3.17.0',
     date: '16.12.2026',
     items: [

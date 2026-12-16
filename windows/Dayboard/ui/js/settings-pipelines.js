@@ -195,7 +195,6 @@ function onboardingFields (p) {
   }
   add(t('Link der Excel-Tabelle'), 'tableUrl', 'https://…')
   add(t('Fileserver der Home-Ordner (leer = wie mein eigenes Home-Laufwerk)'), 'homeServer', t('z. B. server-01'))
-  add(t('Ordner auf dem Fileserver'), 'homeFolder', 'E:\\Homes')
   return grid
 }
 
@@ -501,7 +500,7 @@ export function cleanPipelines (draft) {
       ...p,
       name: (p.name || '').trim(),
       match: (p.match || '').trim(),
-      ...(p.kind === 'onboarding' ? { tableUrl: (p.tableUrl || '').trim(), homeServer: (p.homeServer || '').trim(), homeFolder: (p.homeFolder || '').trim() } : {}),
+      ...(p.kind === 'onboarding' ? { tableUrl: (p.tableUrl || '').trim(), homeServer: (p.homeServer || '').trim() } : {}),
       steps: (p.steps || []).map((s) => ({ ...s, label: (s.label || '').trim() })).filter((s) => s.label),
       automations: (p.automations || [])
         .map(({ describe: _d, ...a }) => ({ ...a, name: (a.name || '').trim() || 'Automation' }))

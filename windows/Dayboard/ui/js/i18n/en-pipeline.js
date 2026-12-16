@@ -205,5 +205,4 @@ export default {
   'Link der Excel-Tabelle': 'Link to the Excel table',
   'Fileserver der Home-Ordner (leer = wie mein eigenes Home-Laufwerk)': 'File server for home folders (empty = same as my own home drive)',
   'z. B. server-01': 'e.g. server-01',
-  'Ordner auf dem Fileserver': 'Folder on the file server'
 }

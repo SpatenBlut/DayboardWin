@@ -18,8 +18,10 @@ public sealed partial class JiraClient
 
     /// <summary>
     /// mode: „queue“ (wie im Dayboard), „open“ (alle offenen im Projekt),
-    /// „done“ (deine, in den letzten 14 Tagen erledigt), „search“ (Text oder Nummer),
-    /// „onboarding“ (offene Eintritte; query: die Wörter aus der Pipeline, keys: von Hand dazugenommene).
+    /// „search“ (Text oder Nummer), „onboarding“ (offene Eintritte samt ihren Angaben).
+    /// Für eigene Reiter (Einstellungen → Tickets): „mine“, „unassigned“, „reported“, „done“ (deine, in den
+    /// letzten 14 Tagen erledigt), „title“ (query: Wörter im Titel) und „jql“ (query: eigene Suche).
+    /// Bei „onboarding“ und „title“ kommen die Tickets in keys dazu (schon in der Pipeline, Titel passt nicht).
     /// Neueste zuerst. Total: wie viele es insgesamt gibt (geladen werden höchstens 200).
     /// </summary>
     public async Task<(List<JsonObject> Items, int Total)> ListTickets(string mode, string query, IReadOnlyList<string>? keys = null)
@@ -36,13 +38,20 @@ public sealed partial class JiraClient
         {
             "done" => $"{project} AND assignee = currentUser() AND resolved >= -14d ORDER BY resolved DESC",
             "search" => SearchJql(project, query),
-            "onboarding" => OnboardingJql(project, query, keys ?? []),
+            "mine" => $"{project} AND assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC",
+            "unassigned" => $"{project} AND assignee is EMPTY AND resolution = Unresolved ORDER BY created DESC",
+            "reported" => $"{project} AND reporter = currentUser() AND resolution = Unresolved ORDER BY updated DESC",
+            "onboarding" or "title" => TitleJql(project, query, keys ?? []),
+            "jql" => query.Trim(),
             _ => $"{project} AND resolution = Unresolved ORDER BY created DESC"
         };
+        // Nichts zu suchen (z. B. Pipeline ohne Wörter und ohne Tickets): leere Liste statt alles.
+        if (jql.Length == 0) return ([], 0);
         // Mit den Kommentaren: Der neueste davon entscheidet über den Ungelesen-Punkt – wie in der Queue.
         var url = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults=200&fields={ListFields},comment";
         // Ein inzwischen gelöschtes Ticket unter keys darf nicht die ganze Liste scheitern lassen.
-        if (mode == "onboarding") url += ",description&validateQuery=warn";
+        if (mode == "onboarding") url += ",description";
+        if (mode is "onboarding" or "title") url += "&validateQuery=warn";
         var result = await GetJson(url);
         var raw = (result["issues"] as JsonArray ?? new JsonArray()).Where(i => i is not null).Select(i => i!).ToList();
         var items = raw
@@ -63,17 +72,17 @@ public sealed partial class JiraClient
     }
 
     /// <summary>
-    /// Offene Tickets, in deren Titel eines der Wörter vorkommt. Jira sucht nur nach Wortanfängen;
-    /// ob der Titel wirklich damit beginnt („Bestellung … – Eintritt …“ ist keiner), prüft die Oberfläche.
+    /// Offene Tickets, in deren Titel einer der Begriffe vorkommt (durch Komma getrennt; mehrere Wörter: alle).
+    /// Jira sucht nur nach Wortanfängen; was genau passt, prüft die Oberfläche. Leer, wenn es nichts zu suchen gibt.
     /// </summary>
-    private static string OnboardingJql(string project, string words, IReadOnlyList<string> keys)
+    private static string TitleJql(string project, string words, IReadOnlyList<string> keys)
     {
         var terms = words.Split([',', ';', '\n'])
-            .Select(w => Regex.Match(w, @"[\p{L}\p{N}]+").Value)
-            .Where(w => w.Length > 1).Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(w => $"summary ~ \"{w}*\"").ToList();
+            .Select(term => Regex.Matches(term, @"[\p{L}\p{N}]+").Select(m => $"summary ~ \"{m.Value}*\"").ToList())
+            .Where(w => w.Count > 0)
+            .Select(w => $"({string.Join(" AND ", w)})").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (keys.Where(IsIssueKey).Distinct().Take(100).ToList() is { Count: > 0 } extra) terms.Add($"key in ({string.Join(",", extra)})");
-        if (terms.Count == 0) throw new Exception(L.T("Der Eintritts-Pipeline fehlen die Wörter für den Titel – unter Einstellungen → Pipeline"));
+        if (terms.Count == 0) return "";
         // Ohne „statusCategory != Done“: Das liesse auch Stati ohne Kategorie weg (z. B. „Waiting for support“).
         return $"{project} AND resolution = Unresolved AND ({string.Join(" OR ", terms)}) ORDER BY created DESC";
     }

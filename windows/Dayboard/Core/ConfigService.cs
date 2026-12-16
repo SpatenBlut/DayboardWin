@@ -39,6 +39,7 @@ public static class ConfigService
             ["weekTo"] = 3,
             ["daysAhead"] = 7
         },
+        ["ticketTabs"] = new JsonArray(), // eigene Reiter im Werkzeug „Tickets“ (ui/js/ticket-tabs.js)
         ["refreshMinutes"] = 10,
         ["autostart"] = true,
         ["autoUpdate"] = true,

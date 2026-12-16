@@ -12,6 +12,7 @@ import { $, el, icon, clamp, validColor } from './util.js'
 import { hint, card, field, input, select, switchRow, addButton } from './settings-parts.js'
 import { renderStatusEditor } from './settings-lists.js'
 import { buildPipelinePage, renderPipelineEditor, cleanPipelines } from './settings-pipelines.js'
+import { renderTabEditor, newTab, cleanTabs } from './settings-tabs.js'
 import { renderAppearance } from './settings-appearance.js'
 import { BRAND_ICON, fillInfo } from './settings-info.js'
 import { renderAiPage, renderAiConnections } from './settings-ai.js'
@@ -46,12 +47,13 @@ const PAGES = [
   { id: 'info', group: 'HUB', label: 'Info', desc: t('Version, Updates und wo deine Daten liegen.'), icon: svg('<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>') },
   { id: 'status', group: t('Tickets & Kalender'), label: t('Ticket-Status'), desc: t('Eigene Stati für Tickets – Farbe, Kürzel und Text im Menü.'), icon: svg('<path d="M2.5 3.6v3.3a1.2 1.2 0 0 0 .35.85l5.4 5.4a1.2 1.2 0 0 0 1.7 0l3.3-3.3a1.2 1.2 0 0 0 0-1.7l-5.4-5.4a1.2 1.2 0 0 0-.85-.35H3.7a1.2 1.2 0 0 0-1.2 1.2z"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/>') },
   { id: 'pipeline', group: t('Tickets & Kalender'), label: 'Pipeline', desc: t('Eigene Ticket-Pipelines: feste Schritte statt Notizen für eine Art Ticket.'), icon: svg('<circle cx="3.2" cy="4" r="1.6"/><circle cx="3.2" cy="12" r="1.6"/><path d="M3.2 5.6v4.8"/><path d="M6.6 4h7M6.6 8h5M6.6 12h7"/>') },
-  { id: 'jira', group: t('Tickets & Kalender'), label: 'Tickets', desc: t('Welche Jira-Tickets der HUB als deine Queue zeigt.'), icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
+  { id: 'jira', group: t('Tickets & Kalender'), label: 'Tickets', desc: t('Welche Jira-Tickets der HUB als deine Queue zeigt, und deine eigenen Reiter.'), icon: svg('<path d="M8 1.8l6.2 3.3L8 8.4 1.8 5.1z"/><path d="M1.8 8.1L8 11.4l6.2-3.3M1.8 11L8 14.3l6.2-3.3"/>') },
   { id: 'calendar', group: t('Tickets & Kalender'), label: t('Kalender'), desc: t('Woher die Meetings kommen und welche Tage angezeigt werden.'), icon: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.8v2.4M10.6 1.8v2.4"/><circle cx="5.5" cy="9.6" r=".6" fill="currentColor"/><circle cx="8" cy="9.6" r=".6" fill="currentColor"/>') }
 ]
 
 let statusDraft = []
 let pipelineDraft = []
+let tabDraft = []
 let endpointDraft = endpointDraftFrom(null)
 let currentPage = 'appearance'
 let mounted = null // Element, in dem die Einstellungen gerade stehen
@@ -189,11 +191,21 @@ function build () {
     field(t('Queue-ID'), input('cfg-jira-queue', cfg.jira.queueId, { placeholder: '222' })))
   const jql = field('JQL', input('cfg-jira-jql', cfg.jira.jql))
   jql.id = 'row-jql'
+  const tabList = el('div', 'edit-list')
+  tabList.id = 'tab-editor'
   page.jira.append(
+    el('div', 'look-label', t('Queue')),
     card(
       field(t('Quelle'), select('cfg-jira-mode', [['queue', t('Service-Desk-Queue')], ['jql', t('Eigene JQL-Abfrage')]], cfg.jira.mode === 'jql' ? 'jql' : 'queue')),
       queueRow,
-      jql))
+      jql),
+    el('div', 'look-label', t('Eigene Reiter')),
+    card(tabList, addButton(t('Reiter hinzufügen'), () => {
+      tabDraft.push(newTab())
+      renderTabEditor(tabDraft)
+      $('tab-editor').querySelector('.edit-row:last-child .tab-name')?.focus()
+    })),
+    hint(t('Sie stehen im Werkzeug „Tickets“ rechts neben den festen Reitern, in dieser Reihenfolge (ziehen). „Titel enthält“ findet Wörter und Wortanfänge, mehrere mit Komma getrennt. Ein Reiter liest nur, an den Tickets ändert er nichts.')))
 
   // Kalender
   const ics = field(t('ICS-URL (Outlook → Kalender freigeben → ICS-Link)'), input('cfg-ics', cal.icsUrl, { placeholder: 'https://outlook.office365.com/owa/calendar/…/calendar.ics' }))
@@ -452,6 +464,7 @@ function loadDrafts () {
   // Tief kopieren: Der Dialog der Automationen ändert sonst die gespeicherte Config mit.
   const saved = (state.config.pipelines || []).map((p) => ({ ...p, steps: (p.steps || []).map((s) => ({ ...s })), automations: (p.automations || []).map((a) => ({ ...a })) }))
   pipelineDraft.splice(0, pipelineDraft.length, ...saved)
+  tabDraft = (state.config.ticketTabs || []).map((x) => ({ ...x }))
   endpointDraft = endpointDraftFrom(state.config)
 }
 
@@ -491,6 +504,7 @@ export async function mountSettings (container, page) {
   new MutationObserver(scheduleFoot).observe(box, { childList: true, subtree: true })
 
   renderStatusEditor(statusDraft)
+  renderTabEditor(tabDraft)
   renderPipelineEditor(pipelineDraft)
   renderEndpointEditor(endpointDraft)
   renderAppearance()
@@ -523,6 +537,7 @@ function pageForms () {
     ;(pages[page] ||= []).push([node.id, node.type === 'checkbox' ? node.checked : node.value])
   }
   pages.status = [pages.status, statusDraft]
+  pages.jira = [pages.jira, tabDraft]
   pages.pipeline = [pages.pipeline, pipelineDraft]
   pages.endpoints = [pages.endpoints, endpointDraft]
   return Object.fromEntries(Object.entries(pages).map(([page, value]) => [page, JSON.stringify(value)]))
@@ -696,6 +711,7 @@ async function writeSettings () {
       color: validColor(s.color),
       sortLast: false
     })),
+    ticketTabs: cleanTabs(tabDraft),
     pipelines: cleanPipelines(pipelineDraft),
     aiEndpoints: cleanEndpoints(endpointDraft)
   })
@@ -720,6 +736,7 @@ async function writeSettings () {
   if (!mounted) return
   loadDrafts()
   renderStatusEditor(statusDraft)
+  renderTabEditor(tabDraft)
   renderPipelineEditor(pipelineDraft)
   await renderEndpointEditor(endpointDraft)
   snapshot = currentForm()

@@ -1,12 +1,12 @@
 // Eintritte (Pipeline der Art „onboarding“): der Knopf „Automatisch prüfen“ und die Helfer an den
 // Schritten. Geprüft wird nur lesend – Konto, Rufnummer und Passwort im AD, Home-Freigabe auf dem
-// Fileserver (Core/Onboarding.cs) –, Erledigtes hakt der HUB ab. Was etwas ändert, bereitet er nur
-// vor, wie die Bestell-Mail: Excel-Zeile und PowerShell-Befehle landen in der Zwischenablage,
-// ausgeführt werden sie von Hand. Passwort und Rollen fasst er nicht an.
+// Fileserver (Core/Onboarding.cs) –, Erledigtes hakt der HUB ab. Im AD und auf dem Server ändert er
+// nie etwas, auch nicht über Befehle zum Kopieren: Das macht man dort von Hand. Die Helfer legen nur
+// Text in die Zwischenablage (Excel-Zeile, Rufnummer) oder öffnen die Tabelle.
 
 import { api } from './api.js'
 import { state, entryOf, setEntry, dataChanged, mergeDetected, onboardingPipeline, pipelineOf } from './state.js'
-import { parseOnboarding, detectOnboarding, excelRow, phoneCommand, homeCommand, phonesIn } from './onboarding-data.js'
+import { parseOnboarding, detectOnboarding, excelRow, phonesIn } from './onboarding-data.js'
 import { openSettings } from './hub.js'
 import { el, fmtTime } from './util.js'
 import { t, tn } from './i18n.js'
@@ -217,16 +217,9 @@ export function onboardingTools (issue, repaint) {
         })
       return [...(chosen ? [el('span', 'tt-onb-chosen', chosen)] : []), toggle]
     },
-    adPhone (status) {
-      const command = status?.verified ? phoneCommand(info.account, status.phone || entryOf(key).onboardingPhone || '') : ''
-      if (!command) return []
-      return [linkButton(t('Befehl kopieren'), `${t('PowerShell-Befehl für das AD. Der HUB führt ihn nicht aus – einfügen, lesen, bestätigen:')}\n\n${command}`, (button) => copyFrom(button, command))]
-    },
-    home (status) {
-      const check = results.get(key)?.check
-      const command = status?.verified && status.home === false ? homeCommand(info.account, check.domain, onboardingPipeline()?.homeFolder) : ''
-      if (!command) return []
-      return [linkButton(t('Befehl kopieren'), `${t('PowerShell-Befehl, als Administrator auf {server} auszuführen. Der HUB führt ihn nicht aus – einfügen, lesen, bestätigen:', { server: check.server })}\n\n${command}`, (button) => copyFrom(button, command))]
+    adPhone () {
+      const chosen = entryOf(key).onboardingPhone
+      return chosen ? [linkButton(t('Nummer kopieren'), t('Kopiert {phone} – eintragen musst du sie im AD selbst, der HUB ändert dort nichts', { phone: chosen }), (button) => copyFrom(button, chosen))] : []
     },
     excelShare () {
       const url = tableUrl()
@@ -257,7 +250,7 @@ export function onboardingTools (issue, repaint) {
     },
     decorate (stepId, row, done) {
       if (done) return
-      const parts = helpers[stepId]?.(statusOf(key)) || []
+      const parts = helpers[stepId]?.() || []
       if (parts.length) {
         const box = el('span', 'tt-onb-actions')
         box.append(...parts)

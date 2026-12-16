@@ -6,7 +6,8 @@
 // der Ticket-KI; gesendet wird nur, was hier jemand von Hand abschickt.
 
 import { api } from './api.js'
-import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged, markPipelines, hasChecklist, setPipeline, pipelines, pipelineOf, onboardingPipeline, titleMatches } from './state.js'
+import { state, entryOf, statusDef, ownStatuses, saveConfig, notesOf, setEntry, onData, isUnread, markRead, dataChanged, markPipelines, hasChecklist, setPipeline, pipelines, pipelineOf } from './state.js'
+import { ticketTabs, tabRequest, tabItems } from './ticket-tabs.js'
 import { $, el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
 import { onView, currentView, currentTab, showView, openSettings } from './hub.js'
 import { statusChip, prioClass, openTicket } from './tickets.js'
@@ -19,14 +20,6 @@ import { openInTicketAi } from './ticket-ai.js'
 import { createTicketPane, fmtDateTime, APPROVAL_TEXT, makeSplitter } from './ticket-detail.js'
 import { moved, setTicketHooks } from './nav.js'
 import { t } from './i18n.js'
-
-const MODES = [
-  { id: 'queue', label: t('Queue'), hint: t('Deine Queue – dieselben Tickets wie auf dem Desktop') },
-  // Nur mit der Eintritts-Pipeline (renderModes).
-  { id: 'onboarding', label: t('Eintritte'), hint: t('Offene Eintritte nach Monat, der nächste zuoberst') },
-  { id: 'open', label: t('Alle offenen'), hint: t('Alle offenen Tickets im Projekt') },
-  { id: 'done', label: t('Erledigt'), hint: t('Deine Tickets, in den letzten 14 Tagen erledigt') }
-]
 
 /** Stelle in der Liste der Einstellungen; ohne Status zählt „Kein Status“, ein gelöschter Status ganz hinten. */
 function ownStatusRank (issue) {
@@ -61,7 +54,7 @@ const PRIO_RANK = { blocker: 0, highest: 0, critical: 1, high: 2, medium: 3, nor
 const DESC_FIRST = ['created', 'updated', 'key']
 
 const view = {
-  mode: 'queue',
+  mode: 'queue', // ID des Reiters (ticket-tabs.js)
   query: '', // Suche im ganzen Projekt (Enter)
   filter: '', // sofortiger Filter in der geladenen Liste
   items: [],
@@ -77,16 +70,15 @@ let pane = null
 
 /* ------------------------------------------------------------- laden */
 
-/** Eintritte: die Wörter aus der Pipeline, dazu Tickets, die ich per Rechtsklick hineingestellt habe. */
-function listRequest () {
-  if (view.query) return ['search', view.query]
-  if (view.mode !== 'onboarding') return [view.mode]
-  const pipeline = onboardingPipeline()
-  const byHand = Object.keys(state.ticketStatus).filter((key) => entryOf(key).pipelineBy === 'me' && pipelineOf(key)?.id === pipeline?.id)
-  return ['onboarding', pipeline?.match || '', byHand]
+/** Gewählter Reiter; in den Einstellungen entfernt: wieder die Queue. */
+function activeTab () {
+  const tabs = ticketTabs()
+  const tab = tabs.find((x) => x.id === view.mode) || tabs[0]
+  view.mode = tab.id
+  return tab
 }
 
-const isOnboardingView = () => view.mode === 'onboarding' && !view.query && !!onboardingPipeline()
+const isOnboardingView = () => !view.query && activeTab().show === 'onboarding'
 
 async function load ({ quiet = false } = {}) {
   if (!state.config?.jira?.token) {
@@ -95,27 +87,26 @@ async function load ({ quiet = false } = {}) {
     render()
     return
   }
-  // Pipeline in den Einstellungen entfernt: Die Ansicht gibt es dann nicht mehr.
-  if (view.mode === 'onboarding' && !onboardingPipeline()) view.mode = 'queue'
+  const tab = activeTab()
+  const query = view.query
   view.loading = true
   if (!quiet) renderList()
-  const request = listRequest()
+  // Inzwischen einen anderen Reiter gewählt oder gesucht: Dessen Abruf läuft schon, diese Antwort gehört nicht dorthin.
+  const outdated = () => view.mode !== tab.id || view.query !== query
   try {
-    const res = await api.ticketsList(...request)
-    // Inzwischen eine andere Ansicht gewählt: deren Abruf läuft schon, diese Antwort gehört nicht dorthin.
-    if (request[0] !== listRequest()[0]) return
+    const res = await api.ticketsList(...(query ? ['search', query] : tabRequest(tab)))
+    if (outdated()) return
     if (res.ok) {
       markPipelines(res.items)
-      view.items = isOnboardingView()
-        ? res.items.filter((i) => i.statusCategory !== 'done' && (titleMatches(onboardingPipeline(), i) || pipelineOf(i.key)?.kind === 'onboarding'))
-        : res.items
-      view.total = isOnboardingView() ? view.items.length : res.total || res.items.length
+      view.items = query ? res.items : tabItems(tab, res.items)
+      view.total = view.items.length < res.items.length ? view.items.length : res.total || res.items.length
       view.error = ''
       view.loadedAt = Date.now()
     } else {
       view.error = res.error
     }
   } catch (err) {
+    if (outdated()) return
     view.error = err.message
   }
   view.loading = false
@@ -236,7 +227,7 @@ function loadDetail (key, { replace = false } = {}) {
  * nicht mehr in Queue/Alle offenen. Das offene Detail bleibt stehen.
  */
 function dropIfResolved (ticket) {
-  if (view.query || view.mode === 'done' || !(ticket.resolution || ticket.statusCategory === 'done')) return
+  if (view.query || ['done', 'jql'].includes(activeTab().show) || !(ticket.resolution || ticket.statusCategory === 'done')) return
   const left = view.items.filter((i) => i.key !== ticket.key)
   if (left.length === view.items.length) return
   view.items = left
@@ -451,7 +442,7 @@ function renderList () {
   }
   if (view.error) {
     const box = el('div', 'error', view.error)
-    const retry = el('button', null, t('Erneut versuchen'))
+    const retry = el('button', 'btn btn-ghost', t('Erneut versuchen'))
     retry.addEventListener('click', () => load())
     box.appendChild(retry)
     list.replaceChildren(box)
@@ -471,9 +462,40 @@ function renderList () {
   rows.scrollTop = scroll
 }
 
+/** Reiter aufbauen – neu nur, wenn sich in den Einstellungen etwas daran geändert hat. */
+let builtTabs = ''
+function buildModes () {
+  const tabs = ticketTabs()
+  const now = JSON.stringify(tabs)
+  if (now === builtTabs) return
+  // Die Suche hinter dem offenen Reiter hat sich geändert: beim nächsten Mal neu laden.
+  if (builtTabs && JSON.stringify(JSON.parse(builtTabs).find((x) => x.id === view.mode)) !== JSON.stringify(tabs.find((x) => x.id === view.mode))) view.loadedAt = 0
+  builtTabs = now
+  const modes = document.querySelector('.tt-modes')
+  for (const old of modes.querySelectorAll(':scope > button')) old.remove()
+  for (const tab of tabs) {
+    const btn = el('button', null, tab.name)
+    btn.type = 'button'
+    btn.dataset.mode = tab.id
+    btn.title = tab.hint
+    btn.setAttribute('role', 'tab')
+    btn.addEventListener('click', () => {
+      view.mode = tab.id
+      view.query = ''
+      view.items = []
+      view.error = ''
+      renderModes() // Kapsel gleitet sofort, nicht erst nach dem Laden
+      closeDetail()
+      load()
+    })
+    modes.appendChild(btn)
+  }
+}
+
 function renderModes () {
+  buildModes()
+  activeTab() // gibt es den gewählten Reiter nicht mehr, gilt die Queue
   for (const btn of document.querySelectorAll('.tt-modes button')) {
-    if (btn.dataset.mode === 'onboarding') btn.hidden = !onboardingPipeline()
     const active = !view.query && btn.dataset.mode === view.mode
     btn.classList.toggle('active', active)
     btn.setAttribute('aria-selected', String(active))
@@ -523,6 +545,7 @@ function onKey (e) {
 
 /** Beim Öffnen laden – höchstens jede Minute neu, sonst die geladene Liste zeigen. */
 function activate () {
+  renderModes()
   if (Date.now() - view.loadedAt > 60_000) load({ quiet: view.items.length > 0 })
   else render()
 }
@@ -545,23 +568,6 @@ export function initTicketsTool () {
     else if (!key && pane.key) closeDetail()
   })
   const modes = document.querySelector('.tt-modes')
-  for (const m of MODES) {
-    const btn = el('button', null, m.label)
-    btn.type = 'button'
-    btn.dataset.mode = m.id
-    btn.title = m.hint
-    btn.setAttribute('role', 'tab')
-    btn.addEventListener('click', () => {
-      view.mode = m.id
-      view.query = ''
-      view.items = []
-      renderModes() // Kapsel gleitet sofort, nicht erst nach dem Laden
-      closeDetail()
-      load()
-    })
-    modes.appendChild(btn)
-  }
-
   renderModes()
   initSegmented(modes)
 

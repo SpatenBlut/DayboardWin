@@ -13,10 +13,13 @@
 
 /* ---- Leiste: Auswahl, Suche, Anzahl */
 
-.tt-bar { display: flex; align-items: center; gap: 10px; }
+.tt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 
 .tt-modes {
   display: flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: 2px;
   padding: 3px;
   border-radius: 11px;
@@ -31,6 +34,7 @@
   color: var(--muted);
   font-size: 12.5px;
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.15s, color 0.15s;
 }
 .tt-modes button:hover { color: var(--text); }
@@ -50,7 +54,7 @@
 .tt-query .icon-btn { width: 24px; height: 24px; }
 
 .tt-search {
-  flex: 1;
+  flex: 1 1 260px;
   max-width: 520px;
   display: flex;
   align-items: center;
@@ -266,6 +270,7 @@ button.tt-th:hover,
 .tt-updated { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .tt-empty { padding: 40px 10px; text-align: center; color: var(--faint); }
 .tt-list > .error { margin: 12px 6px; }
+.tt-list > .error .btn { margin-left: 12px; padding: 3px 10px; font-size: 12px; }
 
 /* ---- Detail */
 

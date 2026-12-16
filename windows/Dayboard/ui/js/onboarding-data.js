@@ -1,6 +1,9 @@
 // Eintritte, der rechnende Teil (ohne Oberfläche und ohne Host): Angaben aus dem Ticket lesen,
 // nach Monat gruppieren, aus dem Stand im AD die erledigten Schritte ableiten und die Texte
-// zum Kopieren bauen (Excel-Zeile, PowerShell-Befehle). Anzeige: ticket-onboarding.js.
+// für Excel bauen. Anzeige: ticket-onboarding.js.
+//
+// Das AD wird nur gelesen. Hier entstehen auch keine Befehle, die dort etwas ändern würden – die
+// Sperre „AdNurLesen“ in Dayboard.csproj bricht sonst den Build ab.
 
 import { t, tn, locale } from './i18n.js'
 
@@ -47,7 +50,7 @@ export function parseDate (text) {
 
 const tidy = (text) => String(text || '').replace(/[\u0001-\u0004]/g, '').replace(/\*/g, '').replace(/\s+/g, ' ').trim()
 
-/** Kürzel, so wie AD und Befehle es brauchen – alles andere (Satz, Sonderzeichen) ist keines. */
+/** Kürzel, so wie das AD es braucht – alles andere (Satz, Sonderzeichen) ist keines. */
 const cleanAccount = (text) => {
   const s = tidy(text).toLowerCase()
   return /^[a-z0-9][a-z0-9._-]{0,19}$/.test(s) ? s : ''
@@ -175,13 +178,12 @@ const RESET_AFTER_MS = 5 * 60_000
 
 /**
  * Aus dem Stand im AD und auf dem Fileserver: was erledigt ist und was auffällt.
- * found: { schrittId: { why, at } } · notes: [{ level: 'warn' | 'info', text }] ·
- * verified: Konto gefunden und es gehört der Person – nur dann gibt es Befehle zum Kopieren.
+ * found: { schrittId: { why, at } } · notes: [{ level: 'warn' | 'info', text }].
  */
 export function detectOnboarding (info, check) {
   const found = {}
   const notes = []
-  const result = { found, notes, verified: false, phone: '', home: null }
+  const result = { found, notes }
   const warn = (text) => notes.push({ level: 'warn', text })
   const account = check?.account
 
@@ -205,7 +207,6 @@ export function detectOnboarding (info, check) {
     return result
   }
 
-  result.verified = true
   notes.push({ level: 'info', text: account.enabled
     ? t('Konto „{account}“ ({owner}) ist aktiv.', { account: info.account, owner: account.name })
     : t('Konto „{account}“ ({owner}) ist angelegt, aber noch deaktiviert.', { account: info.account, owner: account.name }) })
@@ -213,9 +214,8 @@ export function detectOnboarding (info, check) {
   // Rufnummer: muss unter „Rufnummer“ und unter „Andere…“ stehen.
   const main = cleanPhone(account.phone)
   const others = (account.others || []).map(cleanPhone).filter(Boolean)
-  result.phone = main || others[0] || ''
-  if (result.phone) {
-    found.phone = { why: t('Im AD steht {phone}', { phone: result.phone }) }
+  if (main || others.length) {
+    found.phone = { why: t('Im AD steht {phone}', { phone: main || others[0] }) }
     if (main && others.includes(main)) found.adPhone = { why: t('{phone} steht bei „Rufnummer“ und „Andere…“', { phone: main }) }
     else if (main && others.length) warn(t('Im AD stehen zwei verschiedene Nummern: {main} bei „Rufnummer“, {other} bei „Andere…“.', { main, other: others.join(', ') }))
     else warn(main ? t('{phone} steht nur bei „Rufnummer“, unter „Andere…“ fehlt sie.', { phone: main }) : t('{phone} steht nur unter „Andere…“, bei „Rufnummer“ fehlt sie.', { phone: others[0] }))
@@ -226,12 +226,11 @@ export function detectOnboarding (info, check) {
   if (set - Date.parse(account.created || '') > RESET_AFTER_MS) found.password = { why: t('Passwort im AD nach dem Anlegen neu gesetzt'), at: account.passwordSet }
   else if (account.mustChange) warn(t('„Benutzer muss Kennwort bei der nächsten Anmeldung ändern“ ist noch angehakt.'))
 
-  result.home = account.home ?? null
   if (account.home) found.home = { why: t('Freigabe {share} gibt es', { share: `\\\\${check.server}\\${info.account}$` }) }
   return result
 }
 
-/* ---------------------------------------------------- texte zum kopieren */
+/* --------------------------------------------------------- excel-zeile */
 
 /** Eine Zelle: ohne Tabulator und Umbruch. Beginnt sie mit = + - @ oder ", rechnet Excel damit oder liest sie falsch – der Text stammt aus dem Ticket, also entschärfen. */
 const cell = (value) => {
@@ -241,42 +240,3 @@ const cell = (value) => {
 
 /** Zeile für die Excel-Tabelle, Spalten wie in der Anleitung: Vorname, Nachname, Start, Kürzel, VG, Rolle, Organisation, Gerät. */
 export const excelRow = (info) => [info.first || info.name, info.last, fmtStart(info.start), info.account.toUpperCase(), info.manager, info.role, info.org, info.device].map(cell).join('\t')
-
-/*
- * Befehle für die Schritte, die etwas ändern. Der HUB führt sie nie aus. Hinein kommen nur geprüfte
- * Werte (Kürzel, Nummer, Domäne, Pfad), nie freier Text aus dem Ticket. Beide sehen zuerst nach,
- * ob schon etwas da ist, und PowerShell fragt vor dem Ändern noch einmal (-Confirm).
- */
-const isAccount = (account) => !!account && cleanAccount(account) === account
-const DOMAIN = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/
-const FOLDER = /^[A-Za-z]:\\[\p{L}\p{N} _.\\-]*$/u
-
-/** Rufnummer in beide Felder im AD. '' wenn etwas fehlt oder nicht passt. */
-export function phoneCommand (account, phone) {
-  if (!isAccount(account) || !phone || cleanPhone(phone) !== phone) return ''
-  return [
-    '& {',
-    `  $nr = '${phone}'`,
-    `  $u = Get-ADUser -Identity '${account}' -Properties telephoneNumber, otherTelephone`,
-    "  $alt = @($u.telephoneNumber) + @($u.otherTelephone) | Where-Object { $_ -and ($_ -replace '[^0-9+]') -ne $nr }",
-    '  if ($alt) { Write-Warning "$($u.Name) hat schon eine andere Nummer: $alt"; return }',
-    '  Set-ADUser -Identity $u -Replace @{ telephoneNumber = $nr; otherTelephone = $nr } -Confirm',
-    '}'
-  ].join('\n')
-}
-
-/** Home-Ordner anlegen und als „kürzel$“ freigeben (nur der Benutzer: Ändern und Lesen) – auf dem Fileserver auszuführen. */
-export function homeCommand (account, domain, folder) {
-  const root = String(folder || '').trim().replace(/\\+$/, '')
-  if (!isAccount(account) || !DOMAIN.test(domain || '') || !FOLDER.test(`${root}\\`)) return ''
-  return [
-    '& {',
-    `  $name = '${account}$'`,
-    `  $pfad = '${root}\\${account}'`,
-    '  if (Get-SmbShare -Name $name -ErrorAction SilentlyContinue) { Write-Warning "Die Freigabe $name gibt es schon"; return }',
-    '  if (-not (Test-Path -LiteralPath $pfad)) { New-Item -ItemType Directory -Path $pfad -Confirm -ErrorAction Stop | Out-Null }',
-    '  if (-not (Test-Path -LiteralPath $pfad)) { return }',
-    `  New-SmbShare -Name $name -Path $pfad -ChangeAccess '${domain}\\${account}' -Confirm`,
-    '}'
-  ].join('\n')
-}

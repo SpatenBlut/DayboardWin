@@ -300,5 +300,20 @@ export default {
   'Entwicklungs-Build – Updates nur in der installierten App': 'Development build – updates only in the installed app',
   'Notizen, Stati, Todos und Einstellungen liegen in ': 'Notes, statuses, todos and settings are stored in ',
   ' – Updates ändern dort nichts. Täglich eine Sicherung unter backup\\. ': ' – updates don\'t change anything there. A daily backup is kept under backup\\. ',
-  'Datenordner öffnen': 'Open data folder'
+  'Datenordner öffnen': 'Open data folder',
+  'z. B. drucker, scanner': 'e.g. printer, scanner',
+  'z. B. priority = High AND resolution = Unresolved': 'e.g. priority = High AND resolution = Unresolved',
+  '(keine Pipeline)': '(no pipeline)',
+  'Name': 'Name',
+  'Einmal in Jira suchen und zählen': 'Search Jira once and count',
+  'Testen': 'Test',
+  'Sucht …': 'Searching …',
+  '{n} Ticket ✓': '{n} ticket ✓',
+  '{n} Tickets ✓': '{n} tickets ✓',
+  'Geht nicht': 'Does not work',
+  'Reiter entfernen': 'Remove tab',
+  'Welche Jira-Tickets der HUB als deine Queue zeigt, und deine eigenen Reiter.': 'Which Jira tickets the HUB shows as your queue, and your own tabs.',
+  'Eigene Reiter': 'Your own tabs',
+  'Reiter hinzufügen': 'Add tab',
+  'Sie stehen im Werkzeug „Tickets“ rechts neben den festen Reitern, in dieser Reihenfolge (ziehen). „Titel enthält“ findet Wörter und Wortanfänge, mehrere mit Komma getrennt. Ein Reiter liest nur, an den Tickets ändert er nichts.': 'They appear in the “Tickets” tool to the right of the fixed tabs, in this order (drag to reorder). “Title contains” finds words and word beginnings, several separated by commas. A tab only reads; it changes nothing on the tickets.'
 }

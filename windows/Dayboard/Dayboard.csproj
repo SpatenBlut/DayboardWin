@@ -54,6 +54,20 @@
     <None Include="ui\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="ui" />
   </ItemGroup>
 
+  <!-- Sperre: Der HUB liest das Active Directory nur und fasst die Excel-Tabelle der Eintritte nicht an.
+       Taucht im Code oder in der Oberfläche etwas auf, das dort (oder bei Freigaben auf dem Fileserver)
+       schreiben könnte, bricht jeder Build ab – auch der fürs Release. Nur bewusst und mit Freigabe ändern, siehe Ideas/ToolIdeas.cs (OnboardingInAd). -->
+  <PropertyGroup>
+    <AdWritePattern>CommitChanges|GetDirectoryEntry|DirectoryEntry\b|AccountManagement|PrincipalContext|LdapConnection|DirectoryServices\.Protocols|(Set|New|Remove|Add|Enable|Disable|Unlock|Move|Rename|Clear|Restore)-AD[A-Z]|\bds(add|mod|rm|move)\b|Net(User|Group|LocalGroup|Share)(Add|Set|Del|Change)|(New|Set|Remove|Grant|Revoke|Block)-Smb|Excel\.Application|Interop\.Excel|ClosedXML|DocumentFormat\.OpenXml|graph\.microsoft\.com</AdWritePattern>
+  </PropertyGroup>
+  <Target Name="AdNurLesen" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <AdPruefen Include="@(Compile->'%(FullPath)');$(MSBuildProjectDirectory)\ui\**\*.js;$(MSBuildProjectDirectory)\ui\**\*.html" />
+      <AdSchreibt Include="@(AdPruefen)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(FullPath)')), $(AdWritePattern)))" />
+    </ItemGroup>
+    <Error Condition="'@(AdSchreibt)' != ''" Text="AD-Sperre: Hier könnte etwas ins Active Directory, auf den Fileserver oder in die Excel-Tabelle schreiben: @(AdSchreibt, ', ')" />
+  </Target>
+
   <!-- Ideensammlung für kommende Werkzeuge: liegt im Code, wird aber nicht mitkompiliert. -->
   <ItemGroup>
     <Compile Remove="Ideas\**" />
