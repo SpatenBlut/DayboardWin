@@ -306,6 +306,7 @@ public sealed class Bridge
                 if (method.StartsWith(AiModule.Prefix, StringComparison.Ordinal)) return await AiModule.Handle(method, args);
                 if (method.StartsWith(TicketAiModule.Prefix, StringComparison.Ordinal)) return await TicketAiModule.Handle(method, args);
                 if (method.StartsWith(HubApiModule.Prefix, StringComparison.Ordinal)) return await HubApiModule.Handle(method, args);
+                if (method.StartsWith(SyncModule.Prefix, StringComparison.Ordinal)) return await SyncModule.Handle(method, args);
                 throw new Exception(L.F("Unbekannte Funktion: {0}", method));
         }
     }

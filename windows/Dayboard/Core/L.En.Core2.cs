@@ -146,5 +146,19 @@ internal static partial class L
         d["Nach Zeile {0} ist kein Platz mehr, ohne den Abstand zum nächsten Monat zu verlieren – bitte dort von Hand Zeilen einfügen."] = "There is no room after row {0} without losing the gap to the next month – please insert rows there by hand.";
         d["Die Kontrolle nach dem Schreiben passte nicht. Es wurde nichts gespeichert."] = "The check after writing didn't match. Nothing was saved.";
         d["SharePoint nennt den Ort der Tabelle nicht. Es wurde nichts geändert."] = "SharePoint doesn't give the location of the table. Nothing was changed.";
+
+        // Team-Sync
+        d["Das ist kein gültiger Einladungscode – bitte vollständig einfügen."] = "This is not a valid invitation code – please paste all of it.";
+        d["Dieser PC ist schon verbunden – zuerst trennen."] = "This PC is already connected – disconnect it first.";
+        d["Unbekanntes Profil"] = "Unknown profile";
+        d["Sync-Server nicht erreichbar"] = "Sync server not reachable";
+        d["Der Code ist abgelaufen oder wurde schon benutzt."] = "The code has expired or was already used.";
+        d["Dieser PC wurde vom Sync-Server entfernt."] = "This PC was removed from the sync server.";
+        d["Das dürfen nur Admins des Teams."] = "Only team admins can do this.";
+        d["Der Sync-Server ist voll."] = "The sync server is full.";
+        d["Unter dieser Adresse antwortet kein Sync-Server (HTTP {0})."] = "No sync server answers at this address (HTTP {0}).";
+        d["Der Sync-Server meldet einen Fehler: {0}"] = "The sync server reports an error: {0}";
+        d["Keine gültige Adresse – sie beginnt mit https://"] = "Not a valid address – it starts with https://";
+        d["Nicht mit einem Sync-Server verbunden"] = "Not connected to a sync server";
     }
 }

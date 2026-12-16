@@ -461,3 +461,10 @@
 .pipe-step-where:hover { border-color: var(--line); color: var(--muted); }
 .pipe-step-where.set { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .pipe-step-auto { display: inline-flex; align-items: center; gap: 3px; }
+
+/* ---- Team-Sync (settings-team.js) */
+.team-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0 10px; }
+.team-member { display: flex; align-items: center; gap: 10px; min-height: 38px; font-size: 13px; }
+.team-member + .team-member { border-top: 1px solid var(--line-soft); }
+.team-member .team-name { font-weight: 600; }
+.team-member .link-btn { margin-left: auto; }

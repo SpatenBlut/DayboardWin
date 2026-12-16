@@ -10,6 +10,7 @@ import { el, icon, ICONS, fmtShortDate, fmtTime, relativeTime, growToDouble } fr
 import { statusChip, prioClass, openTicket } from './tickets.js'
 import { notesSection } from './ticket-notes.js'
 import { checklistSection, applyDetected } from './ticket-checklist.js'
+import { personSection, personStatus } from './team-view.js'
 import { t, tn, locale } from './i18n.js'
 
 export const APPROVAL_TEXT = { approved: t('Genehmigt'), declined: t('Abgelehnt'), pending: t('Ausstehend') }
@@ -391,11 +392,13 @@ function composer (ticket, ctx) {
   })
   return wrap
 }
-function detailPills (issue, onChange) {
+/** person: Status dieser Person statt des eigenen, nur zum Ansehen. */
+function detailPills (issue, onChange, person) {
   const pills = el('div', 'tt-pills')
   if (issue.status) pills.appendChild(el('span', 'tt-pill status', issue.status))
   if (issue.priority) pills.appendChild(el('span', `prio ${prioClass(issue.priority)}`, issue.priority))
-  if (issue.url) pills.appendChild(statusChip(issue, onChange))
+  if (person) pills.appendChild(personStatus(person, issue.key))
+  else if (issue.url) pills.appendChild(statusChip(issue, onChange))
   return pills
 }
 
@@ -504,6 +507,7 @@ function attachmentsSection (ticket) {
  *  onLoaded(ticket) – frisch geladen (z. B. Liste mitführen)
  *  onChange()       – eigener Status, Notiz oder Checkliste geändert
  *  onShow(open)     – Bereich ein- oder ausgeblendet
+ *  person()         – wessen Status, Notizen und Fortschritt (team-view.js, nur zum Ansehen); leer = meine
  */
 export function createTicketPane (pane, options = {}) {
   const s = { key: null, issue: null, detail: null, error: '', refreshing: false }
@@ -550,7 +554,7 @@ export function createTicketPane (pane, options = {}) {
       if (res.ok && s.key === key && s.detail?.key === key) {
         s.detail = res.ticket
         options.onLoaded?.(res.ticket)
-        pane.querySelector('.tt-pills')?.replaceWith(detailPills(res.ticket, render))
+        pane.querySelector('.tt-pills')?.replaceWith(detailPills(res.ticket, render, options.person?.()))
         pane.querySelector('.td-side')?.replaceWith(sideSection(res.ticket))
         pane.querySelector('.tt-history')?.replaceWith(historySection(res.ticket))
       }
@@ -569,6 +573,7 @@ export function createTicketPane (pane, options = {}) {
       return
     }
 
+    const person = options.person?.()
     const issue = s.detail || s.issue || { key: s.key, summary: '' }
     const head = el('header', 'tt-detail-head')
     const top = el('div', 'tt-detail-top')
@@ -594,7 +599,7 @@ export function createTicketPane (pane, options = {}) {
     closeBtn.appendChild(icon(ICONS.x))
     closeBtn.addEventListener('click', () => (options.onClose ? options.onClose() : close()))
     top.appendChild(closeBtn)
-    head.append(top, el('h2', null, issue.summary), detailPills(issue, () => { render(); changed() }))
+    head.append(top, el('h2', null, issue.summary), detailPills(issue, () => { render(); changed() }, person))
 
     const body = el('div', 'tt-detail-body')
     if (s.error) {
@@ -607,8 +612,10 @@ export function createTicketPane (pane, options = {}) {
       const main = el('div', 'td-main')
 
       // Eigenes zuerst: Checkliste bei einer Pipeline, sonst Notizen.
-      markPipelines([ticket])
-      if (hasChecklist(ticket.key)) {
+      if (!person) markPipelines([ticket])
+      if (person) {
+        main.appendChild(personSection(person, ticket.key))
+      } else if (hasChecklist(ticket.key)) {
         if (applyDetected(ticket)) changed()
         main.appendChild(checklistSection(ticket, changed))
       } else {
@@ -630,7 +637,7 @@ export function createTicketPane (pane, options = {}) {
     const typing = pane.querySelector('.tt-composer textarea')
     const caret = typing && document.activeElement === typing ? [typing.selectionStart, typing.selectionEnd] : null
     pane.replaceChildren(head, body)
-    if (s.detail) {
+    if (s.detail && !person) {
       const box = composer(s.detail, { current: () => s.detail, reload: () => open(s.key, s.issue) })
       pane.appendChild(box)
       if (caret) {

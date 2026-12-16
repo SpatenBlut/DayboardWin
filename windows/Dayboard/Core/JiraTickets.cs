@@ -43,6 +43,8 @@ public sealed partial class JiraClient
             "reported" => $"{project} AND reporter = currentUser() AND resolution = Unresolved ORDER BY updated DESC",
             "onboarding" or "title" => TitleJql(project, query, keys ?? []),
             "jql" => query.Trim(),
+            // Tickets eines Teammitglieds (Team-Sync). Was ich in Jira nicht sehen darf, lässt Jira weg.
+            "keys" => (keys ?? []).Where(IsIssueKey).Distinct().Take(200).ToList() is { Count: > 0 } list ? $"key in ({string.Join(",", list)}) ORDER BY updated DESC" : "",
             _ => $"{project} AND resolution = Unresolved ORDER BY created DESC"
         };
         // Nichts zu suchen (z. B. Pipeline ohne Wörter und ohne Tickets): leere Liste statt alles.
@@ -51,7 +53,7 @@ public sealed partial class JiraClient
         var url = $"{_baseUrl}/rest/api/2/search?jql={Uri.EscapeDataString(jql)}&maxResults=200&fields={ListFields},comment";
         // Ein inzwischen gelöschtes Ticket unter keys darf nicht die ganze Liste scheitern lassen.
         if (mode == "onboarding") url += ",description";
-        if (mode is "onboarding" or "title") url += "&validateQuery=warn";
+        if (mode is "onboarding" or "title" or "keys") url += "&validateQuery=warn";
         var result = await GetJson(url);
         var raw = (result["issues"] as JsonArray ?? new JsonArray()).Where(i => i is not null).Select(i => i!).ToList();
         var items = raw

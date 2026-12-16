@@ -1,0 +1,18 @@
+services:
+  hub-sync:
+    build: .
+    container_name: hub-sync
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    ports:
+      # Plain HTTP: only for the reverse proxy that adds HTTPS.
+      - "${BIND:-127.0.0.1}:${PORT:-3000}:3000"
+    volumes:
+      - data:/data
+
+volumes:
+  data:

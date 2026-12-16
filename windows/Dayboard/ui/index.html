@@ -89,6 +89,8 @@
   <!-- Werkzeug „Tickets“ (js/tickets-tool.js): Liste links, gewähltes Ticket rechts -->
   <main class="tickets-tool tickets-only" id="tickets-tool">
     <div class="tt-bar">
+      <!-- Nur mit Team-Sync: wessen Tickets (renderPeople in js/tickets-tool.js) -->
+      <button class="tt-person" id="tt-person" type="button" title="Wessen Tickets?" aria-haspopup="menu" hidden></button>
       <div class="tt-modes" role="tablist" aria-label="Auswahl"></div>
       <span class="tt-query" id="tt-query" hidden><span></span><button class="icon-btn" id="tt-query-clear" type="button" title="Suche aufheben" aria-label="Suche aufheben"><svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1 1l7 7M8 1L1 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button></span>
       <label class="tt-search">

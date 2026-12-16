@@ -8,6 +8,16 @@ import { t, language, locale } from './i18n.js'
 
 const PATCHNOTES = [
   {
+    version: '3.19.0',
+    date: '16.12.2026',
+    items: [
+      ['Team-Sync', 'Status, Notizen und Fortschritt der Pipelines gleichen sich alle 5 Sekunden mit deinem Team und deinen anderen PCs ab. Dafür braucht ihr einen eigenen kleinen Server; die Vorlage liegt im Ordner „server“ auf GitHub. Einrichten und einladen kannst du unter Einstellungen → Team-Sync. Ohne Server bleibt alles wie bisher.'],
+      ['Tickets der anderen ansehen', 'Oben links in „Tickets“ wählst du, wessen Tickets du siehst: mit Status, Notizen und Fortschritt, nur zum Ansehen. Die Titel lädt dein eigener Jira-Zugang, du siehst also nur, was du in Jira auch sehen darfst.'],
+      ['Verschlüsselt, auch für den Server', 'Alles wird verschlüsselt, bevor es deinen PC verlässt. Den Schlüssel hat nur dein Team, der Server kann nichts lesen. AI Chat, Zugänge, Rufnummern und Tickettexte werden nicht abgeglichen.'],
+      ['Auch ohne Verbindung', 'Ist der Server nicht erreichbar, arbeitest du normal weiter. Danach führt der HUB beides zusammen: Habt ihr dasselbe Ticket auf zwei PCs geändert, bleiben beide Notizen erhalten.']
+    ]
+  },
+  {
     version: '3.18.0',
     date: '16.12.2026',
     items: [

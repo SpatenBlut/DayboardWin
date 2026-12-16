@@ -14,6 +14,7 @@ import { renderStatusEditor } from './settings-lists.js'
 import { tabler } from './icons.js'
 import { buildPipelinePage, renderPipelineEditor, cleanPipelines } from './settings-pipelines.js'
 import { renderTabEditor, newTab, cleanTabs } from './settings-tabs.js'
+import { renderTeamPage } from './settings-team.js'
 import { renderAppearance } from './settings-appearance.js'
 import { BRAND_ICON, fillInfo } from './settings-info.js'
 import { renderAiPage, renderAiConnections } from './settings-ai.js'
@@ -40,6 +41,7 @@ const PAGES = [
   { id: 'appearance', group: 'HUB', label: t('Darstellung'), desc: t('Farben und Stil der Oberfläche – wirkt sofort.'), icon: tabler('palette') },
   { id: 'connections', group: 'HUB', label: t('Verbindungen'), desc: t('Zugänge und Tokens für Jira, Confluence, Claude und Websuche.'), icon: tabler('plug-connected') },
   { id: 'sync', group: 'HUB', label: t('Aktualisierung'), desc: t('Wie oft der HUB Tickets, Termine und Benachrichtigungen neu holt.'), icon: tabler('refresh') },
+  { id: 'team', group: 'HUB', label: t('Team-Sync'), desc: t('Status, Notizen und Fortschritt mit deinem Team und deinen anderen PCs abgleichen.'), icon: tabler('users') },
   { id: 'ai', group: 'HUB', label: t('KI'), desc: t('Welches Modell antwortet, wie es läuft und mit welchen Anweisungen. Zugänge stehen unter Verbindungen.'), icon: tabler('sparkles') },
   { id: 'endpoints', group: 'HUB', label: t('KI-Endpunkte'), desc: t('Was AI Chat und Automationen im HUB dürfen – einzeln ausschalten oder eigene Endpunkte hinzufügen.'), icon: tabler('code') },
   { id: 'system', group: 'HUB', label: 'System', desc: t('Dein Name, Start mit Windows, Updates und wie Tickets geöffnet werden.'), icon: tabler('device-desktop') },
@@ -177,6 +179,8 @@ function build () {
       field(t('Automatisch aktualisieren'), select('cfg-refresh', refreshSteps().map((m) => [m, refreshLabel(m)]), refreshMinutes())),
       syncRow()),
     hint(t('So oft holt der HUB Tickets, Termine und Benachrichtigungen neu. Schneller geht es mit einem Rechtsklick auf den Aktualisieren-Knopf oben rechts; Strg+R lädt sofort neu.')))
+
+  renderTeamPage(page.team)
 
   // KI: wirkt sofort, eigener Stand vom Host. Die Zugänge stehen bei den Verbindungen.
   renderAiConnections(page.connections)

@@ -17,12 +17,16 @@ import { checklistSummary } from './ticket-checklist.js'
 import { checkOnboardings, onboardingWarnings } from './ticket-onboarding.js'
 import { parseOnboarding, monthGroups, fmtStart } from './onboarding-data.js'
 import { openInTicketAi } from './ticket-ai.js'
+import { onTeam } from './team-sync.js'
+import { teammates, personName, personKeys, personStatus, personStatusRank, personNote, personText } from './team-view.js'
 import { createTicketPane, fmtDateTime, APPROVAL_TEXT, makeSplitter } from './ticket-detail.js'
 import { moved, setTicketHooks } from './nav.js'
+import { tabler } from './icons.js'
 import { t } from './i18n.js'
 
 /** Stelle in der Liste der Einstellungen; ohne Status zählt „Kein Status“, ein gelöschter Status ganz hinten. */
 function ownStatusRank (issue) {
+  if (view.person) return personStatusRank(view.person, issue.key)
   const id = entryOf(issue.key).status
   const rank = ownStatuses().findIndex((s) => (id ? s.id === id : s.default))
   return rank < 0 ? Infinity : rank
@@ -55,6 +59,7 @@ const DESC_FIRST = ['created', 'updated', 'key']
 
 const view = {
   mode: 'queue', // ID des Reiters (ticket-tabs.js)
+  person: '', // wessen Tickets (team-view.js); leer = meine
   query: '', // Suche im ganzen Projekt (Enter)
   filter: '', // sofortiger Filter in der geladenen Liste
   items: [],
@@ -78,7 +83,7 @@ function activeTab () {
   return tab
 }
 
-const isOnboardingView = () => !view.query && activeTab().show === 'onboarding'
+const isOnboardingView = () => !view.query && !view.person && activeTab().show === 'onboarding'
 
 async function load ({ quiet = false } = {}) {
   if (!state.config?.jira?.token) {
@@ -89,16 +94,20 @@ async function load ({ quiet = false } = {}) {
   }
   const tab = activeTab()
   const query = view.query
+  const person = view.person
   view.loading = true
   if (!quiet) renderList()
   // Inzwischen einen anderen Reiter gewählt oder gesucht: Dessen Abruf läuft schon, diese Antwort gehört nicht dorthin.
-  const outdated = () => view.mode !== tab.id || view.query !== query
+  const outdated = () => view.mode !== tab.id || view.query !== query || view.person !== person
   try {
-    const res = await api.ticketsList(...(query ? ['search', query] : tabRequest(tab)))
+    const keys = person ? personKeys(person) : []
+    const res = await api.ticketsList(...(person ? ['keys', '', keys] : query ? ['search', query] : tabRequest(tab)))
     if (outdated()) return
     if (res.ok) {
-      markPipelines(res.items)
-      view.items = query ? res.items : tabItems(tab, res.items)
+      // Tickets anderer nur ansehen: Sie bekommen bei mir keine Pipeline.
+      if (!person) markPipelines(res.items)
+      view.items = person || query ? res.items : tabItems(tab, res.items)
+      view.personKeys = keys.join()
       view.total = view.items.length < res.items.length ? view.items.length : res.total || res.items.length
       view.error = ''
       view.loadedAt = Date.now()
@@ -217,7 +226,7 @@ function loadDetail (key, { replace = false } = {}) {
   moved({ ticket: key }, { replace })
   // Auch die anderen Anzeigen sollen nicht mehr leuchten.
   const issue = view.items.find((i) => i.key === key)
-  if (markRead(issue)) dataChanged()
+  if (!view.person && markRead(issue)) dataChanged()
   pane.open(key, issue)
   renderList()
 }
@@ -227,7 +236,7 @@ function loadDetail (key, { replace = false } = {}) {
  * nicht mehr in Queue/Alle offenen. Das offene Detail bleibt stehen.
  */
 function dropIfResolved (ticket) {
-  if (view.query || ['done', 'jql'].includes(activeTab().show) || !(ticket.resolution || ticket.statusCategory === 'done')) return
+  if (view.query || view.person || ['done', 'jql'].includes(activeTab().show) || !(ticket.resolution || ticket.statusCategory === 'done')) return
   const left = view.items.filter((i) => i.key !== ticket.key)
   if (left.length === view.items.length) return
   view.items = left
@@ -246,7 +255,7 @@ function syncQueue () {
   if (pane.detail?.key === pane.key && (leftQueue || Date.parse(open?.updated) > Date.parse(pane.detail.updated))) {
     pane.refresh()
   }
-  if (view.mode !== 'queue' || view.query || !view.loadedAt) return
+  if (view.mode !== 'queue' || view.query || view.person || !view.loadedAt) return
   view.items = state.issues
   view.total = state.issues.length
   view.loadedAt = Date.now()
@@ -265,8 +274,10 @@ function matchesFilter (issue) {
   const terms = view.filter.toLocaleLowerCase('de-CH').split(/\s+/).filter(Boolean)
   if (!terms.length) return true
   const entry = entryOf(issue.key)
-  const text = [issue.key, issue.summary, issue.reporter, issue.assignee, issue.status, issue.type, ...notesOf(issue.key).map((n) => n.text), hasChecklist(issue.key) ? checklistSummary(issue.key) : '',
-    statusDef(entry.status)?.label].filter(Boolean).join(' ').toLocaleLowerCase('de-CH')
+  const own = view.person
+    ? [personText(view.person, issue.key)]
+    : [...notesOf(issue.key).map((n) => n.text), hasChecklist(issue.key) ? checklistSummary(issue.key) : '', statusDef(entry.status)?.label]
+  const text = [issue.key, issue.summary, issue.reporter, issue.assignee, issue.status, issue.type, ...own].filter(Boolean).join(' ').toLocaleLowerCase('de-CH')
   return terms.every((t) => text.includes(t))
 }
 
@@ -298,6 +309,12 @@ function shortDate (iso) {
 
 function noteCell (issue) {
   const cell = el('span', 'tt-note')
+  if (view.person) {
+    const text = personNote(view.person, issue.key)
+    cell.appendChild(el('span', null, text))
+    cell.title = text
+    return cell
+  }
   if (hasChecklist(issue.key)) {
     const text = `☑ ${checklistSummary(issue.key)}`
     const warnings = onboardingWarnings(issue.key)
@@ -329,10 +346,10 @@ function row (issue, info = null) {
   node.tabIndex = -1
   // Kommt ein Kommentar, während das Ticket offen ist, ist er gleich gelesen.
   if (issue.key === pane.key) {
-    markRead(issue)
+    if (!view.person) markRead(issue)
     node.classList.add('selected')
   }
-  if (isUnread(issue)) node.classList.add('is-unread')
+  if (!view.person && isUnread(issue)) node.classList.add('is-unread')
 
   const key = el('span', 'tt-key')
   key.append(el('span', 'tt-unread-dot'), el('span', null, issue.key))
@@ -343,7 +360,7 @@ function row (issue, info = null) {
   title.title = issue.summary
 
   const own = el('span', 'tt-own')
-  own.appendChild(statusChip(issue, render))
+  own.appendChild(view.person ? personStatus(view.person, issue.key) : statusChip(issue, render))
 
   const prio = el('span', 'tt-prio')
   if (info) prio.textContent = info.account
@@ -378,14 +395,14 @@ function row (issue, info = null) {
 function rowMenu (issue, x, y) {
   const current = pipelineOf(issue.key)
   const menu = el('div', 'tt-row-menu')
-  for (const p of pipelines()) {
+  for (const p of view.person ? [] : pipelines()) {
     const on = current?.id === p.id
     menu.appendChild(menuItem(t('Pipeline: {name}', { name: p.name || t('ohne Namen') }), () => {
       setPipeline(issue.key, on ? null : p.id)
       render()
     }, { mark: on ? '✓' : '', hint: on ? t('ausschalten') : current ? t('beginnt leer') : t('Notizen fallen weg') }))
   }
-  if (!pipelines().length) {
+  if (!view.person && !pipelines().length) {
     menu.appendChild(menuItem(t('Pipeline anlegen …'), () => openSettings('pipeline'), { hint: t('Einstellungen') }))
   }
   menu.appendChild(menuItem(t('Öffnen'), () => loadDetail(issue.key)))
@@ -401,7 +418,7 @@ function header () {
   const byMonth = isOnboardingView() // feste Reihenfolge, also nichts zum Sortieren
   for (const col of COLUMNS) {
     const cell = el(col.sort && !byMonth ? 'button' : 'span', `tt-th tt-col-${col.id}`)
-    cell.append(el('span', null, (byMonth && ONBOARDING_LABELS[col.id]) || col.label))
+    cell.append(el('span', null, (byMonth && ONBOARDING_LABELS[col.id]) || (view.person && col.id === 'own' ? t('Status') : col.label)))
     if (col.sort && !byMonth) {
       cell.type = 'button'
       cell.title = t('Sortieren')
@@ -433,7 +450,7 @@ function monthHead (group) {
 
 function renderList () {
   const list = $('tt-list')
-  list.classList.toggle('is-queue', view.mode === 'queue' && !view.query)
+  list.classList.toggle('is-queue', view.mode === 'queue' && !view.query && !view.person)
   const items = sortedItems()
 
   if (view.loading && !view.items.length) {
@@ -492,7 +509,48 @@ function buildModes () {
   }
 }
 
+/* -------------------------------------------------------------- team
+   Mit Team-Sync: oben wählen, wessen Tickets zu sehen sind. Die der anderen sind nur zum Ansehen. */
+
+function showPerson (id) {
+  if (view.person === id) return
+  Object.assign(view, { person: id, query: '', items: [], total: 0, error: '' })
+  closeDetail()
+  render()
+  load()
+}
+
+function openPeopleMenu (anchor) {
+  const menu = el('div')
+  menu.appendChild(menuItem(t('Meine Tickets'), () => showPerson(''), { mark: view.person ? '' : '✓' }))
+  for (const p of teammates()) menu.appendChild(menuItem(p.name, () => showPerson(p.id), { mark: view.person === p.id ? '✓' : '' }))
+  openPopover(menu, { anchor })
+}
+
+function renderPeople () {
+  const others = teammates()
+  // Aus dem Team entfernt oder getrennt: zurück zu den eigenen.
+  if (view.person && !others.some((p) => p.id === view.person)) return showPerson('')
+  const btn = $('tt-person')
+  btn.hidden = !others.length
+  btn.classList.toggle('other', !!view.person)
+  const label = view.person ? t('Tickets von {name}', { name: personName(view.person) }) : t('Meine Tickets')
+  if (btn.textContent !== label) btn.replaceChildren(icon(tabler('users', 14)), el('span', null, label), icon(ICONS.down))
+}
+
+/** Etwas vom Team ist angekommen: von meinem anderen PC (own) oder von jemand anderem (people). */
+function onTeamChange ({ own, people }) {
+  renderPeople()
+  if (view.person ? !people : !own) return
+  if (view.person && personKeys(view.person).join() !== view.personKeys) return load({ quiet: true })
+  // Wird im Ticket gerade eine Notiz geschrieben, dort nichts neu zeichnen.
+  if (document.activeElement?.matches('#tt-detail .tt-note-input')) renderList()
+  else render()
+}
+
 function renderModes () {
+  renderPeople()
+  document.querySelector('.tt-modes').hidden = !!view.person
   buildModes()
   activeTab() // gibt es den gewählten Reiter nicht mehr, gilt die Queue
   for (const btn of document.querySelectorAll('.tt-modes button')) {
@@ -553,6 +611,7 @@ function activate () {
 export function initTicketsTool () {
   pane = createTicketPane($('tt-detail'), {
     onClose: closeDetail,
+    person: () => view.person,
     onAskAi: (key) => openInTicketAi(key),
     onChange: renderList,
     onLoaded: (ticket) => {
@@ -580,6 +639,8 @@ export function initTicketsTool () {
   search.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || !search.value.trim()) return
     e.preventDefault()
+    if (view.person) closeDetail()
+    view.person = '' // gesucht wird im ganzen Projekt, nicht bei einer Person
     view.query = search.value.trim()
     view.filter = ''
     search.value = ''
@@ -598,6 +659,8 @@ export function initTicketsTool () {
   onView((v) => { if (v === 'tickets') activate() })
   if (currentView() === 'tickets') activate()
   onData(syncQueue)
+  $('tt-person').addEventListener('click', (e) => openPeopleMenu(e.currentTarget))
+  onTeam(onTeamChange)
 
   // Im Hintergrund aktuell halten, solange das Werkzeug offen ist (Vollansicht oder sichtbares Desktop-Fenster).
   setInterval(() => {

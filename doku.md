@@ -73,6 +73,8 @@ verlieren. Früher gab es zusätzlich eine Electron-Fassung, die entfernt wurde
 | Datei | Inhalt | Geschrieben von |
 | --- | --- | --- |
 | `config.json` | Einstellungen inkl. Jira-Token | Einstellungen |
+| `sync.json` | Team-Sync: Serveradresse, Profil und verschlüsselter Zugang (Windows) | Host |
+| `sync-cache.json` | Team-Sync: zuletzt übernommener Stand aller Profile, in `dayboard\` (Windows) | Host |
 | `todos.json` | Todo-Liste | Desktop-Fenster „Todos“, Ticket-KI |
 | `ticket-status.json` | eigener Status + Notizen pro Ticket-Key | Status-Menü, Notizen, Ticket-KI |
 | `layout.json` | sichtbare Panels, Reihenfolge, Aufteilung, Zoom (nur noch macOS; Windows lässt eine vorhandene Datei unbenutzt liegen) | macOS |
@@ -576,6 +578,31 @@ Titelleiste („… NICHT gespeichert“).
   für die gewählte Rufnummer. Eintragen im AD macht man selbst; der HUB ändert dort nichts. Passwort und
   Rollen bleiben ohnehin von Hand. Was der HUB prüft, hängt an den Parametern der Pipeline
   (Einstellungen → Pipeline, siehe „Pipeline-Parameter“): `table`, `ad`, `homeServer`, `sites`, `order`.
+
+### Team-Sync
+
+Gleicht Ticket-Status, Notizen und Pipeline-Fortschritt über einen selbst betriebenen Server ab
+([server/](server/README.md)). Jede Person hat ein Profil, ein Profil kann mehrere PCs haben. Ohne Verbindung
+ist alles wie zuvor, auch die Auswahl oben in „Tickets“ erscheint dann nicht.
+
+- **Was geteilt wird**, steht allein in `shared()` ([team-merge.js](windows/Dayboard/ui/js/team-merge.js)). Nicht
+  dabei: KI-Zusammenfassung, Rufnummer, Standort (nur ob dort vor Ort etwas zu tun ist) und Kommentartexte aus
+  `why` und `auto`. Dazu kommen Name, Ticketnummern der Queue sowie Namen und Farben der Stati und Schritte
+  (`ownDetails()` in [team-sync.js](windows/Dayboard/ui/js/team-sync.js)), aber keine Pipeline-Parameter.
+- **Abgleich:** alle 5 Sekunden, nur Änderungen; ist der Server weg, in grösser werdenden Abständen bis zu einer
+  Minute. Zusammengeführt wird in der Oberfläche, weil sie den Stand im Speicher hält und `ticket-status.json` ganz
+  schreibt. `merge(base, mine, theirs)` geht Feld für Feld vor, bei Notizen und Schritten je ID.
+- **Verschlüsselung:** [TeamSync.cs](windows/Dayboard/Core/TeamSync.cs), AES-256-GCM mit dem Team-Schlüssel. Er
+  entsteht beim Einrichten und reist nur im Einladungscode (`HUB1-…`) mit. Aus dem Namen eines Eintrags wird per
+  HMAC eine ID, der Server sieht also keine Ticketnummern. Zugang und Schlüssel liegen mit DPAPI in `sync.json`.
+- **Tickets anderer:** Auswahl oben links in „Tickets“, nur zum Ansehen
+  ([team-view.js](windows/Dayboard/ui/js/team-view.js)). Titel und Inhalt lädt der eigene Jira-Zugang (`tickets.list`
+  mit `keys`); was man in Jira nicht sehen darf, fehlt.
+- **Neues abgleichen:** einen Eintrag mit neuem Namen in `ownDetails()` ergänzen und beim Anzeigen lesen. Der Server
+  bleibt gleich. Für den eigenen zweiten PC braucht es zusätzlich das Zusammenführen in `takeOwn()`.
+- Verloren gegangene lokale Einträge (leere Datei) holt der HUB beim Start aus `sync-cache.json` zurück, statt sie
+  überall zu löschen.
+- Tests: `node --test "windows/tests/*.mjs"` (Zusammenführen) und `npm test` in `server/`.
 
 ### Pipeline-Parameter
 

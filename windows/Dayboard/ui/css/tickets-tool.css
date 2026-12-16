@@ -40,6 +40,32 @@
 .tt-modes button:hover { color: var(--text); }
 .tt-modes button.active { background: var(--panel-2); color: var(--text); font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
 
+.tt-modes[hidden] { display: none; }
+
+/* Team-Sync: wessen Tickets */
+.tt-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tt-person[hidden] { display: none; }
+.tt-person:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.tt-person.other { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); font-weight: 600; }
+.own-status.is-readonly { cursor: default; }
+.own-status.is-readonly:hover { filter: none; }
+.own-status.is-readonly:active { transform: none; }
+.tt-check.is-readonly { cursor: default; }
+.tt-check.is-readonly:hover { background: none; }
+
 .tt-query {
   display: inline-flex;
   align-items: center;

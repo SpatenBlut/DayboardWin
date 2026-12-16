@@ -268,5 +268,13 @@ export default {
   'Was offen ist, trägst du selbst ein.': 'You enter what is still open yourself.',
   'Prüft … (die Tabelle braucht ein paar Sekunden)': 'Checking … (the table takes a few seconds)',
   'Prüft …': 'Checking …',
-  'Sieht im AD, auf dem Fileserver und in der Excel-Tabelle nach und hakt Erledigtes ab. Geändert wird dabei nichts.': 'Looks in AD, on the file server and in the Excel table and checks off what is done. Nothing is changed in the process.'
+  'Sieht im AD, auf dem Fileserver und in der Excel-Tabelle nach und hakt Erledigtes ab. Geändert wird dabei nichts.': 'Looks in AD, on the file server and in the Excel table and checks off what is done. Nothing is changed in the process.',
+  'Meine Tickets': 'My tickets',
+  'Tickets von {name}': '{name}’s tickets',
+  'Wessen Tickets?': 'Whose tickets?',
+  'Profil {id}': 'Profile {id}',
+  'Fortschritt von {name} – nur zum Ansehen': '{name}’s progress – view only',
+  'Von {name} – nur zum Ansehen': 'By {name} – view only',
+  '{name} hat hier nichts notiert.': '{name} has no notes here.',
+  'Neue Notiz …  (Enter speichert, dein Team sieht sie)': 'New note …  (Enter saves, your team can see it)'
 }

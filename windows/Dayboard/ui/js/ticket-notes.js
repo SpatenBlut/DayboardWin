@@ -1,10 +1,11 @@
 // Notizen eines Tickets im Werkzeug „Tickets“: mehrere Einträge mit Datum und
 // Herkunft (ich oder ✦ KI), bearbeiten, löschen, neue schreiben oder von der
-// KI vorschreiben lassen. Gespeichert nur lokal – Notizen gehen nie nach Jira.
+// KI vorschreiben lassen. Notizen gehen nie nach Jira; mit Team-Sync sieht sie das Team.
 
 import { api } from './api.js'
 import { notesOf, addNote, updateNote, removeNote } from './state.js'
 import { el, fmtShortDate, fmtTime, relativeTime, growToDouble } from './util.js'
+import { team } from './team-sync.js'
 import { t } from './i18n.js'
 
 // Überleben ein Neuzeichnen des Tickets (Abruf im Hintergrund): Angefangenes bleibt stehen.
@@ -137,7 +138,7 @@ export function notesSection (key, changed = () => {}) {
     add.autocomplete = 'off'
     const area = el('textarea', 'tt-note-input')
     area.rows = 1
-    area.placeholder = t('Neue Notiz …  (Enter speichert, bleibt nur bei dir)')
+    area.placeholder = t(team.connected ? 'Neue Notiz …  (Enter speichert, dein Team sieht sie)' : 'Neue Notiz …  (Enter speichert, bleibt nur bei dir)')
     area.setAttribute('aria-label', t('Neue Notiz'))
     area.value = drafts.get(key) || ''
     const save = el('button', 'btn btn-ghost', t('Hinzufügen'))
